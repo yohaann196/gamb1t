@@ -25,7 +25,7 @@ export function depthFor(rating: number) {
 
 /** Softmax temperature in centipawns: lower = stronger. */
 export function temperatureFor(rating: number) {
-  return Math.max(4, (2900 - rating) / 7);
+  return Math.max(4, (2800 - rating) / 14);
 }
 
 /** Probability of a "human" blunder: a random legal move. */

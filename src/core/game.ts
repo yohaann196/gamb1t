@@ -527,6 +527,15 @@ export function prepareBattle(s: GameState, attackerArmy: Army, targetTile: numb
   opponentRating = Math.max(250, opponentRating - effects(s, p.id).enemyHandicap);
   const kind: BattleInfo['kind'] = playerIsDefender ? 'defense' : isCastle ? 'conquest' : 'field';
   const terrain = region?.terrain ?? 'plains';
+  // Rival legends personally defend only their capital; other castles are held by a marshal.
+  let opponentName = oppF ? LEGEND_BY_ID[oppF.legendId].name : region ? `${region.wardenName}, Warden of ${region.name}` : 'Brigands';
+  let opponentLegend = oppF ? oppF.legendId : null;
+  if (playerIsAttacker && oppF && region && isCastle && !defArmy && !region.isCapital) {
+    opponentName = `${region.wardenName}, Marshal of ${LEGEND_BY_ID[oppF.legendId].name.split(' ').pop()}`;
+    opponentLegend = null;
+    opponentRating = Math.max(250, opponentRating - 150);
+    notes.push(`${LEGEND_BY_ID[oppF.legendId].name} is not here. A marshal holds the walls.`);
+  }
   return {
     id: newId(s, 'b'),
     kind,
@@ -539,8 +548,8 @@ export function prepareBattle(s: GameState, attackerArmy: Army, targetTile: numb
     terrain: isCastle ? terrain : terrainOfTile(s, targetTile),
     playerColor,
     opponentRating,
-    opponentName: oppF ? LEGEND_BY_ID[oppF.legendId].name : region ? `${region.wardenName}, Warden of ${region.name}` : 'Brigands',
-    opponentLegend: oppF ? oppF.legendId : null,
+    opponentName,
+    opponentLegend,
     whiteMissing,
     blackMissing,
     seed: hashString(`${s.seed}-${s.turn}-${s.nextId}`),

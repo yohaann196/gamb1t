@@ -199,6 +199,12 @@ export function BattleHUD() {
         </div>
       </div>
 
+      {game.stats.battlesWon + game.stats.battlesLost + game.stats.battlesDrawn < 2 && session.status !== 'over' && (
+        <div className="panel" style={{ position: 'fixed', bottom: 14, left: '50%', transform: 'translateX(-50%)', padding: '8px 16px', fontSize: 12.5, zIndex: 10 }}>
+          Click a piece, then a highlighted square · <span className="hint-key">Right-drag</span> orbit · <span className="hint-key">Wheel</span> zoom · Checkmate the enemy king to win
+        </div>
+      )}
+
       {/* promotion */}
       {promo && (
         <div className="modal-backdrop">

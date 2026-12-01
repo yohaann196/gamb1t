@@ -51,6 +51,20 @@ export function BattleHUD() {
     };
   }, [b]);
 
+  // hotkeys
+  useEffect(() => {
+    if (!b) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (useUI.getState().cutscene) return;
+      const k = e.key.toLowerCase();
+      if (k === 'h') b.session.useHint();
+      if (k === 't') b.session.useThreat();
+      if (k === 'r' && b.session.rally()) b.stage.setPosition(b.session.fen);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [b]);
+
   // board clicks
   useEffect(() => {
     if (!b) return;
@@ -151,7 +165,7 @@ export function BattleHUD() {
       <div className="panel interactive" style={{ position: 'fixed', right: 12, top: 150, width: 230, padding: 12, zIndex: 10 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <button className="btn" disabled={session.status !== 'player' || session.aids.hints <= 0 || session.aids.noHints} onClick={() => session.useHint()} title={session.aids.noHints ? 'The heat haze forbids hints' : 'Show the best move'}>
-            💡 Hint ({session.aids.noHints ? '—' : session.aids.hints})
+            💡 Hint ({session.aids.noHints ? '—' : session.aids.hints}) <span className="hint-key">H</span>
           </button>
           {session.aids.seeThreat > 0 && (
             <button className="btn" disabled={session.status !== 'player'} onClick={() => session.useThreat()}>

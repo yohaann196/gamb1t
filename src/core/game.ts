@@ -781,7 +781,8 @@ export function income(s: GameState, fid: string) {
     if (r.buildings.includes('academy')) insight += 2;
   }
   gold += fx.gold;
-  const upkeep = armiesOf(s, fid).length * 3;
+  // armies and sprawling empires cost upkeep
+  const upkeep = armiesOf(s, fid).length * 3 + Math.max(0, regs.length - 8);
   return { gold: gold - upkeep, insight, upkeep };
 }
 
@@ -824,6 +825,32 @@ export function recruit(s: GameState, armyId: string): string | null {
     }
   });
   log(s, `${a.name} recruits fresh troops.`);
+  return null;
+}
+
+export const SABOTAGE_COST = 35;
+
+/** Pay spies to thin a hostile garrison before an assault (once per region per turn). */
+export function sabotage(s: GameState, regionId: number): string | null {
+  const r = s.regions[regionId];
+  const p = player(s);
+  if (r.owner === p.id) return 'That is your own region.';
+  if (!atWar(s, p.id, r.owner)) return 'You are not at war with them.';
+  const near = armiesOf(s, p.id).some((a) => {
+    const at = s.map.tiles[a.tile];
+    const c = s.map.tiles[r.center];
+    return hexDistance(at.col, at.row, c.col, c.row) <= 3;
+  });
+  if (!near) return 'An army must be within 3 hexes to support the spies.';
+  if (s.flags[`sab-${regionId}`] === s.turn) return 'Your spies are already at work here this turn.';
+  if (p.gold < SABOTAGE_COST) return `Need ${SABOTAGE_COST} gold.`;
+  const avail = SLOTS.filter((x) => x.type !== 'k' && x.type !== 'q' && !r.garrisonMissing.includes(x.slot)).map((x) => x.slot);
+  if (avail.length <= 4) return 'The garrison is already a skeleton crew.';
+  p.gold -= SABOTAGE_COST;
+  s.flags[`sab-${regionId}`] = s.turn;
+  const sl = withRng(s, (rng) => rng.pick(avail));
+  r.garrisonMissing.push(sl);
+  log(s, `Spies poison the ${sl} soldier's wine at ${r.name}.`, 'battle');
   return null;
 }
 

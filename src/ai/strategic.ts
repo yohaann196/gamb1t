@@ -35,6 +35,15 @@ function aiEconomy(s: GameState, f: Faction) {
     const b = prefs.find((p) => !r.buildings.includes(p));
     if (b && f.gold - BUILDINGS[b].cost > 60) build(s, r.id, b);
   }
+  // surplus gold hires masters to train the troops
+  while (f.gold > 320) {
+    const armies = armiesOf(s, f.id);
+    if (!armies.length) break;
+    f.gold -= 60;
+    const a = withRng(s, (r) => r.pick(armies));
+    const type = withRng(s, (r) => r.pick(['p', 'n', 'b', 'r', 'q'] as const));
+    trainType(a, type, 40);
+  }
   // raise armies
   if (f.gold >= 230 && regs.length >= 3) {
     const r = regs.find((x) => !armyAt(s, x.center));
@@ -57,6 +66,10 @@ function aiArmy(s: GameState, f: Faction, a: Army) {
 
   // choose a target
   const p = player(s);
+  // the realm gangs up on a runaway leader
+  const total = s.regions.length;
+  const leader = s.factions.filter((x) => x.alive).sort((x, y) => regionsOf(s, y.id).length - regionsOf(s, x.id).length)[0];
+  const leaderShare = leader ? regionsOf(s, leader.id).length / total : 0;
   const targets: { tile: number; score: number }[] = [];
   for (const r of s.regions) {
     if (r.owner === f.id || !atWar(s, f.id, r.owner)) continue;
@@ -71,6 +84,7 @@ function aiArmy(s: GameState, f: Faction, a: Army) {
       score += (rel?.grudge ?? 0) * 0.15 + f.aggression * 8;
       if (r.owner === p.id) score += f.aggression * 6 + (s.turn < 8 ? -12 : 0); // early grace for the player
       if (r.isCapital) score += 4;
+      if (leader && r.owner === leader.id && leader.id !== f.id && leaderShare > 0.28) score += 10;
     }
     const defender = armyAt(s, r.center);
     if (defender && defender.faction !== f.id) score -= troopsSummary(defender).strength * 0.4;

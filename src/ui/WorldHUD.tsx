@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useUI } from './store';
-import { armyAt, atWar, BUILDINGS, effects, faction, factionName, income, player, raiseArmy, recruit, recruitCost, regionAt, regionsOf, troopsSummary, build } from '../core/game';
+import { armyAt, atWar, BUILDINGS, effects, faction, factionName, income, player, raiseArmy, recruit, recruitCost, regionAt, regionsOf, troopsSummary, build, sabotage, SABOTAGE_COST } from '../core/game';
 import { LEGEND_BY_ID } from '../data/legends';
 import { RELICS } from '../data/relics';
 import { Portrait } from './Portrait';
@@ -336,9 +336,29 @@ function RegionPanel({ game, regionId }: { game: GameState; regionId: number }) 
         </>
       )}
       {!mine && (
-        <p className="muted" style={{ fontSize: 12 }}>
-          Select one of your armies, then click this castle to attack. Armies camped inside the region besiege it, stripping the garrison each turn.
-        </p>
+        <>
+          <p className="muted" style={{ fontSize: 12 }}>
+            Select one of your armies, then click this castle to attack. Armies camped inside the region besiege it, stripping the garrison each turn.
+          </p>
+          {atWar(game, game.playerId, r.owner) && (
+            <button
+              className="btn small"
+              title="Spies remove one garrison piece. Requires an army within 3 hexes."
+              disabled={p.gold < SABOTAGE_COST}
+              onClick={() => {
+                const e = sabotage(game, r.id);
+                if (e) useUI.getState().toast(e, 'bad');
+                else {
+                  sfx('good');
+                  useUI.getState().toast('Your spies thin the garrison.', 'good');
+                }
+                syncWorld();
+              }}
+            >
+              🗡 Sabotage garrison ({SABOTAGE_COST}g)
+            </button>
+          )}
+        </>
       )}
       <button className="btn small" style={{ marginTop: 6 }} onClick={() => focusTile(r.center)}>
         Center view

@@ -369,6 +369,31 @@ export const EVENTS: StoryEvent[] = [
     ],
   },
   {
+    id: 'coalition',
+    cooldown: 25,
+    weight: 40,
+    find: (s) => {
+      const total = s.regions.length;
+      const leader = rivals(s).sort((a, b) => regionsOf(s, b.id).length - regionsOf(s, a.id).length)[0];
+      if (!leader || regionsOf(s, leader.id).length / total < 0.3) return null;
+      const ally = rivals(s).find((f) => f.id !== leader.id && f.met && relation(s, f.id, s.playerId).grudge < 40);
+      return ally ? { leader: leader.id, ally: ally.id } : null;
+    },
+    title: () => 'The Coalition',
+    speaker: (s, d) => ({ legendId: L(s, d.ally).id, name: L(s, d.ally).name, expr: 'neutral' }),
+    text: (s, d) => `"${L(s, d.leader).name} swallows the realm one castle at a time. Alone, we are prey. Together, we are a wall." ${L(s, d.ally).name} proposes a coalition: peace between us, and war on ${L(s, d.leader).realm}.`,
+    choices: (s, d) => [
+      { label: 'Join the coalition', hint: 'Alliance with them, war with the leader', run: (st) => {
+        setTreaty(st, st.playerId, String(d.ally), 'alliance');
+        setTreaty(st, st.playerId, String(d.leader), 'war');
+        relBump(st, String(d.ally), 'respect', 15);
+        log(st, `You join the coalition against ${L(st, d.leader).name}!`, 'diplo');
+        return { text: 'Banners of many colours march as one.' };
+      } },
+      { label: 'Stand apart', run: () => ({ text: '"Then may the board have mercy on you."' }) },
+    ],
+  },
+  {
     id: 'crown_rumour',
     cooldown: 30,
     weight: 8,

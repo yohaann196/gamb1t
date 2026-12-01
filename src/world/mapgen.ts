@@ -136,11 +136,11 @@ function biomeFor(e: number, m: number, t: number): Biome {
   if (e < 0.3) return 'ocean';
   if (e < 0.35) return 'coast';
   if (e < 0.375) return t < 0.2 ? 'tundra' : 'beach';
-  if (e > 0.86) return 'snow';
-  if (e > 0.76) return 'mountain';
-  if (t < 0.12) return 'snow';
-  if (t < 0.24) return e > 0.64 ? 'hills' : 'tundra';
-  if (e > 0.64) return 'hills';
+  if (e > 0.9) return 'snow';
+  if (e > 0.8) return 'mountain';
+  if (t < 0.1) return 'snow';
+  if (t < 0.22) return e > 0.7 ? 'hills' : 'tundra';
+  if (e > 0.69) return 'hills';
   if (t > 0.78 && m < 0.48) return 'desert';
   if (m > 0.66 && e < 0.5) return 'marsh';
   if (m > 0.53) return 'forest';

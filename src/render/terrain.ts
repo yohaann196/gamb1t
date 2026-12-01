@@ -38,11 +38,11 @@ export function tileHeight(b: Biome, h: number): number {
     case 'forest':
       return 0.22 + (h - 0.4) * 0.35;
     case 'hills':
-      return 0.42 + (h - 0.64) * 0.8;
+      return 0.42 + (h - 0.69) * 0.8;
     case 'mountain':
-      return 0.62 + (h - 0.76) * 1.2;
+      return 0.62 + (h - 0.8) * 1.2;
     case 'snow':
-      return 0.7 + Math.max(0, h - 0.8) * 1.2;
+      return 0.7 + Math.max(0, h - 0.85) * 1.2;
   }
 }
 

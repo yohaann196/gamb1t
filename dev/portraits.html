@@ -1,0 +1,11 @@
+<!doctype html><html><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:4px">
+<script type="module">
+import { LEGENDS } from '../src/data/legends.ts';
+import { portraitSVG } from '../src/cutscene/portrait/portrait.ts';
+const ex = ['neutral','smile','shout','smug'];
+for (const L of LEGENDS) for (const e of ex) {
+  const d = document.createElement('div'); d.style.cssText='width:150px;height:180px;background:#f2e8d5';
+  d.innerHTML = portraitSVG(L.portrait, e); d.firstChild.style.width='150px'; d.firstChild.style.height='180px';
+  document.body.appendChild(d);
+}
+</script></body></html>

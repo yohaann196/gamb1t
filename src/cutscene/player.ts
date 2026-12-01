@@ -467,7 +467,8 @@ export class CutscenePlayer {
     const [sx, sy, sw, sh] = CROPS[crop];
     // cover-fit with slow push-in
     const zoom = 1 + this.t * 0.04;
-    const scale = Math.max(r.w / sw, r.h / sh) * zoom;
+    // eye/mouth close-ups fit the panel width (cinematic strip); others cover the panel
+    const scale = (crop === 'eyes' || crop === 'mouth' ? Math.min(Math.max(r.w / sw, r.h / sh), (r.w / sw) * 1.1) : Math.max(r.w / sw, r.h / sh)) * zoom;
     const dw = sw * scale;
     const dh = sh * scale;
     const dx = r.x + (r.w - dw) / 2 + Math.sin(this.t * 0.7 + i) * 4;

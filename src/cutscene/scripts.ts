@@ -66,20 +66,37 @@ export function momentCutscene(id: MomentId, by: 'player' | 'enemy', hero: Actor
   return { id: `moment-${id}`, shots, accent: T.accent };
 }
 
+/** Each legend's visual signature in cutscenes. */
+export const SIGNATURE: Record<string, { bg: 'flame' | 'gold' | 'storm' | 'blood' | 'radial' | 'sparkle' | 'ice' | 'dark' | 'tone' | 'speed' | 'sky'; kanji: string; caption: string }> = {
+  mugnus: { bg: 'ice', kanji: '極夜', caption: 'The long northern night begins. He will outlast you.' },
+  kasparoth: { bg: 'flame', kanji: '猛獣', caption: 'The Beast of Baku awakens. The initiative is already his.' },
+  tahl: { bg: 'storm', kanji: '暗い森', caption: 'You step into the dark forest. Two plus two equals five here.' },
+  fyscher: { bg: 'ice', kanji: '孤高', caption: 'One against the world. He prepared for this alone, for years.' },
+  capablanqua: { bg: 'sky', kanji: '機械', caption: 'Effortless. Flawless. He has not blundered since childhood.' },
+  morphey: { bg: 'gold', kanji: '歌劇', caption: 'The curtain rises at the opera. Develop, castle, attack.' },
+  polgara: { bg: 'blood', kanji: '包囲', caption: 'The siege engines roll forward. Kings fall like any other piece.' },
+  nakamora: { bg: 'speed', kanji: '弾丸', caption: 'BULLET SPEED. He has already premoved your next three moves.' },
+  anandar: { bg: 'gold', kanji: '雷虎', caption: 'The Tiger of Madras strikes like lightning.' },
+  karpoff: { bg: 'tone', kanji: '大蛇', caption: 'The Boa uncoils. Each move, a little less air.' },
+  alekhin: { bg: 'dark', kanji: '黒帝', caption: 'The Dark Tsar raises his cup. A combination stirs.' },
+  yifang: { bg: 'sparkle', kanji: '翡翠', caption: 'Calm water runs deep. The Jade Strategist has already seen it.' },
+};
+
 export function rivalIntroCutscene(hero: Actor, rival: Legend, realm: string): CutsceneScript {
   const rng = rngOf();
   return {
     id: `intro-${rival.id}`,
     accent: rival.color,
     shots: [
-      { type: 'title', text: rival.name.toUpperCase(), sub: rival.title, color: rival.color, bg: 'dark', duration: 2.2 },
+      { type: 'impact', text: SIGNATURE[rival.id]?.kanji ?? '宿敵', sub: rival.title.toUpperCase(), duration: 1.2 },
+      { type: 'title', text: rival.name.toUpperCase(), sub: rival.title, color: rival.color, bg: SIGNATURE[rival.id]?.bg ?? 'dark', duration: 2.2 },
       {
         type: 'panels',
         layout: 'split',
-        duration: 2.8,
+        duration: 3,
         panels: [
           { portrait: rival.portrait, expr: 'smirk', crop: 'bust', bg: 'radial', bgColor: rival.color, caption: `Ruler of ${realm}` },
-          { portrait: rival.portrait, expr: 'smug', crop: 'eyes', bg: 'speed', sfx: 'ゴゴゴ' },
+          { portrait: rival.portrait, expr: 'smug', crop: 'eyes', bg: SIGNATURE[rival.id]?.bg ?? 'speed', sfx: 'ゴゴゴ', caption: SIGNATURE[rival.id]?.caption },
         ],
       },
       { type: 'dialogue', speaker: rival.name, portrait: rival.portrait, expr: 'smirk', text: rng.pick(rival.lines.greet), side: 'right', bg: 'tone' },
@@ -88,8 +105,9 @@ export function rivalIntroCutscene(hero: Actor, rival: Legend, realm: string): C
   };
 }
 
-export function battleStartCutscene(hero: Actor, foe: Actor, terrainName: string, short: boolean): CutsceneScript {
+export function battleStartCutscene(hero: Actor, foe: Actor, terrainName: string, short: boolean, foeId?: string): CutsceneScript {
   const rng = rngOf();
+  const sig = foeId ? SIGNATURE[foeId] : undefined;
   const taunt = foe.lines?.taunt?.length ? rng.pick(foe.lines.taunt) : rng.pick(['You will not pass.', 'This land is defended!', 'Turn back, while you still have a king.']);
   if (short) return { id: 'battle-start', accent: foe.color, shots: [{ type: 'impact', text: '対局', sub: `${hero.name}  VS  ${foe.name}`, duration: 1.2 }] };
   return {
@@ -103,9 +121,10 @@ export function battleStartCutscene(hero: Actor, foe: Actor, terrainName: string
         shake: 4,
         panels: [
           { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'speed', speaker: hero.name },
-          { portrait: foe.portrait, expr: 'smirk', crop: 'face', bg: 'speed', flip: true, text: taunt, speaker: foe.name },
+          { portrait: foe.portrait, expr: 'smirk', crop: 'face', bg: sig?.bg ?? 'speed', flip: true, text: taunt, speaker: foe.name },
         ],
       },
+      ...(sig ? [{ type: 'panels' as const, layout: 'single' as const, duration: 2.2, panels: [{ portrait: foe.portrait, expr: 'smug' as const, crop: 'eyes' as const, bg: sig.bg, sfx: sig.kanji, caption: sig.caption }] }] : []),
       { type: 'impact', text: 'VS', sub: terrainName, duration: 1.1 },
     ],
   };

@@ -436,7 +436,10 @@ export async function fightBattle(b: BattleInfo) {
   playMusic(b.kind === 'defense' || (oppLegend && b.kind !== 'duel') ? 'tense' : 'battle');
   const short = ui().settings.cutscenes === 'short';
   await new Promise((r) => setTimeout(r, 600));
-  await playCutscene(battleStartCutscene(playerActor(s), foeActor(s, b), TERRAIN_RULES[b.terrain].name, short || !oppLegend));
+  const seenKey = `intro-${b.opponentLegend}`;
+  const seenFoe = !!b.opponentLegend && s.stats.cutscenesSeen.includes(seenKey);
+  if (b.opponentLegend && !seenFoe) s.stats.cutscenesSeen.push(seenKey);
+  await playCutscene(battleStartCutscene(playerActor(s), foeActor(s, b), TERRAIN_RULES[b.terrain].name, short || !oppLegend, seenFoe ? undefined : b.opponentLegend ?? undefined));
   bump();
   session.start();
 }

@@ -1,7 +1,7 @@
 import type { BattleInfo, GameState, PieceType } from '../core/types';
 import {
   applyBattle, armyAt, atWar, autoResolve, BattleOutcome, checkVictory, clamp, commandMove, createGame, DIFFICULTIES, effects, endPlayerTurn, faction,
-  hasPerk, income, log, newId, NewGameOptions, player, reachable, regionAt, relation, updateFog, updateRating, withRng,
+  hasPerk, income, log, newId, NewGameOptions, pathTo, player, reachable, regionAt, relation, updateFog, updateRating, withRng,
 } from '../core/game';
 import { runAiTurns } from '../ai/strategic';
 import { ui, useUI } from '../ui/store';
@@ -138,10 +138,14 @@ export function enterWorld() {
       onTileHover: (t) => {
         if (ui().hoverTile !== t) ui().set({ hoverTile: t });
         const sel = ui().selectedArmy;
-        if (sel && t !== null && world) {
-          const a = s.armies.find((x) => x.id === sel);
-          if (a) world.setPath([]);
-        }
+        if (!world) return;
+        const a = sel ? s.armies.find((x) => x.id === sel && x.faction === s.playerId) : null;
+        if (a && t !== null && t !== a.tile && a.moves > 0) {
+          const at = s.map.tiles[a.tile];
+          const tt = s.map.tiles[t];
+          const path = hexDistance(at.col, at.row, tt.col, tt.row) <= a.moves + 1 ? pathTo(s, a, t, a.moves + 3) : null;
+          world.setPath(path && path.length <= 12 ? [a.tile, ...path] : []);
+        } else world.setPath([]);
       },
       onHeroNear: (poi) => ui().set({ walk: { ...ui().walk, nearPoi: poi } }),
       onHeroMoved: (tile) => {

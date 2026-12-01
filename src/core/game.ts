@@ -385,7 +385,7 @@ export function isHostileCastle(s: GameState, fid: string, tile: number) {
   return r.center === tile && r.owner !== fid && atWar(s, fid, r.owner);
 }
 
-export function pathTo(s: GameState, a: Army, goal: number): number[] | null {
+export function pathTo(s: GameState, a: Army, goal: number, maxCost = Infinity): number[] | null {
   const { map } = s;
   const dist = new Map<number, number>([[a.tile, 0]]);
   const prev = new Map<number, number>();
@@ -401,6 +401,7 @@ export function pathTo(s: GameState, a: Army, goal: number): number[] | null {
       const other = armyAt(s, n);
       if (other && other.faction === a.faction && n !== goal) continue;
       const c = dist.get(cur)! + moveCost(map.tiles[n].biome);
+      if (c > maxCost) continue;
       if (c < (dist.get(n) ?? Infinity)) {
         dist.set(n, c);
         prev.set(n, cur);

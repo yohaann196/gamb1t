@@ -278,13 +278,14 @@ export function buildArmyModel(color: string): UnitModel {
 }
 
 /** The player's hero for exploration mode: a little caped figure. */
-export function buildHero(color: string): THREE.Group {
+export function buildHero(color: string, look?: { skin: string; hair: string; outfit: string; trim: string; crown: boolean }): THREE.Group {
   const g = new THREE.Group();
   const parts: [THREE.BufferGeometry, string][] = [
-    [new THREE.CylinderGeometry(0.07, 0.1, 0.22, 8).translate(0, 0.17, 0), color],
-    [new THREE.SphereGeometry(0.075, 12, 10).translate(0, 0.34, 0), '#f3d6c0'],
-    [new THREE.SphereGeometry(0.08, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.35, 0), '#3b2a20'],
-    [new THREE.ConeGeometry(0.12, 0.26, 8, 1, true).translate(0, 0.16, -0.03), '#7a1e2c'],
+    [new THREE.CylinderGeometry(0.07, 0.1, 0.22, 8).translate(0, 0.17, 0), look?.outfit ?? color],
+    [new THREE.CylinderGeometry(0.072, 0.072, 0.02, 8).translate(0, 0.2, 0), look?.trim ?? '#ffd166'],
+    [new THREE.SphereGeometry(0.075, 12, 10).translate(0, 0.34, 0), look?.skin ?? '#f3d6c0'],
+    [new THREE.SphereGeometry(0.08, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.35, 0), look?.hair ?? '#3b2a20'],
+    [new THREE.ConeGeometry(0.12, 0.26, 8, 1, true).translate(0, 0.16, -0.03), color],
     [new THREE.CylinderGeometry(0.03, 0.03, 0.08, 6).translate(-0.04, 0.03, 0), '#3b2a20'],
     [new THREE.CylinderGeometry(0.03, 0.03, 0.08, 6).translate(0.04, 0.03, 0), '#3b2a20'],
     [new THREE.BoxGeometry(0.015, 0.2, 0.015).rotateX(0.3).translate(0.11, 0.18, 0.05), '#c0c0c8'],
@@ -292,8 +293,10 @@ export function buildHero(color: string): THREE.Group {
   const m = new THREE.Mesh(mergeColored(parts), vc());
   m.castShadow = true;
   g.add(m);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.04, 6, 1, true), toon('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.4 }));
-  crown.position.y = 0.43;
-  g.add(crown);
+  if (look?.crown ?? true) {
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.04, 6, 1, true), toon('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.4 }));
+    crown.position.y = 0.43;
+    g.add(crown);
+  }
   return g;
 }

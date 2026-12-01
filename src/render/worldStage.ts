@@ -129,7 +129,8 @@ export class WorldStage implements Stage {
     this.scene.add(this.pathLine);
 
     const pf = faction(state, state.playerId)!;
-    this.hero = buildHero(pf.color);
+    const lp = LEGEND_BY_ID[pf.legendId].portrait;
+    this.hero = buildHero(pf.color, { skin: lp.skin, hair: lp.hair, outfit: lp.outfit, trim: lp.trim, crown: lp.accessory === 'crown' || lp.accessory === 'tiara' || lp.accessory === 'circlet' });
     this.hero.scale.setScalar(1.7);
     this.hero.visible = false;
     this.scene.add(this.hero);

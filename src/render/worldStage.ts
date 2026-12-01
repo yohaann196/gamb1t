@@ -112,7 +112,7 @@ export class WorldStage implements Stage {
     disc.rotateX(-Math.PI / 2);
     disc.rotateY(Math.PI / 6);
     const max = state.map.tiles.length;
-    this.reachMesh = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.28, depthWrite: false }), max);
+    this.reachMesh = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.4, depthWrite: false }), max);
     this.reachMesh.count = 0;
     this.reachMesh.layers.set(NO_INK_LAYER);
     this.reachMesh.frustumCulled = false;

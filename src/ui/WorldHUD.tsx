@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useUI } from './store';
-import { armyAt, atWar, BUILDINGS, effects, faction, factionName, income, player, raiseArmy, recruit, recruitCost, regionAt, regionsOf, troopsSummary, build, sabotage, SABOTAGE_COST } from '../core/game';
+import { armyAt, atWar, BUILDINGS, effects, faction, factionName, income, player, raiseArmy, recruit, recruitCost, regionAt, regionsOf, troopsSummary, build, sabotage, SABOTAGE_COST, legendTarget } from '../core/game';
 import { LEGEND_BY_ID } from '../data/legends';
 import { RELICS } from '../data/relics';
 import { Portrait } from './Portrait';
@@ -425,7 +425,7 @@ function Overview({ game }: { game: GameState }) {
         <li>Domination: defeat every rival legend</li>
         <li>The Crown: gather all 7 Crown shards</li>
         <li>Alliance: be allied with every surviving rival</li>
-        <li>Legend: reach 3000 rating and win a duel against each rival</li>
+        <li>Legend: reach {legendTarget(game)} rating and win a duel against each rival ({p.duelsWon.length}/{game.factions.length - 1})</li>
       </ul>
     </div>
   );

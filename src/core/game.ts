@@ -234,6 +234,7 @@ export function createGame(opt: NewGameOptions): GameState {
   // Hero at player capital
   s.hero.tile = capitals[0].center;
   s.rngState = rng.state;
+  s.flags.startRating = opt.rating;
   updateFog(s);
   log(s, `${LEGEND_BY_ID[opt.legendId].name} takes the throne of ${capitals[0].name}.`, 'event');
   return s;
@@ -963,6 +964,11 @@ export function endPlayerTurn(s: GameState, runAi: (s: GameState) => void) {
   checkVictory(s);
 }
 
+/** Rating needed for the Legend victory: 700 above your starting rating, capped at 3000. */
+export function legendTarget(s: GameState) {
+  return Math.min(3000, (+(s.flags.startRating ?? 1400) || 1400) + 700);
+}
+
 export function checkVictory(s: GameState) {
   if (s.victory) return;
   const p = player(s);
@@ -985,7 +991,7 @@ export function checkVictory(s: GameState) {
     s.victory = { kind: 'alliance', winner: p.id };
     return;
   }
-  if (p.rating >= 3000 && rivals.every((f) => p.duelsWon.includes(f.id))) {
+  if (p.rating >= legendTarget(s) && rivals.every((f) => p.duelsWon.includes(f.id))) {
     s.victory = { kind: 'legend', winner: p.id };
   }
 }

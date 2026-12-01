@@ -238,7 +238,7 @@ export function endingCutscene(hero: Legend, kind: string): CutsceneScript {
     domination: ['WORLD CHAMPION', 'Every crown bows to yours. The board is united.', '王者'],
     crown: ['THE CROWN RESTORED', 'Seven shards, one crown. The age of legends begins anew.', '王冠'],
     alliance: ['THE GREAT ALLIANCE', 'Peace across the sixty-four. They will call it the Golden Era.', '同盟'],
-    legend: ['IMMORTAL', 'Rated beyond 3000. No one alive can match you.', '伝説'],
+    legend: ['IMMORTAL', 'Every legend has fallen to you in single combat. No one alive can match you.', '伝説'],
     defeat: ['CHECKMATE', 'Your last castle falls. The legends will remember your games.', '終局'],
   };
   const [title, sub, kanji] = TEXT[kind] ?? TEXT.domination;

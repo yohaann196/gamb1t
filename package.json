@@ -8,7 +8,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "puzzles:generate": "node scripts/puzzlegen/gen.mjs 1 30",
+    "puzzles:merge": "node scripts/puzzlegen/merge.mjs",
+    "postinstall": "node -e \"const fs=require('fs');fs.mkdirSync('public/engine',{recursive:true});for(const f of ['stockfish-19-lite-single.js','stockfish-19-lite-single.wasm'])fs.copyFileSync('node_modules/stockfish/bin/'+f,'public/engine/'+f)\""
   },
   "dependencies": {
     "chess.js": "^1.4.0",

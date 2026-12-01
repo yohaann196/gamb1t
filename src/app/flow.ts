@@ -1,6 +1,6 @@
 import type { BattleInfo, GameState, PieceType } from '../core/types';
 import {
-  applyBattle, armyAt, atWar, autoResolve, BattleOutcome, clamp, commandMove, createGame, DIFFICULTIES, effects, endPlayerTurn, faction,
+  applyBattle, armyAt, atWar, autoResolve, BattleOutcome, checkVictory, clamp, commandMove, createGame, DIFFICULTIES, effects, endPlayerTurn, faction,
   hasPerk, income, log, newId, NewGameOptions, player, reachable, regionAt, relation, updateFog, updateRating, withRng,
 } from '../core/game';
 import { runAiTurns } from '../ai/strategic';
@@ -506,7 +506,6 @@ export async function leaveBattle() {
   }
   if (ap?.goldGained) ui().toast(`Plundered ${ap.goldGained} gold`, 'good');
   saveGame(s, 'auto');
-  const { checkVictory } = await import('../core/game');
   checkVictory(s);
   if (s.victory) return showEnding();
   processPending();
@@ -737,8 +736,7 @@ export function explorePoi(poiId: string) {
           updateFog(s);
           syncWorld();
           await playCutscene(relicCutscene(playerActor(s), relic));
-          const { checkVictory } = await import('../core/game');
-          checkVictory(s);
+                  checkVictory(s);
           if (s.victory) showEnding();
         },
       });

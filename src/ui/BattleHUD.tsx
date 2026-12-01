@@ -13,6 +13,8 @@ import { sfx } from '../audio/audio';
 
 export function BattleHUD() {
   const game = useUI((s) => s.game)!;
+  useUI((s) => s.rev);
+  const cutsceneOn = useUI((s) => !!s.cutscene);
   const [, force] = useReducer((x) => x + 1, 0);
   const [selected, setSelected] = useState<string | null>(null);
   const [targets, setTargets] = useState<Move[]>([]);
@@ -188,7 +190,7 @@ export function BattleHUD() {
       )}
 
       {/* result */}
-      {session.status === 'over' && outcome && !useUI.getState().cutscene && <ResultPanel />}
+      {session.status === 'over' && outcome && !cutsceneOn && <ResultPanel />}
     </>
   );
 }

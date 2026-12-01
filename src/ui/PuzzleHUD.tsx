@@ -4,9 +4,11 @@ import { finishPuzzle, puzzle } from '../app/flow';
 import { THEME_LABEL } from '../puzzles/puzzles';
 import { pieceUnicode } from '../chess/util';
 import { sfx } from '../audio/audio';
+import { useUI } from './store';
 
 export function PuzzleHUD() {
   const [, force] = useReducer((x) => x + 1, 0);
+  useUI((s) => s.rev);
   const [selected, setSelected] = useState<string | null>(null);
   const [targets, setTargets] = useState<Move[]>([]);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);

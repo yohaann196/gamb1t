@@ -190,6 +190,7 @@ const cache: Partial<Record<PieceType, THREE.BufferGeometry>> = {};
 export function pieceGeometry(t: PieceType): THREE.BufferGeometry {
   if (cache[t]) return cache[t]!;
   const g = t === 'p' ? pawn() : t === 'r' ? rook() : t === 'b' ? bishop() : t === 'q' ? queen() : t === 'k' ? king() : knight();
+  g.userData.cached = true;
   cache[t] = g;
   return g;
 }

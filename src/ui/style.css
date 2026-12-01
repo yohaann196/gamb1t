@@ -497,3 +497,24 @@ button {
     opacity: 0;
   }
 }
+
+.speech {
+  background: #fff;
+  color: #111;
+  border: 3px solid #111;
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-weight: 800;
+  font-size: 14px;
+  max-width: 280px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  animation: popin 0.2s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.speech::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  right: 40px;
+  border: 8px solid transparent;
+  border-bottom: 10px solid #111;
+}

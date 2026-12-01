@@ -11,4 +11,6 @@ export interface Stage {
   onWheel?(e: WheelEvent): void;
   onKey?(e: KeyboardEvent, down: boolean): void;
   dispose?(): void;
+  onActivate?(): void;
+  onDeactivate?(): void;
 }

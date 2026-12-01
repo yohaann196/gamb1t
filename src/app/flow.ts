@@ -113,10 +113,24 @@ export function continueGame(slot = 'auto'): boolean {
   return true;
 }
 
+let worldGame: GameState | null = null;
+
 export function enterWorld() {
   const s = G();
   if (!labelRoot) labelRoot = document.body;
+  if (battle && runtime.stage === battle.stage) battle.stage.dispose();
+  if (puzzle && runtime.stage === puzzle.stage) puzzle.stage.dispose();
+  if (runtime.stage && runtime.stage !== world && runtime.stage !== battle?.stage && runtime.stage !== puzzle?.stage) runtime.stage.dispose?.();
+  if (world && worldGame === s) {
+    runtime.setStage(world);
+    world.sync(s);
+    ui().set({ screen: 'world', selectedArmy: null, selectedTile: null });
+    playMusic('world');
+    refreshOverlays();
+    return;
+  }
   if (world) world.dispose();
+  worldGame = s;
   world = new WorldStage(
     s,
     {
@@ -156,6 +170,7 @@ export function quitToTitle() {
   if (world) {
     world.dispose();
     world = null;
+    worldGame = null;
   }
   battle = null;
   puzzle = null;

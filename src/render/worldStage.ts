@@ -10,6 +10,7 @@ import { Rng } from '../core/rng';
 import { isWater } from '../world/mapgen';
 import { faction } from '../core/game';
 import { LEGEND_BY_ID } from '../data/legends';
+import { disposeScene } from './dispose';
 
 export interface WorldCallbacks {
   onTileClick(tile: number, button: number): void;
@@ -702,7 +703,17 @@ export class WorldStage implements Stage {
     this.updateLabels();
   }
 
+  onActivate() {
+    this.labels.style.display = '';
+  }
+
+  onDeactivate() {
+    this.labels.style.display = 'none';
+    this.keys.clear();
+  }
+
   dispose() {
     this.labels.remove();
+    disposeScene(this.scene);
   }
 }

@@ -6,6 +6,7 @@ import { NO_INK_LAYER, toon, toonUnique } from './toon';
 import { buildSky, SKY_PRESETS } from './sky';
 import { cactusGeometry, peakGeometry, reedGeometry, rockGeometry, treeGeometry } from './models';
 import { Rng } from '../core/rng';
+import { disposeScene } from './dispose';
 
 export interface BoardPiece {
   type: PieceType;
@@ -727,11 +728,6 @@ export class BattleStage implements Stage {
   }
 
   dispose() {
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry && !(m.geometry as any).__shared) {
-        /* geometries are mostly cached; leave GC to handle */
-      }
-    });
+    disposeScene(this.scene);
   }
 }

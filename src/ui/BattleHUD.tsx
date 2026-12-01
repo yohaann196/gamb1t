@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Move } from 'chess.js';
 import { battle, leaveBattle } from '../app/flow';
 import { useUI } from './store';
@@ -20,7 +20,28 @@ export function BattleHUD() {
   const [targets, setTargets] = useState<Move[]>([]);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [bubble, setBubble] = useState<{ text: string; mood: 'smug' | 'shock' } | null>(null);
+  const prevEval = useRef<number | null>(null);
   const b = battle;
+
+  // opponent reacts to big swings in the evaluation
+  useEffect(() => {
+    if (!b) return;
+    const cur = b.session.evalCp;
+    const prev = prevEval.current;
+    prevEval.current = cur;
+    if (cur === null || prev === null || b.session.status === 'over') return;
+    const opp = b.info.opponentLegend ? LEGEND_BY_ID[b.info.opponentLegend] : null;
+    const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+    let next: { text: string; mood: 'smug' | 'shock' } | null = null;
+    if (prev - cur > 250 && cur < 150) next = { text: opp ? pick(opp.lines.taunt) : pick(['Ha! A mistake!', 'Got you.', 'Thank you very much.']), mood: 'smug' };
+    else if (cur - prev > 250 && cur > -150) next = { text: pick(['W-wait...', 'Hmm?!', 'That was... not the plan.', opp ? '...' : 'Curses!']), mood: 'shock' };
+    if (next) {
+      setBubble(next);
+      const t = setTimeout(() => setBubble(null), 3200);
+      return () => clearTimeout(t);
+    }
+  }, [b?.session.evalCp]);
 
   useEffect(() => {
     if (!b) return;
@@ -111,8 +132,13 @@ export function BattleHUD() {
           <div className="muted" style={{ fontSize: 11, maxWidth: 260 }}>{TERRAIN_RULES[info.terrain].desc}</div>
           {session.setup.notes.map((n, i) => <div key={i} style={{ fontSize: 11, color: '#ffd166' }}>{n}</div>)}
         </div>
-        <PlayerCard spec={oppSpec} name={info.opponentName.split(',')[0]} rating={info.opponentRating} color={them} captured={session.capturedPieces[me]} active={session.turn === them && session.status !== 'over'} right thinking={thinking && session.turn === them} expr={session.evalCp !== null && session.evalCp > 300 ? 'grit' : 'smirk'} />
+        <PlayerCard spec={oppSpec} name={info.opponentName.split(',')[0]} rating={info.opponentRating} color={them} captured={session.capturedPieces[me]} active={session.turn === them && session.status !== 'over'} right thinking={thinking && session.turn === them} expr={bubble ? (bubble.mood === 'smug' ? 'smug' : 'shock') : session.evalCp !== null && session.evalCp > 300 ? 'grit' : 'smirk'} />
       </div>
+      {bubble && (
+        <div className="speech" style={{ position: 'fixed', top: 112, right: 26, zIndex: 11 }}>
+          {bubble.text}
+        </div>
+      )}
 
       {/* eval bar */}
       {session.aids.evalBar && (

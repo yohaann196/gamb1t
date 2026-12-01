@@ -432,6 +432,10 @@ export function commandMove(s: GameState, armyId: string, target: number): MoveO
   const hostileCastle = isHostileCastle(s, a.faction, target);
   const hostileArmy = enemyArmy && enemyArmy.faction !== a.faction && atWar(s, a.faction, enemyArmy.faction);
   if (enemyArmy && !hostileArmy && enemyArmy.faction !== a.faction) return { kind: 'blocked', reason: 'That army is not at war with you.' };
+  if (hostileCastle && !hostileArmy) {
+    const reg = s.regions[s.map.tiles[target].region];
+    if (reg.truce > 0) return { kind: 'blocked', reason: `${reg.name} is under truce for ${reg.truce} more turn(s).` };
+  }
   if (hostileCastle || hostileArmy) {
     // need to be adjacent (or reach a neighbour)
     const tt = s.map.tiles[target];
@@ -457,11 +461,6 @@ export function commandMove(s: GameState, armyId: string, target: number): MoveO
     }
     a.moves = 0;
     void at;
-    const region = s.map.tiles[target].region;
-    if (hostileCastle && s.regions[region].truce > 0 && !hostileArmy) {
-      updateFog(s);
-      return { kind: 'blocked', reason: `${s.regions[region].name} is under truce for ${s.regions[region].truce} more turn(s).` };
-    }
     const battle = prepareBattle(s, a, target);
     updateFog(s);
     return { kind: 'battle', battle };

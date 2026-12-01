@@ -70,10 +70,14 @@ class Runtime {
     requestAnimationFrame(loop);
   }
 
+  /** Switch the active stage. Stages are not disposed here; their owners decide. */
   setStage(stage: Stage | null) {
-    if (this.stage && this.stage !== stage) this.stage.dispose?.();
+    if (this.stage && this.stage !== stage) this.stage.onDeactivate?.();
     this.stage = stage;
-    if (stage) this.pipeline.setView(stage.scene, stage.camera);
+    if (stage) {
+      stage.onActivate?.();
+      this.pipeline.setView(stage.scene, stage.camera);
+    }
   }
 }
 

@@ -32,6 +32,7 @@ export function toon(color: THREE.ColorRepresentation, opts: { emissive?: THREE.
     m.emissive = new THREE.Color(opts.emissive);
     m.emissiveIntensity = opts.emissiveIntensity ?? 1;
   }
+  m.userData.cached = true;
   cache.set(key, m);
   return m;
 }

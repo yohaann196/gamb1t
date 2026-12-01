@@ -14,6 +14,7 @@ import { deleteSave, listSaves, saveGame } from '../core/save';
 import type { BattleInfo, GameState, PieceType } from '../core/types';
 import { PIECE_NAMES, RANK_LABEL, typeRanks } from '../army/troops';
 import { hashString } from '../core/rng';
+import { MOMENT_TEXT } from '../cutscene/scripts';
 import { setVolumes, sfx } from '../audio/audio';
 import { runtime } from '../app/runtime';
 
@@ -222,7 +223,7 @@ function Diplomacy({ game, close }: { game: GameState; close: () => void }) {
   );
 }
 
-function Codex({ tab: initial, close, game }: { tab: 'legends' | 'relics' | 'rules'; close: () => void; game: GameState | null }) {
+function Codex({ tab: initial, close, game }: { tab: 'legends' | 'relics' | 'rules' | 'moments'; close: () => void; game: GameState | null }) {
   const [tab, setTab] = useState(initial);
   const owned = new Set(game ? player(game).relics : []);
   return (
@@ -230,7 +231,7 @@ function Codex({ tab: initial, close, game }: { tab: 'legends' | 'relics' | 'rul
       <button className="btn small close" onClick={close}>✕</button>
       <h2>Codex</h2>
       <div style={{ display: 'flex', gap: 6, margin: '8px 0 14px' }}>
-        {(['legends', 'relics', 'rules'] as const).map((t) => (
+        {(['legends', 'relics', 'moments', 'rules'] as const).map((t) => (
           <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t}</button>
         ))}
       </div>
@@ -257,6 +258,25 @@ function Codex({ tab: initial, close, game }: { tab: 'legends' | 'relics' | 'rul
               <div className="muted" style={{ fontSize: 11, fontStyle: 'italic', marginTop: 4 }}>{r.lore}</div>
             </div>
           ))}
+        </div>
+      )}
+      {tab === 'moments' && (
+        <div>
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Dramatic moves trigger cinematic moments. Can you perform them all?</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+            {Object.entries(MOMENT_TEXT).map(([id, m]) => {
+              const done = !!game?.stats.cutscenesSeen.includes(`${id}-player`);
+              return (
+                <div key={id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: `1px solid ${done ? m.accent : 'transparent'}`, opacity: game && !done ? 0.6 : 1 }}>
+                  <div style={{ fontFamily: 'Noto Serif JP, serif', fontWeight: 900, fontSize: 26, color: m.accent, minWidth: 90, textAlign: 'center' }}>{m.kanji}</div>
+                  <div>
+                    <div style={{ fontWeight: 800 }}>{done ? '✓ ' : ''}{m.title}</div>
+                    <div className="muted" style={{ fontSize: 12 }}>{m.sub[0]}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
       {tab === 'rules' && (

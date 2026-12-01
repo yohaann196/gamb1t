@@ -10,7 +10,7 @@ export type Modal =
   | { kind: 'region'; regionId: number }
   | { kind: 'army'; armyId: string }
   | { kind: 'diplomacy' }
-  | { kind: 'codex'; tab?: 'legends' | 'relics' | 'rules' }
+  | { kind: 'codex'; tab?: 'legends' | 'relics' | 'rules' | 'moments' }
   | { kind: 'settings' }
   | { kind: 'poi'; poiId: string }
   | { kind: 'event'; eventId: string; data: Record<string, string | number> }

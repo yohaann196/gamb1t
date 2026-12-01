@@ -16,7 +16,7 @@ export interface Actor {
 
 const rngOf = () => new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
 
-const MOMENT_TEXT: Record<string, { title: string; kanji: string; sub: string[]; accent: string; piece: PieceType; bg: 'flame' | 'gold' | 'storm' | 'blood' | 'radial' | 'sparkle' | 'ice' }> = {
+export const MOMENT_TEXT: Record<string, { title: string; kanji: string; sub: string[]; accent: string; piece: PieceType; bg: 'flame' | 'gold' | 'storm' | 'blood' | 'radial' | 'sparkle' | 'ice' }> = {
   queen_sac: { title: 'QUEEN SACRIFICE', kanji: '王妃犠牲', sub: ['The queen walks into the fire.', 'The crown jewel, thrown away... on purpose.', 'Everything for the attack.'], accent: '#ff2e63', piece: 'q', bg: 'flame' },
   rook_sac: { title: 'ROOK SACRIFICE', kanji: '城塞崩壊', sub: ['A tower falls so the king may fall after it.', 'The rook leaps from the walls!', 'Material is just a number.'], accent: '#ff7b00', piece: 'r', bg: 'flame' },
   minor_sac: { title: 'SACRIFICE!', kanji: '犠牲', sub: ['A knight rides alone into the enemy camp.', 'Blood on the board.'], accent: '#e63946', piece: 'n', bg: 'blood' },

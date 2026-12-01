@@ -56,7 +56,7 @@ class Runtime {
     window.addEventListener('blur', () => this.stage?.onKey?.(new KeyboardEvent('keyup', { key: '*' }), false));
     const loop = () => {
       const now = performance.now();
-      const raw = Math.min(0.05, (now - this.last) / 1000);
+      const raw = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       const dt = raw * this.timeScale;
       this.time += dt;

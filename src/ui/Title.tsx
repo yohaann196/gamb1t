@@ -59,7 +59,9 @@ export function Title() {
     <div className="interactive" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', padding: '6vh 0 7vh', background: 'radial-gradient(ellipse at center, transparent 40%, rgba(5,3,10,0.65))' }}>
       <div style={{ textAlign: 'center', pointerEvents: 'none' }}>
         <div style={{ fontFamily: 'Noto Serif JP, serif', fontWeight: 900, fontSize: 22, color: '#ffd166', letterSpacing: '0.6em', textShadow: '0 2px 0 #000' }}>六十四の王国</div>
-        <h1 style={{ fontSize: 'clamp(54px, 9vw, 128px)', margin: '4px 0 0', color: '#fff', textShadow: '0 0 30px rgba(255,209,102,0.55), 4px 4px 0 #1b1224, -2px -2px 0 #1b1224', fontWeight: 900 }}>GAMB1T</h1>
+        <h1 style={{ fontSize: 'clamp(54px, 9vw, 128px)', margin: '4px 0 0', color: '#fff', textShadow: '0 0 30px rgba(255,209,102,0.55), 4px 4px 0 #1b1224, -2px -2px 0 #1b1224', fontWeight: 900 }}>
+          GAMB<span style={{ fontFamily: 'Bangers, sans-serif', color: '#ffd166', fontSize: '1.08em' }}>1</span>T
+        </h1>
         <div className="title-font" style={{ fontSize: 'clamp(14px, 1.6vw, 22px)', color: '#f4ead5', textShadow: '0 2px 4px #000', marginTop: -4 }}>
           Realm of Sixty-Four
         </div>

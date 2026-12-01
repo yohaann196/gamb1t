@@ -122,6 +122,7 @@ export function WorldHUD() {
           <Portrait spec={L.portrait} expr="neutral" size={40} style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }} />
           Crown shards <b className="gold-text">{crowns}/7</b>
         </div>
+        {!walk.active && <Advisor game={game} />}
       </div>
     </>
   );
@@ -447,6 +448,28 @@ function HoverTip({ game }: { game: GameState }) {
         </div>
       )}
       {poi && <div className="gold-text">◆ {poi.name}{poi.solved ? ' (explored)' : ''}</div>}
+    </div>
+  );
+}
+
+/** Contextual objective tracker: nudges new players through the core loop. */
+export function Advisor({ game }: { game: GameState }) {
+  const p = player(game);
+  const relics = p.relics.length;
+  const taken = game.stats.regionsTaken;
+  const solved = game.stats.puzzlesSolved;
+  const explored = game.pois.some((x) => x.solved);
+  let step: { title: string; text: string } | null = null;
+  if (solved === 0) step = { title: 'Train your troops', text: 'Select your army (Tab), then press “Drill”. Solve a puzzle to give that piece type experience.' };
+  else if (taken === 0) step = { title: 'Claim your first land', text: 'With your army selected, click a nearby grey castle (red hex) to attack. Win the chess battle to take the region.' };
+  else if (!explored) step = { title: 'Explore the realm', text: 'Press X to walk with your hero. Glowing beams mark ruins, shrines, masters and Crown vaults.' };
+  else if (relics === 0) step = { title: 'Seek a relic', text: 'Ruins and vaults hide relics behind very hard puzzles. Each one changes how you play.' };
+  else if (game.turn < 40) step = { title: 'Forge your legend', text: 'Expand, besiege rival castles, duel legends, and gather the seven Crown shards. Every path wins.' };
+  if (!step) return null;
+  return (
+    <div className="panel" style={{ width: 230, padding: '10px 12px', fontSize: 12, borderColor: 'rgba(255,209,102,0.6)' }}>
+      <div className="title-font gold-text" style={{ fontSize: 13, fontWeight: 700 }}>◈ {step.title}</div>
+      <div style={{ marginTop: 3, lineHeight: 1.45 }}>{step.text}</div>
     </div>
   );
 }

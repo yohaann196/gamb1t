@@ -61,8 +61,8 @@ async function playGame(eng, seen) {
   const openLen = Math.floor(rand() * opening.length) + 1;
   for (let i = 0; i < openLen; i++) g.move(opening[i]);
   // per-game noise profile: weaker games blunder more
-  const blunderRate = 0.02 + rand() * 0.06;
-  const secondRate = 0.2 + rand() * 0.25;
+  const blunderRate = 0.05 + rand() * 0.1;
+  const secondRate = 0.15 + rand() * 0.25;
   let found = 0;
   let prevEval = null; // eval (side to move) of current position before move
   for (let ply = 0; ply < 160 && !g.isGameOver(); ply++) {

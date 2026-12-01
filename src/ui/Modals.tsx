@@ -131,7 +131,7 @@ function EventModal({ game, eventId, data }: { game: GameState; eventId: string;
   const ev = EVENT_BY_ID[eventId];
   const [choices] = useState(() => ev.choices(game, data));
   const sp = ev.speaker(game, data);
-  const spec = sp.legendId ? LEGEND_BY_ID[sp.legendId].portrait : npcSpec(sp.npcSeed ?? 1);
+  const spec = sp.legendId ? LEGEND_BY_ID[sp.legendId].portrait : sp.young ? { ...npcSpec(sp.npcSeed ?? 1), age: 'young' as const, facialHair: undefined, accessory: 'none' as const, eyeShape: 'round' as const } : npcSpec(sp.npcSeed ?? 1);
   const choose = (i: number) => {
     sfx('click');
     const out = choices[i].run(game);

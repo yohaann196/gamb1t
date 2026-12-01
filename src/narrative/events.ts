@@ -36,7 +36,7 @@ export interface StoryEvent {
   find: (s: GameState) => EventData | null;
   weight: number;
   title: (s: GameState, d: EventData) => string;
-  speaker: (s: GameState, d: EventData) => { legendId?: string; npcSeed?: number; name: string; expr?: 'smile' | 'angry' | 'smirk' | 'neutral' | 'sad' };
+  speaker: (s: GameState, d: EventData) => { legendId?: string; npcSeed?: number; young?: boolean; name: string; expr?: 'smile' | 'angry' | 'smirk' | 'neutral' | 'sad' };
   text: (s: GameState, d: EventData) => string;
   choices: (s: GameState, d: EventData) => EventChoice[];
   /** shown as a dramatic rival intro cutscene first */
@@ -235,7 +235,7 @@ export const EVENTS: StoryEvent[] = [
     weight: 18,
     find: (s) => (armiesOf(s, s.playerId).length ? { seed: s.turn * 31 + 7 } : null),
     title: () => 'The Wandering Prodigy',
-    speaker: (s, d) => ({ npcSeed: +d.seed, name: 'A Young Prodigy', expr: 'smile' }),
+    speaker: (s, d) => ({ npcSeed: +d.seed, young: true, name: 'A Young Prodigy', expr: 'smile' }),
     text: () => 'A child no taller than a rook asks to join your army. "I solved every puzzle in my village. Test me, or let me test you!"',
     choices: () => [
       { label: 'Solve their puzzle together', hint: 'Puzzle: success trains your army', run: () => ({ puzzle: { offset: 100, reward: 'xp', amount: 60 } }) },

@@ -129,6 +129,7 @@ export class WorldStage implements Stage {
 
     const pf = faction(state, state.playerId)!;
     this.hero = buildHero(pf.color);
+    this.hero.scale.setScalar(1.7);
     this.hero.visible = false;
     this.scene.add(this.hero);
 

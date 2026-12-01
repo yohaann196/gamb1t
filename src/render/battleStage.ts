@@ -43,6 +43,8 @@ export class BattleStage implements Stage {
   private highlights = new THREE.Group();
   private arrows = new THREE.Group();
   private fogTiles: THREE.Mesh[] = [];
+  private fogMat: THREE.MeshBasicMaterial | null = null;
+  private fogGeo: THREE.BoxGeometry | null = null;
   private particles: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; spin: THREE.Vector3 }[] = [];
   private anims: { obj: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; arc: number; done?: () => void }[] = [];
   private matsW: THREE.MeshToonMaterial;
@@ -406,6 +408,11 @@ export class BattleStage implements Stage {
   // ---------------------------------------------------------------- highlights
 
   clearHighlights() {
+    for (const c of this.highlights.children) {
+      const m = c as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material)?.dispose?.();
+    }
     this.highlights.clear();
   }
 
@@ -495,21 +502,34 @@ export class BattleStage implements Stage {
   }
 
   clearArrows() {
+    this.arrows.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    });
     this.arrows.clear();
   }
 
+  private fogKey = '';
+
   /** Fog of war: hide pieces and darken squares not in `visible`. */
   setFog(visible: Set<string> | null) {
+    const key = visible ? [...visible].sort().join(',') + '|' + [...this.pieces.keys()].sort().join(',') : '';
+    if (key === this.fogKey) return;
+    this.fogKey = key;
     for (const t of this.fogTiles) this.scene.remove(t);
     this.fogTiles = [];
     for (const [sq, g] of this.pieces) g.visible = !visible || visible.has(sq);
     if (!visible) return;
-    const mat = new THREE.MeshBasicMaterial({ color: '#2b3040', transparent: true, opacity: 0.82, depthWrite: false });
+    const mat = (this.fogMat ??= new THREE.MeshBasicMaterial({ color: '#2b3040', transparent: true, opacity: 0.82, depthWrite: false }));
+    const geo = (this.fogGeo ??= new THREE.BoxGeometry(0.98, 0.5, 0.98));
     for (let r = 1; r <= 8; r++)
       for (let f = 0; f < 8; f++) {
         const sq = `${FILES[f]}${r}`;
         if (visible.has(sq)) continue;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.5, 0.98), mat);
+        const m = new THREE.Mesh(geo, mat);
         m.position.copy(squareToXZ(sq)).setY(0.2);
         m.layers.set(NO_INK_LAYER);
         this.scene.add(m);

@@ -79,7 +79,9 @@ npm run puzzles:merge
 npm test
 ```
 
-Covers map determinism, battle setup legality (including heavy injuries and Chess960), cutscene move detectors, 120-turn AI campaign simulations, and a story-event fuzz test.
+`npm run smoke` (with `npm run dev` running) drives the real game in a headless browser: new campaign, battle, puzzle and turns, failing on any page error.
+
+Unit tests cover map determinism, battle setup legality (including heavy injuries and Chess960), cutscene move detectors, 120-turn AI campaign simulations, and a story-event fuzz test.
 
 ## License note
 

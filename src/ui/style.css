@@ -480,3 +480,20 @@ button {
   background: rgba(255, 209, 102, 0.3);
   border-radius: 4px;
 }
+
+.screen-fade {
+  position: fixed;
+  inset: 0;
+  background: #07050c;
+  z-index: 75;
+  pointer-events: none;
+  animation: screenfade 0.55s ease-out forwards;
+}
+@keyframes screenfade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

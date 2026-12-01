@@ -34,6 +34,7 @@ export function App() {
 
   return (
     <>
+      <div key={screen} className="screen-fade" />
       {screen === 'title' && <Title />}
       {screen === 'newgame' && <NewGame />}
       {screen === 'world' && <WorldHUD />}

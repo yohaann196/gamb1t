@@ -1,0 +1,1038 @@
+import * as THREE from 'three';
+import type { Stage } from './stage';
+import { buildSky, SKY_PRESETS } from './sky';
+import { NO_INK_LAYER, toon } from './toon';
+import { HeroModel } from './hero';
+import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
+import {
+  beacon, buildArena, buildBarrier, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
+  darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
+} from './adventureModels';
+import { biomeOf, getWorld, GRID, HALF, heightAt, REGION_BY_ID, REGIONS, regionAt, slopeAt, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
+import { HERO, type AdventureState } from '../adventure/state';
+import { LEGEND_BY_ID } from '../data/legends';
+import { Rng } from '../core/rng';
+import { sfx } from '../audio/audio';
+
+export interface OpenWorldCallbacks {
+  onPrompt(e: WorldEntity | null, label: string | null): void;
+  onInteract(e: WorldEntity): void;
+  onEnemyContact(e: WorldEntity, ambush: boolean): void;
+  onRegion(r: RegionDef): void;
+  onBlocked(msg: string): void;
+}
+
+const BIOME_COL: Record<string, string> = {
+  meadow: '#6fc24a', sakura: '#8fd46e', forest: '#2f5e34', snow: '#e8f0fa', volcano: '#3d3034', marsh: '#5f7d4c', desert: '#eec172', citadel: '#8f88a8',
+};
+
+const tmp = new THREE.Vector3();
+
+/** Spatial hash of circular colliders. */
+class Colliders {
+  cells = new Map<number, { x: number; z: number; r: number }[]>();
+  constructor(private size = 8) {}
+  private key(cx: number, cz: number) {
+    return cx * 10007 + cz;
+  }
+  add(c: { x: number; z: number; r: number }) {
+    const k = this.key(Math.floor(c.x / this.size), Math.floor(c.z / this.size));
+    let l = this.cells.get(k);
+    if (!l) this.cells.set(k, (l = []));
+    l.push(c);
+  }
+  near(x: number, z: number) {
+    const cx = Math.floor(x / this.size);
+    const cz = Math.floor(z / this.size);
+    const out: { x: number; z: number; r: number }[] = [];
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const l = this.cells.get(this.key(cx + i, cz + j));
+        if (l) out.push(...l);
+      }
+    return out;
+  }
+}
+
+interface EnemyInst {
+  e: WorldEntity;
+  g: THREE.Group;
+  x: number;
+  z: number;
+  aggro: boolean;
+  alertT: number;
+  hop: number;
+  alive: boolean;
+}
+
+export class OpenWorldStage implements Stage {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1600);
+  private state: AdventureState;
+  private cb: OpenWorldCallbacks;
+  private sky = buildSky(SKY_PRESETS.day, 900);
+  private sun = new THREE.DirectionalLight('#fff1d6', 1.9);
+  private hemi = new THREE.HemisphereLight('#d8ecff', '#4a3f35', 0.9);
+  private hero: HeroModel;
+  private colliders = new Colliders();
+  private enemies: EnemyInst[] = [];
+  private landmarks = new Map<string, THREE.Group>();
+  private windMats: THREE.MeshToonMaterial[] = [];
+  private animated: { mat: THREE.ShaderMaterial }[] = [];
+  private barrier: THREE.Mesh;
+  private particles!: THREE.Points;
+  private particleVel = new Float32Array(0);
+  private fogColor = new THREE.Color('#cfe7ff');
+  private fogTarget = new THREE.Color('#cfe7ff');
+  private region: RegionDef | null = null;
+
+  // hero physics
+  pos = new THREE.Vector3();
+  private vel = new THREE.Vector3();
+  private facing = 0;
+  private grounded = true;
+  stamina = 100;
+  private staminaDelay = 0;
+  private rollT = 0;
+  private rollDir = new THREE.Vector3();
+  private strikeT = 0;
+  private keys = new Set<string>();
+  speed = 0;
+  sprinting = false;
+  /** blocks movement (menus, cutscenes) */
+  frozen = false;
+  private invuln = 0;
+
+  // camera
+  yaw = Math.PI;
+  pitch = 0.32;
+  private dist = 6.2;
+  private distGoal = 6.2;
+  private camPos = new THREE.Vector3();
+  private shake = 0;
+  private dragging = false;
+  private prompt: WorldEntity | null = null;
+  private time = 0;
+
+  constructor(state: AdventureState, cb: OpenWorldCallbacks) {
+    this.state = state;
+    this.cb = cb;
+    const w = getWorld();
+    this.scene.background = new THREE.Color('#9fd3ff');
+    this.scene.fog = new THREE.Fog('#cfe7ff', 80, 420);
+    this.scene.add(this.sky, this.hemi);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -45;
+    sc.right = 45;
+    sc.top = 45;
+    sc.bottom = -45;
+    sc.near = 1;
+    sc.far = 220;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.04;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.buildTerrain();
+    this.buildWater();
+    this.buildVegetation();
+    for (const c of w.colliders) this.colliders.add(c);
+    this.buildLandmarks();
+    this.barrier = buildBarrier();
+    this.barrier.position.set(0, heightAt(0, 0) - 30, 0);
+    this.scene.add(this.barrier);
+    this.animated.push({ mat: this.barrier.material as THREE.ShaderMaterial });
+    this.buildParticles();
+
+    this.hero = new HeroModel(HERO.portrait, HERO.color);
+    this.hero.attach(this.scene);
+    this.pos.set(state.hero.x, heightAt(state.hero.x, state.hero.z), state.hero.z);
+    this.facing = state.hero.yaw;
+    this.yaw = state.hero.yaw + Math.PI;
+    this.hero.root.position.copy(this.pos);
+    this.refresh(state);
+    this.camPos.copy(this.desiredCam());
+  }
+
+  // ------------------------------------------------------------------ build
+
+  private buildTerrain() {
+    const w = getWorld();
+    const step = 2;
+    const n = Math.floor((GRID - 1) / step) + 1;
+    const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, n - 1, n - 1);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    const rock = new THREE.Color('#8e8a92');
+    const lava = new THREE.Color('#ff6a1f');
+    const vc = this.veinNoise();
+    const sand = new THREE.Color('#e9d6a0');
+    const roadC = new THREE.Color('#c9ae7c');
+    const snowC = new THREE.Color('#f4f7fb');
+    const ash = new THREE.Color('#2e2628');
+    const tmpC = new THREE.Color();
+    const rng = new Rng(7);
+    for (let vi = 0; vi < pos.count; vi++) {
+      const gx = (vi % n) * step;
+      const gz = Math.floor(vi / n) * step;
+      const idx = gz * GRID + gx;
+      const h = w.heights[idx];
+      pos.setY(vi, h);
+      // blend biome colours over a 5x5 neighbourhood for soft borders
+      c.setRGB(0, 0, 0);
+      let cnt = 0;
+      for (let dj = -4; dj <= 4; dj += 4)
+        for (let di = -4; di <= 4; di += 4) {
+          const ii = Math.max(0, Math.min(GRID - 1, gx + di));
+          const jj = Math.max(0, Math.min(GRID - 1, gz + dj));
+          tmpC.set(BIOME_COL[biomeOf(w.biome[jj * GRID + ii])]);
+          c.add(tmpC);
+          cnt++;
+        }
+      c.multiplyScalar(1 / cnt);
+      const x = -HALF + gx * w.cell;
+      const z = -HALF + gz * w.cell;
+      const b = biomeOf(w.biome[idx]);
+      const sl = slopeAt(x, z);
+      if (b === 'snow' || (b === 'volcano' && h > 60)) c.lerp(b === 'snow' ? snowC : ash, b === 'snow' ? 0.2 : 0.6);
+      if (sl > 0.55) c.lerp(b === 'snow' ? new THREE.Color('#a9b4c4') : b === 'volcano' ? ash : rock, Math.min(1, (sl - 0.55) * 2.2));
+      // snow caps on every high peak (not the volcano)
+      if (h > 34 && b !== 'volcano' && b !== 'desert') c.lerp(snowC, Math.min(0.85, (h - 34) / 14));
+      // glowing lava veins on the volcano
+      if (b === 'volcano' && h > 6) {
+        const v = vc(x, z);
+        if (v > 0.93) c.lerp(lava, Math.min(1, (v - 0.93) * 30));
+      }
+      if (h < 1.6 && h > -2) c.lerp(b === 'marsh' ? new THREE.Color('#5b6f4a') : sand, Math.min(0.75, (1.6 - h) * 0.6));
+      if (w.road[idx]) c.lerp(roadC, 0.85);
+      // subtle painterly variation
+      const v = 0.93 + rng.next() * 0.12;
+      colors[vi * 3] = c.r * v;
+      colors[vi * 3 + 1] = c.g * v;
+      colors[vi * 3 + 2] = c.b * v;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, toon('#ffffff', { vertexColors: true, key: 'terrain-ow' }));
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
+
+  private veinNoise() {
+    const rng = new Rng(31);
+    const perm = Array.from({ length: 256 }, (_, i) => i);
+    rng.shuffle(perm);
+    const grad = (ix: number, iz: number) => perm[(perm[ix & 255] + iz) & 255] / 255;
+    const smoothN = (x: number, z: number) => {
+      const ix = Math.floor(x);
+      const iz = Math.floor(z);
+      const fx = x - ix;
+      const fz = z - iz;
+      const u = fx * fx * (3 - 2 * fx);
+      const v = fz * fz * (3 - 2 * fz);
+      const a = grad(ix, iz);
+      const b = grad(ix + 1, iz);
+      const c = grad(ix, iz + 1);
+      const d = grad(ix + 1, iz + 1);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+    return (x: number, z: number) => 1 - Math.abs(smoothN(x / 18, z / 18) * 2 - 1) * 1 - Math.abs(smoothN(x / 7 + 40, z / 7) * 2 - 1) * 0.15;
+  }
+
+  private buildWater() {
+    const w = getWorld();
+    // height texture for shoreline foam
+    const N = 256;
+    const data = new Uint8Array(N * N * 4);
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const x = -HALF + (i / (N - 1)) * WORLD_SIZE;
+        const z = -HALF + (j / (N - 1)) * WORLD_SIZE;
+        const h = heightAt(x, z);
+        const v = Math.max(0, Math.min(255, Math.round((h + 16) * 8)));
+        data[(j * N + i) * 4] = v;
+        data[(j * N + i) * 4 + 3] = 255;
+      }
+    void w;
+    const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        { time: { value: 0 }, hmap: { value: tex }, uHalf: { value: HALF }, size: { value: WORLD_SIZE }, deep: { value: new THREE.Color('#1866a8') }, shallow: { value: new THREE.Color('#38c6d8') } },
+      ]),
+      vertexShader: /* glsl */ `
+        #include <fog_pars_vertex>
+        varying vec3 vW;
+        void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition = viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: /* glsl */ `
+        #include <fog_pars_fragment>
+        uniform float time; uniform sampler2D hmap; uniform float uHalf; uniform float size; uniform vec3 deep; uniform vec3 shallow;
+        varying vec3 vW;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+        void main(){
+          vec2 uv = (vW.xz + uHalf) / size;
+          float th = texture2D(hmap, uv).r * 255.0 / 8.0 - 16.0;
+          float depth = clamp(-th / 8.0, 0.0, 1.0);
+          float n = noise(vW.xz*0.12 + vec2(time*0.15, time*0.09))*0.6 + noise(vW.xz*0.3 - time*0.1)*0.4;
+          vec3 c = mix(shallow, deep, smoothstep(0.05, 0.8, depth));
+          c += step(0.78, n) * 0.08;
+          float foam = smoothstep(0.12, 0.0, depth) * (0.6 + 0.4*sin(time*2.0 + th*6.0));
+          float bands = step(0.5, fract(depth*6.0 - time*0.25)) * smoothstep(0.35, 0.05, depth) * 0.25;
+          c = mix(c, vec3(1.0), clamp(foam + bands, 0.0, 1.0));
+          gl_FragColor = vec4(c, mix(0.92, 0.75, 1.0-depth));
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`,
+    });
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE * 2.2, WORLD_SIZE * 2.2, 1, 1), mat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = WATER_LEVEL;
+    water.renderOrder = 2;
+    this.scene.add(water);
+    this.animated.push({ mat });
+  }
+
+  private buildVegetation() {
+    const w = getWorld();
+    const rng = new Rng(99);
+    type Set = { geo: THREE.BufferGeometry; mats: THREE.Matrix4[]; wind?: number; noInk?: boolean; collide?: number };
+    const sets: Record<string, Set> = {
+      broad: { geo: treeGeometry('broad'), mats: [], wind: 0.06, collide: 0.5 },
+      pine: { geo: treeGeometry('pine'), mats: [], wind: 0.05, collide: 0.45 },
+      snowpine: { geo: treeGeometry('snowpine'), mats: [], wind: 0.04, collide: 0.45 },
+      palm: { geo: treeGeometry('palm'), mats: [], wind: 0.08, collide: 0.3 },
+      dead: { geo: treeGeometry('dead'), mats: [], collide: 0.3 },
+      sakura: { geo: sakuraTreeGeometry(), mats: [], wind: 0.05, collide: 0.5 },
+      dark: { geo: darkTreeGeometry(), mats: [], wind: 0.03, collide: 0.6 },
+      rock: { geo: rockGeometry(), mats: [], collide: 0.9 },
+      peak: { geo: peakGeometry(true), mats: [], collide: 3 },
+      reed: { geo: reedGeometry(), mats: [], wind: 0.25, noInk: true },
+      cactus: { geo: cactusGeometry(), mats: [], collide: 0.4 },
+      mushroom: { geo: mushroomGeometry(), mats: [], noInk: true },
+      grass: { geo: grassTuftGeometry(), mats: [], wind: 0.35, noInk: true },
+      lava: { geo: lavaRockGeometry(), mats: [], collide: 1.2 },
+    };
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const avoid = w.entities.map((e) => ({ x: e.x, z: e.z, r: e.kind === 'boss' ? 30 : e.kind === 'dungeon' ? 9 : e.kind === 'shrine' ? 7 : 4 }));
+    const blocked = (x: number, z: number) => {
+      if (Math.hypot(x, z) < 100) return true;
+      for (const a of avoid) if (Math.abs(a.x - x) < a.r && Math.abs(a.z - z) < a.r && Math.hypot(a.x - x, a.z - z) < a.r) return true;
+      return false;
+    };
+    const put = (kind: string, x: number, z: number, s: number) => {
+      const y = heightAt(x, z);
+      q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
+      m.compose(new THREE.Vector3(x, y - 0.05, z), q, new THREE.Vector3(s, s, s));
+      sets[kind].mats.push(m.clone());
+      const col = sets[kind].collide;
+      if (col) this.colliders.add({ x, z, r: col * Math.max(1, s * 0.25) });
+    };
+    for (let t = 0; t < 110000; t++) {
+      const x = rng.range(-HALF + 20, HALF - 20);
+      const z = rng.range(-HALF + 20, HALF - 20);
+      const h = heightAt(x, z);
+      if (h < 0.6) continue;
+      const gi = Math.round((x + HALF) / w.cell);
+      const gj = Math.round((z + HALF) / w.cell);
+      if (w.road[gj * GRID + gi]) continue;
+      if (blocked(x, z)) continue;
+      const b = biomeOf(w.biome[gj * GRID + gi]);
+      const sl = slopeAt(x, z);
+      const r = rng.next();
+      switch (b) {
+        case 'meadow':
+          if (r < 0.04) put(rng.chance(0.7) ? 'broad' : 'pine', x, z, rng.range(3.5, 6));
+          else if (r < 0.06) put('rock', x, z, rng.range(2, 5));
+          else if (r < 0.8) put('grass', x, z, rng.range(0.55, 1.0));
+          break;
+        case 'sakura':
+          if (r < 0.05) put('sakura', x, z, rng.range(1.1, 1.8));
+          else if (r < 0.07 && h < 4) put('palm', x, z, rng.range(4, 6));
+          else if (r < 0.7) put('grass', x, z, rng.range(0.5, 0.95));
+          break;
+        case 'forest':
+          if (r < 0.14) put('dark', x, z, rng.range(1.1, 2.0));
+          else if (r < 0.18) put('mushroom', x, z, rng.range(1.5, 3));
+          else if (r < 0.2) put('dead', x, z, rng.range(4, 7));
+          else if (r < 0.45) put('grass', x, z, rng.range(0.5, 0.9));
+          break;
+        case 'snow':
+          if (sl > 1.2 && r < 0.03) put('peak', x, z, rng.range(3, 6));
+          else if (r < 0.06) put('snowpine', x, z, rng.range(4, 7));
+          else if (r < 0.08) put('rock', x, z, rng.range(2, 6));
+          break;
+        case 'volcano':
+          if (r < 0.06) put('lava', x, z, rng.range(1, 2.8));
+          else if (r < 0.08) put('dead', x, z, rng.range(4, 6));
+          break;
+        case 'marsh':
+          if (r < 0.05) put('dead', x, z, rng.range(4, 7));
+          else if (r < 0.3) put('reed', x, z, rng.range(4, 7));
+          break;
+        case 'desert':
+          if (r < 0.018) put('cactus', x, z, rng.range(4, 8));
+          else if (r < 0.03) put('rock', x, z, rng.range(2, 6));
+          else if (r < 0.034 && h < 6) put('palm', x, z, rng.range(4, 6));
+          break;
+      }
+    }
+    for (const [name, set] of Object.entries(sets)) {
+      if (!set.mats.length) continue;
+      const mat = set.wind ? windMaterial(set.wind) : toon('#ffffff', { vertexColors: true, key: 'vc' });
+      if (set.wind) this.windMats.push(mat);
+      const im = new THREE.InstancedMesh(set.geo, mat, set.mats.length);
+      set.mats.forEach((mm, i) => im.setMatrixAt(i, mm));
+      im.castShadow = name !== 'grass' && name !== 'reed' && name !== 'mushroom';
+      im.receiveShadow = true;
+      if (set.noInk) im.layers.set(NO_INK_LAYER);
+      if (name === 'mushroom') {
+        (im.material as THREE.MeshToonMaterial) = toon('#ffffff', { vertexColors: true, key: 'mushroom', emissive: '#4fd1ff', emissiveIntensity: 0.6 });
+      }
+      this.scene.add(im);
+    }
+    // lava in the crater
+    const v = REGION_BY_ID.volcano.center;
+    const lavaMat = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader: `uniform float time; varying vec2 vUv;
+        void main(){ vec2 p=vUv*8.0; float n=sin(p.x*1.7+time)*sin(p.y*1.3-time*0.8)+sin((p.x+p.y)*2.1+time*1.4)*0.5;
+          vec3 c=mix(vec3(1.0,0.25,0.05), vec3(1.0,0.85,0.2), smoothstep(0.2,0.9,n)); gl_FragColor=vec4(c*1.6,1.0); }`,
+    });
+    const lava = new THREE.Mesh(new THREE.CircleGeometry(24, 40), lavaMat);
+    lava.rotation.x = -Math.PI / 2;
+    lava.position.set(v[0], heightAt(v[0], v[1]) + 1.2, v[1]);
+    lava.layers.set(NO_INK_LAYER);
+    this.scene.add(lava);
+    this.animated.push({ mat: lavaMat });
+    this.colliders.add({ x: v[0], z: v[1], r: 24 });
+    const glow = new THREE.PointLight('#ff6b2b', 400, 90);
+    glow.position.set(v[0], lava.position.y + 8, v[1]);
+    this.scene.add(glow);
+  }
+
+  private buildLandmarks() {
+    const w = getWorld();
+    for (const e of w.entities) {
+      let g: THREE.Group | null = null;
+      const reg = REGION_BY_ID[e.region];
+      switch (e.kind) {
+        case 'shrine':
+          g = buildShrine(false);
+          break;
+        case 'boss': {
+          const L = LEGEND_BY_ID[e.data];
+          const piece = e.data === 'mugnus' ? 'k' : e.data === 'tahl' ? 'n' : e.data === 'karpoff' ? 'b' : e.data === 'kasparoth' ? 'q' : e.data === 'fyscher' ? 'r' : e.data === 'nakamora' ? 'n' : 'b';
+          g = buildArena(L.color, piece);
+          break;
+        }
+        case 'dungeon':
+          g = buildDungeonGate(reg.color === '#eef4fb' ? '#9ad1ff' : reg.color);
+          break;
+        case 'merchant':
+          g = buildTent();
+          break;
+        case 'lore':
+          g = buildLoreStone();
+          break;
+        case 'chest':
+          g = buildChest();
+          break;
+        case 'wanderer': {
+          const L = LEGEND_BY_ID[e.data];
+          g = new THREE.Group();
+          const npc = new HeroModel(L.portrait, L.color);
+          npc.root.scale.setScalar(1.05);
+          g.add(npc.root);
+          g.userData.npc = npc;
+          g.add(beacon(L.color, 10, 0.5));
+          break;
+        }
+        case 'gate': {
+          const cit = buildCitadel();
+          cit.position.set(0, heightAt(0, 0) - 0.5, 0);
+          this.scene.add(cit);
+          continue;
+        }
+        default:
+          continue;
+      }
+      if (!g) continue;
+      g.position.set(e.x, heightAt(e.x, e.z), e.z);
+      // face the nearest road / centre
+      g.rotation.y = Math.atan2(-e.x, -e.z) + (e.kind === 'dungeon' ? 0 : Math.PI);
+      g.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && !o.layers.isEnabled(NO_INK_LAYER)) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      this.scene.add(g);
+      this.landmarks.set(e.id, g);
+      if (e.kind === 'dungeon') {
+        const portal = g.getObjectByName('portal') as THREE.Mesh;
+        this.animated.push({ mat: portal.material as THREE.ShaderMaterial });
+      }
+    }
+  }
+
+  private buildParticles() {
+    const n = 1400;
+    const pos = new Float32Array(n * 3);
+    this.particleVel = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 120;
+      pos[i * 3 + 1] = Math.random() * 40;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 120;
+      this.particleVel[i] = 0.5 + Math.random();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.particles = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.25, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.particles.layers.set(NO_INK_LAYER);
+    this.particles.frustumCulled = false;
+    this.scene.add(this.particles);
+  }
+
+  // ------------------------------------------------------------------ state sync
+
+  /** Apply adventure state: defeated enemies, active shrines, cleared items, barrier. */
+  refresh(state: AdventureState) {
+    this.state = state;
+    const w = getWorld();
+    // enemies
+    for (const en of this.enemies) this.scene.remove(en.g);
+    this.enemies = [];
+    for (const e of w.entities) {
+      if (e.kind !== 'enemy' && e.kind !== 'elite') continue;
+      if (state.defeated.includes(e.id) || state.cleared.includes(e.id)) continue;
+      const reg = REGION_BY_ID[e.region];
+      const boss = reg.boss ? LEGEND_BY_ID[reg.boss] : null;
+      const g = buildWarrior(e.data as any, boss?.color ?? '#ff3355', e.kind === 'elite');
+      g.position.set(e.x, heightAt(e.x, e.z), e.z);
+      this.scene.add(g);
+      this.enemies.push({ e, g, x: e.x, z: e.z, aggro: false, alertT: 0, hop: Math.random() * 6, alive: true });
+    }
+    for (const e of w.entities) {
+      const g = this.landmarks.get(e.id);
+      if (!g) continue;
+      if (e.kind === 'shrine') setShrineActive(g, state.shrines.includes(e.id));
+      if (e.kind === 'chest' || e.kind === 'lore') {
+        const done = state.cleared.includes(e.id);
+        const b = g.getObjectByName('beacon');
+        if (b) b.visible = !done;
+        const lid = g.getObjectByName('lid');
+        if (lid && done) lid.rotation.x = -1.9;
+      }
+      if (e.kind === 'boss') {
+        const beaten = !!state.bosses[e.data];
+        const st = g.getObjectByName('statue');
+        if (st) {
+          st.rotation.z = beaten ? Math.PI / 2 : 0;
+          st.position.y = beaten ? 2.5 : 0.5;
+        }
+        const b = g.getObjectByName('beacon');
+        if (b) b.visible = !beaten;
+      }
+      if (e.kind === 'dungeon' || e.kind === 'wanderer') {
+        const b = g.getObjectByName('beacon');
+        if (b) b.visible = !state.cleared.includes(e.id);
+      }
+    }
+    this.barrier.visible = state.shards.length < 6;
+    (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 1;
+  }
+
+  teleport(x: number, z: number, yaw?: number) {
+    // find the nearest dry, open ground
+    const ok = (px: number, pz: number) => heightAt(px, pz) > 0.6 && slopeAt(px, pz) < 0.9 && !this.colliders.near(px, pz).some((c) => Math.hypot(px - c.x, pz - c.z) < c.r + 0.6);
+    if (!ok(x, z)) {
+      search: for (let r = 2; r < 80; r += 2)
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+          const px = x + Math.cos(a) * r;
+          const pz = z + Math.sin(a) * r;
+          if (ok(px, pz)) {
+            x = px;
+            z = pz;
+            break search;
+          }
+        }
+    }
+    this.pos.set(x, heightAt(x, z), z);
+    this.vel.set(0, 0, 0);
+    if (yaw !== undefined) {
+      this.facing = yaw;
+      this.yaw = yaw + Math.PI;
+    }
+    this.camPos.copy(this.desiredCam());
+    this.region = null;
+  }
+
+  // ------------------------------------------------------------------ input
+
+  onKey(e: KeyboardEvent, down: boolean) {
+    const k = e.key.toLowerCase();
+    if (down) this.keys.add(k);
+    else this.keys.delete(k);
+    if (!down || this.frozen) return;
+    if (k === ' ') this.jump();
+    if (k === 'q' || k === 'control') this.dodge();
+    if (k === 'e' && this.prompt) this.cb.onInteract(this.prompt);
+  }
+
+  onPointerDown(e: PointerEvent) {
+    if (this.frozen) return;
+    if (document.pointerLockElement) {
+      if (e.button === 0) this.strike();
+      if (e.button === 2) this.dodge();
+      return;
+    }
+    if (e.button === 2 || e.button === 1) this.dragging = true;
+    else if (e.button === 0) {
+      const canvas = e.target as HTMLCanvasElement;
+      canvas.requestPointerLock?.();
+    }
+  }
+
+  onPointerUp() {
+    this.dragging = false;
+  }
+
+  onPointerMove(e: PointerEvent) {
+    if (this.frozen) return;
+    const locked = !!document.pointerLockElement;
+    if (locked || this.dragging) {
+      const k = locked ? 0.0024 : 0.005;
+      this.yaw -= e.movementX * k;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k, -0.35, 1.15);
+    }
+  }
+
+  onWheel(e: WheelEvent) {
+    this.distGoal = THREE.MathUtils.clamp(this.distGoal * (1 + Math.sign(e.deltaY) * 0.1), 3.2, 14);
+  }
+
+  onActivate() {
+    this.keys.clear();
+  }
+
+  onDeactivate() {
+    this.keys.clear();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  private jump() {
+    if (!this.grounded || this.rollT > 0) return;
+    this.vel.y = 9;
+    this.grounded = false;
+    this.hero.play('jump');
+    sfx('whoosh');
+  }
+
+  private dodge() {
+    if (this.rollT > 0 || this.stamina < 18) return;
+    this.stamina -= 18;
+    this.staminaDelay = 0.7;
+    this.rollT = 0.45;
+    this.invuln = 0.5;
+    const dir = this.inputDir();
+    this.rollDir.copy(dir.lengthSq() > 0 ? dir : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
+    this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
+    this.hero.play('roll');
+    this.hero.afterimage(this.scene);
+    sfx('whoosh');
+  }
+
+  private strike() {
+    if (this.strikeT > 0 || this.rollT > 0) return;
+    this.strikeT = 0.45;
+    this.hero.play('strike');
+    sfx('whoosh');
+    // ambush any warrior in front
+    const fx = Math.sin(this.facing);
+    const fz = Math.cos(this.facing);
+    for (const en of this.enemies) {
+      if (!en.alive) continue;
+      const dx = en.x - this.pos.x;
+      const dz = en.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 4.2 && (dx * fx + dz * fz) / (d || 1) > 0.3) {
+        en.alive = false;
+        this.shake = 0.5;
+        setTimeout(() => this.cb.onEnemyContact(en.e, true), 220);
+        return;
+      }
+    }
+  }
+
+  private inputDir() {
+    let x = 0;
+    let z = 0;
+    if (this.keys.has('w') || this.keys.has('arrowup')) z -= 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) z += 1;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) x -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) x += 1;
+    const v = new THREE.Vector3(x, 0, z);
+    if (v.lengthSq() === 0) return v;
+    v.normalize();
+    // camera-relative: camera looks along -(sin yaw, cos yaw)
+    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    return new THREE.Vector3().addScaledVector(fwd, -v.z).addScaledVector(right, v.x).normalize();
+  }
+
+  // ------------------------------------------------------------------ frame
+
+  private desiredCam() {
+    const head = this.pos.clone().add(new THREE.Vector3(0, 1.75, 0));
+    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.55);
+    const p = head.clone().add(off).add(right);
+    // pull the camera in front of trees and rocks between it and the hero
+    const dir = p.clone().sub(head);
+    const len = dir.length();
+    dir.normalize();
+    let hit = len;
+    for (let t = 1; t < len; t += 1) {
+      const qx = head.x + dir.x * t;
+      const qz = head.z + dir.z * t;
+      for (const c of this.colliders.near(qx, qz)) if (c.r < 3.5 && Math.hypot(qx - c.x, qz - c.z) < c.r + 0.3) hit = Math.min(hit, t - 0.6);
+      if (hit < len) break;
+    }
+    if (hit < len) p.copy(head).addScaledVector(dir, Math.max(1.6, hit));
+    // never let terrain come between the camera and the hero
+    for (let t = 0.5; t <= 1; t += 0.1) {
+      const qx = head.x + (p.x - head.x) * t;
+      const qz = head.z + (p.z - head.z) * t;
+      const qy = head.y + (p.y - head.y) * t;
+      const g = heightAt(qx, qz) + 0.6;
+      if (qy < g) p.y += (g - qy) / t;
+    }
+    const gh = heightAt(p.x, p.z) + 0.8;
+    if (p.y < gh) p.y = gh;
+    return p;
+  }
+
+  update(dt: number, time: number) {
+    this.time = time;
+    dt = Math.min(dt, 0.05);
+    const s = this.state;
+    // --- movement
+    const dir = this.frozen ? new THREE.Vector3() : this.inputDir();
+    const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft')) && dir.lengthSq() > 0 && this.stamina > 2;
+    this.sprinting = wantSprint && this.grounded;
+    let target = 0;
+    if (this.rollT > 0) {
+      this.rollT -= dt;
+      target = 15;
+      dir.copy(this.rollDir);
+    } else if (dir.lengthSq() > 0) target = this.sprinting ? 13 : 7.2;
+    if (this.sprinting) {
+      this.stamina = Math.max(0, this.stamina - dt * 24);
+      this.staminaDelay = 0.6;
+    } else {
+      this.staminaDelay -= dt;
+      if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + dt * 30);
+    }
+    const accel = this.grounded ? 14 : 4;
+    const desired = dir.clone().multiplyScalar(target);
+    this.vel.x += (desired.x - this.vel.x) * Math.min(1, dt * accel);
+    this.vel.z += (desired.z - this.vel.z) * Math.min(1, dt * accel);
+    if (dir.lengthSq() > 0 && this.rollT <= 0) {
+      const ty = Math.atan2(dir.x, dir.z);
+      let d = ty - this.facing;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.facing += d * Math.min(1, dt * 12);
+    }
+    // gravity
+    this.vel.y -= 26 * dt;
+    let nx = this.pos.x + this.vel.x * dt;
+    let nz = this.pos.z + this.vel.z * dt;
+    // slopes: resist climbing cliffs
+    const hNow = heightAt(this.pos.x, this.pos.z);
+    const hNext = heightAt(nx, nz);
+    const horiz = Math.hypot(nx - this.pos.x, nz - this.pos.z);
+    if (this.grounded && horiz > 0 && (hNext - hNow) / horiz > 1.25) {
+      nx = this.pos.x;
+      nz = this.pos.z;
+      this.vel.x *= 0.3;
+      this.vel.z *= 0.3;
+    }
+    // water / world edge
+    if (heightAt(nx, nz) < WATER_LEVEL - 0.35 || Math.hypot(nx, nz) > HALF - 20) {
+      nx = this.pos.x;
+      nz = this.pos.z;
+    }
+    // barrier
+    if (s.shards.length < 6 && Math.hypot(nx, nz) < 93) {
+      const a = Math.atan2(nz, nx);
+      nx = Math.cos(a) * 93.5;
+      nz = Math.sin(a) * 93.5;
+      if (this.shake < 0.1) {
+        this.shake = 0.3;
+        (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 3;
+        this.cb.onBlocked(`The Citadel's barrier repels you. Crown shards: ${s.shards.length}/6`);
+      }
+    }
+    // colliders
+    for (const c of this.colliders.near(nx, nz)) {
+      const dx = nx - c.x;
+      const dz = nz - c.z;
+      const d = Math.hypot(dx, dz);
+      const min = c.r + 0.4;
+      if (d < min && d > 1e-4) {
+        nx = c.x + (dx / d) * min;
+        nz = c.z + (dz / d) * min;
+      }
+    }
+    this.pos.x = nx;
+    this.pos.z = nz;
+    this.pos.y += this.vel.y * dt;
+    const ground = heightAt(this.pos.x, this.pos.z);
+    if (this.pos.y <= ground) {
+      if (!this.grounded && this.vel.y < -12) {
+        this.shake = 0.25;
+        sfx('move');
+      }
+      this.pos.y = ground;
+      this.vel.y = 0;
+      this.grounded = true;
+    } else if (this.pos.y > ground + 0.3) this.grounded = false;
+    this.speed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.strikeT > 0) this.strikeT -= dt;
+    if (this.invuln > 0) this.invuln -= dt;
+
+    // --- hero animation
+    if (this.rollT > 0) this.hero.play('roll');
+    else if (this.hero.anim === 'strike') {
+      /* finish strike */
+    } else if (!this.grounded) this.hero.play(this.vel.y > 0 ? 'jump' : 'fall');
+    else if (this.speed > 9) this.hero.play('sprint');
+    else if (this.speed > 0.8) this.hero.play('run');
+    else if (this.hero.anim !== 'rest') this.hero.play('idle');
+    this.hero.root.position.copy(this.pos);
+    this.hero.root.rotation.y = this.facing;
+    this.hero.update(dt, this.speed, this.scene);
+    s.hero.x = this.pos.x;
+    s.hero.z = this.pos.z;
+    s.hero.yaw = this.facing;
+
+    // --- camera (Wukong-style lagged follow with FOV kick)
+    this.dist += (this.distGoal * (this.sprinting ? 1.12 : 1) - this.dist) * Math.min(1, dt * 4);
+    const want = this.desiredCam();
+    this.camPos.lerp(want, Math.min(1, dt * 9));
+    this.camera.position.copy(this.camPos);
+    const fovGoal = this.sprinting ? 70 : this.rollT > 0 ? 66 : 60;
+    this.camera.fov += (fovGoal - this.camera.fov) * Math.min(1, dt * 5);
+    this.camera.updateProjectionMatrix();
+    const look = this.pos.clone().add(new THREE.Vector3(0, 1.55, 0)).add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.55));
+    if (this.shake > 0.01) {
+      this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, 0));
+      this.shake *= Math.pow(0.01, dt);
+    }
+    this.camera.lookAt(look);
+    this.sky.position.copy(this.camera.position);
+    this.sky.tick(time);
+    this.sun.position.copy(this.pos).add(tmp.set(40, 70, 25));
+    this.sun.target.position.copy(this.pos);
+
+    // --- region
+    const reg = regionAt(this.pos.x, this.pos.z);
+    if (reg !== this.region) {
+      this.region = reg;
+      this.sky.setPreset(SKY_PRESETS[reg.sky] ?? SKY_PRESETS.day);
+      this.fogTarget.set(reg.fog);
+      const night = reg.sky === 'night' || reg.sky === 'storm';
+      this.hemi.intensity = night ? 0.7 : 0.9;
+      this.sun.intensity = reg.sky === 'night' ? 0.9 : reg.sky === 'storm' ? 1.3 : 1.9;
+      const sunCol: Record<string, string> = { meadow: '#fff1d6', sakura: '#ffe4ec', forest: '#b9c8ff', snow: '#e6f0ff', volcano: '#ff9a5a', marsh: '#d8e6c8', desert: '#ffd49a', citadel: '#c9c2ff' };
+      this.sun.color.set(sunCol[reg.id]);
+      const pm = this.particles.material as THREE.PointsMaterial;
+      const pc: Record<string, [string, number]> = { sakura: ['#ffb7d0', 0.35], snow: ['#ffffff', 0.3], volcano: ['#ff8a3d', 0.22], forest: ['#9dff8a', 0.18], marsh: ['#d8f0a8', 0.2], desert: ['#f4d58d', 0.15], meadow: ['#fff7c2', 0.14], citadel: ['#c9b8ff', 0.2] };
+      pm.color.set(pc[reg.id][0]);
+      pm.size = pc[reg.id][1];
+      this.cb.onRegion(reg);
+    }
+    this.fogColor.lerp(this.fogTarget, Math.min(1, dt * 1.5));
+    (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
+    (this.scene.background as THREE.Color).copy(this.fogColor);
+    const fogRange: Record<string, [number, number]> = { meadow: [90, 460], sakura: [80, 420], forest: [25, 200], snow: [60, 340], volcano: [50, 300], marsh: [20, 190], desert: [90, 480], citadel: [60, 360] };
+    const [fn, ff] = fogRange[reg.id];
+    const f = this.scene.fog as THREE.Fog;
+    f.near += (fn - f.near) * Math.min(1, dt);
+    f.far += (ff - f.far) * Math.min(1, dt);
+
+    // --- particles follow the camera
+    const pp = this.particles.geometry.attributes.position as THREE.BufferAttribute;
+    const fall = reg.id === 'volcano' ? -1.5 : reg.id === 'forest' || reg.id === 'marsh' ? 0.1 : 1.2;
+    for (let i = 0; i < pp.count; i++) {
+      let x = pp.getX(i);
+      let y = pp.getY(i) - fall * this.particleVel[i] * dt;
+      let z = pp.getZ(i);
+      x += Math.sin(time * 0.7 + i) * dt * 0.8 + (reg.id === 'sakura' || reg.id === 'desert' ? dt * 2 : 0);
+      const cx = this.pos.x;
+      const cz = this.pos.z;
+      if (x - cx > 60) x -= 120;
+      if (x - cx < -60) x += 120;
+      if (z - cz > 60) z -= 120;
+      if (z - cz < -60) z += 120;
+      const base = heightAt(x, z);
+      if (y < base) y = base + 30;
+      if (y > base + 40) y = base + 0.5;
+      pp.setXYZ(i, x, y, z);
+    }
+    pp.needsUpdate = true;
+
+    // --- animated materials
+    for (const a of this.animated) if (a.mat.uniforms.time) a.mat.uniforms.time.value = time;
+    for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = time;
+    const bp = (this.barrier.material as THREE.ShaderMaterial).uniforms.power;
+    bp.value += (1 - bp.value) * Math.min(1, dt * 2);
+
+    // --- enemies
+    for (const en of this.enemies) {
+      if (!en.alive) {
+        en.g.scale.multiplyScalar(Math.pow(0.02, dt));
+        continue;
+      }
+      const dx = this.pos.x - en.x;
+      const dz = this.pos.z - en.z;
+      const d = Math.hypot(dx, dz);
+      const alert = en.g.getObjectByName('alert')!;
+      if (!en.aggro && d < 15 && !this.frozen) {
+        en.aggro = true;
+        en.alertT = 1.1;
+        sfx('check');
+      }
+      if (en.aggro && d > 45) en.aggro = false;
+      en.alertT -= dt;
+      alert.visible = en.alertT > 0;
+      en.hop += dt * (en.aggro ? 9 : 3);
+      if (en.aggro && en.alertT < 0.5 && !this.frozen) {
+        const sp = en.e.kind === 'elite' ? 4.8 : 5.8;
+        let ex = en.x + (dx / d) * sp * dt;
+        let ez = en.z + (dz / d) * sp * dt;
+        if (heightAt(ex, ez) < WATER_LEVEL - 0.3) {
+          ex = en.x;
+          ez = en.z;
+        }
+        en.x = ex;
+        en.z = ez;
+      } else if (!en.aggro) {
+        // drift home with a gentle idle sway
+        en.x += (en.e.x + Math.sin(time * 0.3 + en.hop) * 2 - en.x) * dt * 0.5;
+        en.z += (en.e.z + Math.cos(time * 0.25 + en.hop) * 2 - en.z) * dt * 0.5;
+      }
+      const hop = en.aggro ? Math.abs(Math.sin(en.hop)) * 0.8 : Math.abs(Math.sin(en.hop)) * 0.15;
+      en.g.position.set(en.x, heightAt(en.x, en.z) + hop, en.z);
+      en.g.rotation.y = Math.atan2(dx, dz);
+      const wpn = en.g.getObjectByName('weapon');
+      if (wpn) wpn.rotation.y = time * (en.aggro ? 3 : 0.8);
+      const reach = 1.5 + (en.g.userData.height ?? 2) * 0.25;
+      if (en.aggro && d < reach && this.invuln <= 0 && !this.frozen) {
+        en.alive = false;
+        this.shake = 0.4;
+        this.cb.onEnemyContact(en.e, false);
+      }
+    }
+
+    // --- landmarks animation & prompts
+    let best: WorldEntity | null = null;
+    let bd = Infinity;
+    for (const e of getWorld().entities) {
+      const g = this.landmarks.get(e.id);
+      if (g) {
+        const b = g.getObjectByName('beacon');
+        if (b) b.rotation.y = time * 0.5;
+        const npc = g.userData.npc as HeroModel | undefined;
+        if (npc) {
+          npc.update(dt, 0, this.scene);
+          g.rotation.y = Math.atan2(this.pos.x - g.position.x, this.pos.z - g.position.z);
+        }
+        if (e.kind === 'boss') {
+          const st = g.getObjectByName('statue');
+          if (st && !s.bosses[e.data]) st.rotation.y = time * 0.3;
+        }
+      }
+      const range = e.kind === 'boss' ? 16 : e.kind === 'dungeon' ? 6 : 4.2;
+      const d = Math.hypot(e.x - this.pos.x, e.z - this.pos.z);
+      if (d < range && d < bd && this.isInteractive(e)) {
+        bd = d;
+        best = e;
+      }
+    }
+    if (best !== this.prompt) {
+      this.prompt = best;
+      this.cb.onPrompt(best, best ? this.promptLabel(best) : null);
+    }
+  }
+
+  private isInteractive(e: WorldEntity) {
+    const s = this.state;
+    switch (e.kind) {
+      case 'shrine':
+      case 'merchant':
+        return true;
+      case 'chest':
+      case 'lore':
+      case 'dungeon':
+      case 'wanderer':
+        return !s.cleared.includes(e.id);
+      case 'boss':
+        return !s.bosses[e.data];
+      default:
+        return false;
+    }
+  }
+
+  private promptLabel(e: WorldEntity) {
+    switch (e.kind) {
+      case 'shrine':
+        return this.state.shrines.includes(e.id) ? 'Rest at the Shrine' : 'Light the Shrine';
+      case 'merchant':
+        return 'Trade with the Merchant';
+      case 'chest':
+        return 'Open the chest';
+      case 'lore':
+        return 'Read the inscription';
+      case 'dungeon':
+        return 'Enter the Trial';
+      case 'wanderer':
+        return `Challenge ${LEGEND_BY_ID[e.data].name}`;
+      case 'boss':
+        return `Challenge ${LEGEND_BY_ID[e.data].name} for the throne`;
+      default:
+        return '';
+    }
+  }
+
+  setRest(on: boolean) {
+    this.hero.play(on ? 'rest' : 'idle');
+  }
+
+  /** world → screen for HUD markers */
+  project(x: number, y: number, z: number) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 };
+  }
+
+  dispose() {
+    /* the open world lives for the whole session */
+  }
+}
+
+export { REGIONS };

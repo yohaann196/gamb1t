@@ -5,7 +5,6 @@ import { runtime } from '../app/runtime';
 import { BattleStage } from '../render/battleStage';
 import { continueGame } from '../app/flow';
 import { listSaves } from '../core/save';
-import { LEGEND_BY_ID } from '../data/legends';
 import { playMusic, sfx, unlockAudio } from '../audio/audio';
 
 // The Opera Game (1858) loops on the title screen.
@@ -63,7 +62,7 @@ export function Title() {
           GAMB<span style={{ fontFamily: 'Bangers, sans-serif', color: '#ffd166', fontSize: '1.08em' }}>1</span>T
         </h1>
         <div className="title-font" style={{ fontSize: 'clamp(14px, 1.6vw, 22px)', color: '#f4ead5', textShadow: '0 2px 4px #000', marginTop: -4 }}>
-          Realm of Sixty-Four
+          Dethrone the Seven
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'stretch', minWidth: 280 }}>
@@ -71,18 +70,18 @@ export function Title() {
           <button className="btn gold big" onClick={() => go(() => continueGame('auto'))}>
             Continue
             <div style={{ fontSize: 12, fontFamily: 'Inter', fontWeight: 600, opacity: 0.8 }}>
-              {LEGEND_BY_ID[auto.legendId]?.name} · Turn {auto.turn} · {auto.regions} regions
+              {auto.region || 'The Realm'} · {auto.shards}/6 shards · rated {auto.rating}
             </div>
           </button>
         )}
         <button className={`btn big ${auto ? '' : 'gold'}`} onClick={() => go(() => set({ screen: 'newgame' }))}>
-          New Campaign
+          New Journey
         </button>
         <button className="btn" onClick={() => go(() => openModal({ kind: 'saves' }))}>
           Load Game
         </button>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" style={{ flex: 1 }} onClick={() => go(() => openModal({ kind: 'codex', tab: 'legends' }))}>
+          <button className="btn" style={{ flex: 1 }} onClick={() => go(() => openModal({ kind: 'codex' }))}>
             Codex
           </button>
           <button className="btn" style={{ flex: 1 }} onClick={() => go(() => openModal({ kind: 'settings' }))}>
@@ -90,7 +89,7 @@ export function Title() {
           </button>
         </div>
         <div className="muted" style={{ textAlign: 'center', fontSize: 11, marginTop: 6, textShadow: '0 1px 2px #000' }}>
-          Puzzles train your troops · Chess conquers the land
+          Seven crowned legends · One challenger
         </div>
       </div>
     </div>

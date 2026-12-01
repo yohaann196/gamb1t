@@ -60,6 +60,14 @@ export function isSacrifice(c: Chess, move: Move, threshold: number): boolean {
 }
 
 export function detectMoments(ctx: MoveContext): MomentId[] {
+  try {
+    return detect(ctx);
+  } catch {
+    return [];
+  }
+}
+
+function detect(ctx: MoveContext): MomentId[] {
   const out: MomentId[] = [];
   const c = new Chess(ctx.fenBefore);
   const m = c.move({ from: ctx.move.from, to: ctx.move.to, promotion: ctx.move.promotion });

@@ -37,8 +37,9 @@ class StockfishEngine {
           const line = typeof e.data === 'string' ? e.data : String(e.data);
           for (const l of [...this.listeners]) l(line);
         };
-        this.worker.onerror = () => {
-          this.failed = true;
+        this.worker.onerror = (ev) => {
+          ev.preventDefault?.();
+          this.restart();
           resolve();
         };
         const done = this.waitFor((l) => l === 'uciok');
@@ -59,6 +60,20 @@ class StockfishEngine {
       }
     });
     return this.ready;
+  }
+
+  /** Tear down a crashed worker; the next request boots a fresh one. */
+  private restart() {
+    try {
+      this.worker?.terminate();
+    } catch {
+      /* ignore */
+    }
+    this.worker = null;
+    this.ready = null;
+    // wake anyone waiting on output from the dead worker
+    for (const l of [...this.listeners]) l('bestmove (none)');
+    this.listeners = [];
   }
 
   private send(cmd: string) {
@@ -122,7 +137,16 @@ class StockfishEngine {
       if (opts.nodes) this.send(`go nodes ${opts.nodes}`);
       else if (opts.movetime) this.send(`go movetime ${opts.movetime}`);
       else this.send(`go depth ${opts.depth ?? 10}`);
-      const lines = await p;
+      // watchdog: never let a stuck engine freeze the game
+      let timer = 0;
+      const timeout = new Promise<string[]>((res) => {
+        timer = window.setTimeout(() => {
+          this.restart();
+          res([]);
+        }, 12000);
+      });
+      const lines = await Promise.race([p, timeout]);
+      clearTimeout(timer);
       return parseInfo(lines);
     });
   }

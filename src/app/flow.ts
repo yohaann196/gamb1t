@@ -1,74 +1,71 @@
-import type { BattleInfo, GameState, PieceType } from '../core/types';
-import {
-  applyBattle, armyAt, atWar, autoResolve, BattleOutcome, checkVictory, clamp, commandMove, createGame, DIFFICULTIES, effects, endPlayerTurn, faction,
-  hasPerk, income, log, newId, NewGameOptions, pathTo, player, reachable, regionAt, relation, updateFog, updateRating, withRng,
-} from '../core/game';
-import { runAiTurns } from '../ai/strategic';
+import type { BattleInfo, BattleTerrain, PieceType } from '../core/types';
 import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
-import { WorldStage } from '../render/worldStage';
+import { OpenWorldStage } from '../render/openWorld';
+import { DungeonStage } from '../render/dungeonStage';
 import { BattleStage } from '../render/battleStage';
-import { BattleSession, type MomentEvent, type SessionAids, type SessionResult } from '../chess/battleSession';
+import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, type Legend } from '../data/legends';
-import { RELIC_BY_ID } from '../data/relics';
+import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
 import { loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
-  battleEndCutscene, battleStartCutscene, conquestCutscene, endingCutscene, momentCutscene, prologueCutscene, relicCutscene, rivalDefeatedCutscene,
-  rivalIntroCutscene, type Actor,
+  bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
+  relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
-import { TERRAIN_RULES } from '../chess/setup';
-import { EVENT_BY_ID, rollEvents, type EventOutcome } from '../narrative/events';
 import { loadPuzzles, pickPuzzle, studyPuzzle, type Puzzle } from '../puzzles/puzzles';
 import { PuzzleSession } from '../puzzles/puzzleSession';
-import { addXp, PIECE_NAMES, trainType, typeRanks } from '../army/troops';
+import { addXp, PIECE_NAMES, trainType, typeRanks, missingSlots } from '../army/troops';
 import { playMusic, sfx } from '../audio/audio';
-import { hexDistance } from '../world/hex';
 import { hashString, Rng } from '../core/rng';
 import { engine } from '../chess/engine';
+import { getWorld, LORE, REGION_BY_ID, REGIONS, regionAt, type BiomeId, type WorldEntity } from '../adventure/world';
+import {
+  BOSS_PHASES, bossRating, HERO, newAdventure, PIECE_ENEMY, techCost, TECH_BY_ID, updateRating, type AdventureState,
+} from '../adventure/state';
 
 // ---------------------------------------------------------------- module state
 
-let world: WorldStage | null = null;
-let labelRoot: HTMLElement | null = null;
-export let battle: { session: BattleSession; stage: BattleStage; info: BattleInfo; outcome?: { result: SessionResult; applied?: ReturnType<typeof applyBattle> } } | null = null;
-export let puzzle: { session: PuzzleSession; stage: BattleStage; title: string; subtitle: string; onDone: (solved: boolean) => void; reward?: string } | null = null;
+let world: OpenWorldStage | null = null;
+let dungeon: { stage: DungeonStage; entity: WorldEntity } | null = null;
+export let battle: { session: BattleSession; stage: BattleStage; info: BattleInfo; outcome?: { result: SessionResult; lines: string[] } } | null = null;
+export let puzzle: { session: PuzzleSession; stage: BattleStage; title: string; subtitle: string; enemy: { name: string; spec: ReturnType<typeof npcSpec> | null; piece?: PieceType } | null; onDone: (solved: boolean) => void } | null = null;
 let cutsceneResolve: (() => void) | null = null;
+let playClock = 0;
 
-export function getWorld() {
-  return world;
-}
+const A = () => ui().adv!;
 
-const G = () => ui().game!;
+// Freeze world / dungeon input whenever a modal or cutscene is up.
+useUI.subscribe((st) => {
+  const block = !!st.modal || !!st.cutscene;
+  if (world) world.frozen = block || st.screen !== 'world';
+  if (dungeon) dungeon.stage.frozen = block || st.screen !== 'dungeon';
+});
 const bump = () => ui().bump();
 
-export function setLabelRoot(el: HTMLElement) {
-  labelRoot = el;
+export function getWorldStage() {
+  return world;
+}
+export function getDungeon() {
+  return dungeon?.stage ?? null;
 }
 
-// ---------------------------------------------------------------- actors
+export const heroActor = (): Actor => ({ name: HERO.name, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as Legend['lines'] });
+export const legendActor = (l: Legend): Actor => ({ name: l.name, portrait: l.portrait, color: l.color, lines: l.lines });
 
-export function legendActor(l: Legend): Actor {
-  return { name: l.name, portrait: l.portrait, color: l.color, lines: l.lines };
-}
-
-export function playerActor(s: GameState): Actor {
-  return legendActor(LEGEND_BY_ID[player(s).legendId]);
-}
-
-function foeActor(s: GameState, b: BattleInfo): Actor {
-  if (b.opponentLegend) return legendActor(LEGEND_BY_ID[b.opponentLegend]);
-  return { name: b.opponentName.split(',')[0], portrait: npcSpec(hashString(b.opponentName)), color: '#9ca3af' };
+function fx() {
+  return relicEffects(A().relics);
 }
 
 // ---------------------------------------------------------------- cutscenes
 
 export function playCutscene(script: CutsceneScript): Promise<void> {
-  const mode = ui().settings.cutscenes;
-  if (mode === 'off') return Promise.resolve();
+  if (ui().settings.cutscenes === 'off') return Promise.resolve();
+  if (document.pointerLockElement) document.exitPointerLock();
   return new Promise((resolve) => {
     cutsceneResolve = resolve;
+    if (world) world.frozen = true;
     ui().set({ cutscene: script });
     runtime.inputBlocked = true;
   });
@@ -77,716 +74,819 @@ export function playCutscene(script: CutsceneScript): Promise<void> {
 export function endCutscene() {
   ui().set({ cutscene: null });
   runtime.inputBlocked = false;
+  if (world && !ui().modal) world.frozen = false;
   const r = cutsceneResolve;
   cutsceneResolve = null;
-  if (battle) battle.stage.stopCinematic();
+  battle?.stage.stopCinematic();
   r?.();
 }
 
 export function cutsceneBoardShot(mode: 'orbit' | 'dolly' | 'low' | 'top', focus: string | undefined, dur: number) {
-  if (battle) battle.stage.playCinematic(mode, focus, dur);
+  battle?.stage.playCinematic(mode, focus, dur);
+}
+
+/** Pulse the impact-frame shader (manga inversion) for a few frames. */
+export function impactFrame(strength = 1) {
+  const g = runtime.pipeline?.grade;
+  if (!g) return;
+  g.uniforms.impact.value = strength;
+  setTimeout(() => (g.uniforms.impact.value = strength * 0.4), 60);
+  setTimeout(() => (g.uniforms.impact.value = 0), 120);
 }
 
 // ---------------------------------------------------------------- lifecycle
 
-export async function startNewGame(opt: NewGameOptions) {
+export async function startNewGame(opt: { rating: number; difficulty: string }) {
   ui().set({ busy: 'Forging the realm...' });
-  await new Promise((r) => setTimeout(r, 30));
-  const s = createGame(opt);
-  ui().set({ game: s, busy: null });
+  await new Promise((r) => setTimeout(r, 40));
+  getWorld();
+  const s = newAdventure(opt);
+  ui().set({ adv: s, busy: null });
   loadPuzzles();
-  saveGame(s, 'auto');
-  enterWorld();
-  await playCutscene(prologueCutscene(LEGEND_BY_ID[opt.legendId]));
-  rollEvents(s);
-  bump();
-  processPending();
+  enterWorld(true);
+  saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
+  await playCutscene(prologueCutscene(heroActor()));
+  ui().toast('Click to look around · WASD move · Shift sprint · Space jump · Q dodge', 'info');
 }
 
 export function continueGame(slot = 'auto'): boolean {
   const s = loadGame(slot);
   if (!s) return false;
-  ui().set({ game: s });
+  ui().set({ adv: s });
   loadPuzzles();
-  enterWorld();
-  processPending();
+  enterWorld(true);
   return true;
 }
 
-let worldGame: GameState | null = null;
-
-export function enterWorld() {
-  const s = G();
-  if (!labelRoot) labelRoot = document.body;
-  if (battle && runtime.stage === battle.stage) battle.stage.dispose();
-  if (puzzle && runtime.stage === puzzle.stage) puzzle.stage.dispose();
-  if (runtime.stage && runtime.stage !== world && runtime.stage !== battle?.stage && runtime.stage !== puzzle?.stage) runtime.stage.dispose?.();
-  if (world && worldGame === s) {
-    runtime.setStage(world);
-    world.sync(s);
-    ui().set({ screen: 'world', selectedArmy: null, selectedTile: null });
-    playMusic('world');
-    refreshOverlays();
-    return;
+export function enterWorld(fresh = false) {
+  const s = A();
+  if (battle && runtime.stage === battle.stage) {
+    battle.session.dispose();
+    battle.stage.dispose();
   }
-  if (world) world.dispose();
-  worldGame = s;
-  world = new WorldStage(
-    s,
-    {
-      onTileClick: (t, b) => onTileClick(t, b),
-      onTileHover: (t) => {
-        if (ui().hoverTile !== t) ui().set({ hoverTile: t });
-        const sel = ui().selectedArmy;
-        if (!world) return;
-        const a = sel ? s.armies.find((x) => x.id === sel && x.faction === s.playerId) : null;
-        if (a && t !== null && t !== a.tile && a.moves > 0) {
-          const at = s.map.tiles[a.tile];
-          const tt = s.map.tiles[t];
-          const path = hexDistance(at.col, at.row, tt.col, tt.row) <= a.moves + 1 ? pathTo(s, a, t, a.moves + 3) : null;
-          world.setPath(path && path.length <= 12 ? [a.tile, ...path] : []);
-        } else world.setPath([]);
-      },
-      onHeroNear: (poi) => ui().set({ walk: { ...ui().walk, nearPoi: poi } }),
-      onHeroMoved: (tile) => {
-        s.hero.tile = tile;
-        s.hero.stamina = Math.max(0, s.hero.stamina - 1);
-        updateFog(s);
-        world!.sync(s);
-        ui().set({ walk: { ...ui().walk, steps: s.hero.stamina } });
-      },
-    },
-    labelRoot,
-  );
+  if (puzzle && runtime.stage === puzzle.stage) puzzle.stage.dispose();
+  if (runtime.stage && runtime.stage !== world && !(runtime.stage instanceof BattleStage) && !(runtime.stage instanceof DungeonStage)) runtime.stage.dispose?.();
+  if (runtime.stage instanceof BattleStage && runtime.stage !== battle?.stage && runtime.stage !== puzzle?.stage) runtime.stage.dispose();
+  if (!world || fresh) {
+    if (world) world.dispose();
+    ui().set({ busy: 'Entering the realm...' });
+    world = new OpenWorldStage(s, {
+      onPrompt: (_e, label) => ui().set({ prompt: label }),
+      onInteract: (e) => interact(e),
+      onEnemyContact: (e, ambush) => enemyContact(e, ambush),
+      onRegion: (r) => enterRegion(r.id),
+      onBlocked: (msg) => ui().toast(msg, 'bad'),
+    });
+    ui().set({ busy: null });
+  } else world.refresh(s);
+  world.frozen = false;
   runtime.setStage(world);
-  ui().set({ screen: 'world', selectedArmy: null, selectedTile: null });
-  playMusic('world');
-  refreshOverlays();
-}
-
-export function syncWorld() {
-  if (world) world.sync(G());
-  refreshOverlays();
-  bump();
+  ui().set({ screen: 'world', modal: null, modalStack: [] });
+  const reg = regionAt(s.hero.x, s.hero.z);
+  playMusic(reg.music);
+  if (!playClock) playClock = window.setInterval(() => ui().adv && ui().screen !== 'title' && (ui().adv!.stats.playMinutes += 1), 60000);
 }
 
 export function quitToTitle() {
-  if (world) {
-    world.dispose();
-    world = null;
-    worldGame = null;
-  }
+  if (document.pointerLockElement) document.exitPointerLock();
+  world = null;
   battle = null;
   puzzle = null;
-  ui().set({ screen: 'title', game: null, modal: null, modalStack: [], walk: { active: false, steps: 0, nearPoi: null } });
+  dungeon = null;
+  ui().set({ screen: 'title', adv: null, modal: null, modalStack: [], prompt: null, titleCard: null });
   runtime.setStage(null);
+}
+
+function save() {
+  const s = A();
+  saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
+}
+
+function enterRegion(id: BiomeId) {
+  const s = A();
+  const r = REGION_BY_ID[id];
+  ui().set({ regionName: r.name });
+  if (ui().screen === 'world') playMusic(r.music);
+  if (!s.visited.includes(id)) {
+    s.visited.push(id);
+    ui().set({ titleCard: { kanji: r.kanji, chapter: r.chapter, name: r.name, blurb: r.blurb, color: r.boss ? LEGEND_BY_ID[r.boss].color : '#ffd166' } });
+    sfx('sting');
+  }
 }
 
 // ---------------------------------------------------------------- world interaction
 
-export function refreshOverlays() {
-  if (!world) return;
-  const s = G();
-  const sel = ui().selectedArmy;
-  const a = sel ? s.armies.find((x) => x.id === sel) : null;
-  if (a && a.faction === s.playerId) {
-    const reach = reachable(s, a);
-    const attack: number[] = [];
-    // attackable: hostile castles / armies adjacent to reachable tiles or current tile
-    const cand = new Set<number>([a.tile, ...reach.keys()]);
-    for (const r of s.regions) {
-      if (r.owner === s.playerId || !atWar(s, s.playerId, r.owner) || !s.explored[r.center]) continue;
-      const c = s.map.tiles[r.center];
-      for (const t of cand) {
-        const tt = s.map.tiles[t];
-        if (hexDistance(tt.col, tt.row, c.col, c.row) === 1 && (a.moves >= 1 || t === a.tile)) {
-          attack.push(r.center);
-          break;
-        }
-      }
-    }
-    for (const o of s.armies) {
-      if (o.faction === s.playerId || !atWar(s, s.playerId, o.faction) || !s.explored[o.tile]) continue;
-      const c = s.map.tiles[o.tile];
-      for (const t of cand) {
-        const tt = s.map.tiles[t];
-        if (hexDistance(tt.col, tt.row, c.col, c.row) === 1) {
-          attack.push(o.tile);
-          break;
-        }
-      }
-    }
-    world.setReachable(a.moves > 0 ? [...reach.keys()] : [], a.moves > 0 || true ? attack : []);
-    world.setSelection(a.tile);
-  } else {
-    world.setReachable([], []);
-    world.setSelection(ui().selectedTile);
-  }
+function freezeWorld(on: boolean) {
+  if (world) world.frozen = on;
 }
 
-function onTileClick(tile: number, button: number) {
-  const s = G();
-  if (ui().modal || ui().cutscene) return;
-  sfx('click');
-  const selId = ui().selectedArmy;
-  const sel = selId ? s.armies.find((a) => a.id === selId) : null;
-  const clickedArmy = armyAt(s, tile);
+export function closeModalAndResume() {
+  ui().set({ modal: null, modalStack: [] });
+  freezeWorld(false);
+}
 
-  // Right click or click on target with a selected army = command
-  if (sel && sel.faction === s.playerId && (button === 2 || tile !== sel.tile)) {
-    if (clickedArmy && clickedArmy.faction === s.playerId && button !== 2) {
-      ui().set({ selectedArmy: clickedArmy.id, selectedTile: tile });
-      refreshOverlays();
+function interact(e: WorldEntity) {
+  const s = A();
+  freezeWorld(true);
+  switch (e.kind) {
+    case 'shrine': {
+      const first = !s.shrines.includes(e.id);
+      if (first) {
+        s.shrines.push(e.id);
+        sfx('relic');
+        ui().toast('Shrine lit. You can rest and travel here.', 'good');
+      }
+      rest(e.id);
+      ui().openModal({ kind: 'shrine', shrineId: e.id });
       return;
     }
-    const isAttack = (clickedArmy && clickedArmy.faction !== s.playerId) || (regionAt(s, tile)?.center === tile && regionAt(s, tile)?.owner !== s.playerId);
-    const reach = reachable(s, sel);
-    if (reach.has(tile) || isAttack) {
-      const res = commandMove(s, sel.id, tile);
-      if (res.kind === 'blocked') {
-        ui().toast(res.reason, 'bad');
-        sfx('error');
-      } else if (res.kind === 'battle') {
-        sfx('march');
-        syncWorld();
-        ui().openModal({ kind: 'prebattle', battle: res.battle });
-      } else {
-        sfx('march');
-        checkPoiArrival(sel.tile);
-        syncWorld();
-      }
+    case 'merchant':
+      ui().openModal({ kind: 'merchant' });
       return;
-    }
-    if (button === 2) {
-      ui().toast('Out of reach this turn.', 'bad');
+    case 'lore':
+      s.cleared.push(e.id);
+      s.insight += 3;
+      world?.refresh(s);
+      ui().openModal({ kind: 'lore', title: 'An Old Inscription', text: LORE[e.data] ?? 'The words have worn away.' });
       return;
-    }
+    case 'chest':
+      openChest(e);
+      return;
+    case 'dungeon':
+      enterDungeon(e);
+      return;
+    case 'wanderer':
+      prepareWanderer(e);
+      return;
+    case 'boss':
+      prepareBoss(e);
+      return;
   }
-  // selection
-  if (clickedArmy) {
-    ui().set({ selectedArmy: clickedArmy.id, selectedTile: tile });
-  } else {
-    ui().set({ selectedArmy: null, selectedTile: tile });
-  }
-  refreshOverlays();
+  freezeWorld(false);
 }
 
-function checkPoiArrival(tile: number) {
-  const s = G();
-  const t = s.map.tiles[tile];
-  if (!t.poi) return;
-  const poi = s.pois.find((p) => p.id === t.poi);
-  if (poi && !poi.solved) ui().openModal({ kind: 'poi', poiId: poi.id });
-}
-
-export function selectArmy(id: string) {
-  const s = G();
-  const a = s.armies.find((x) => x.id === id);
-  if (!a) return;
-  ui().set({ selectedArmy: id, selectedTile: a.tile });
-  world?.focusTile(a.tile);
-  refreshOverlays();
-}
-
-export function focusTile(tile: number) {
-  world?.focusTile(tile);
-}
-
-// ---------------------------------------------------------------- turns
-
-export async function endTurn() {
-  const s = G();
-  if (s.pending.some((p) => p.kind === 'battle')) {
-    processPending();
-    return;
-  }
-  ui().set({ busy: 'Rival legends are moving...' });
-  sfx('turn');
-  await new Promise((r) => setTimeout(r, 40));
-  const before = { gold: player(s).gold, regions: s.regions.filter((r) => r.owner === s.playerId).length };
-  endPlayerTurn(s, runAiTurns);
-  rollEvents(s);
-  ui().set({ busy: null, selectedArmy: null });
-  saveGame(s, 'auto');
-  syncWorld();
-  const after = player(s);
-  const inc = income(s, s.playerId);
-  ui().toast(`Turn ${s.turn}  ·  +${after.gold - before.gold >= 0 ? after.gold - before.gold : 0} gold  ·  +${inc.insight} insight`, 'info');
-  if (s.victory) return showEnding();
-  processPending();
-}
-
-/** Present the next queued item (incoming attack, story event, cutscene). */
-export async function processPending() {
-  const s = G();
-  if (!s || ui().modal || ui().cutscene || ui().screen !== 'world') return;
-  const item = s.pending.shift();
-  if (!item) return;
+/** Rest: heal, tend the wounded, respawn enemies, save. */
+export function rest(shrineId: string) {
+  const s = A();
+  s.lastShrine = shrineId;
+  s.hero.hp = s.hero.maxHp;
+  for (const t of s.retinue.troops) if (t.injured > 0) t.injured = 0;
+  s.defeated = [];
+  world?.refresh(s);
+  world?.setRest(true);
+  save();
   bump();
-  if (item.kind === 'battle') {
-    const b = item.battle;
-    // the attacking army might have been destroyed meanwhile
-    if (!s.armies.find((a) => a.id === b.attackerArmy)) return processPending();
-    world?.focusTile(b.tile);
-    sfx('check');
-    ui().openModal({ kind: 'prebattle', battle: b });
-  } else if (item.kind === 'event') {
-    const ev = EVENT_BY_ID[item.eventId];
-    if (!ev) return processPending();
-    if (ev.introCutscene && item.data.fid) {
-      const f = faction(s, String(item.data.fid))!;
-      const L = LEGEND_BY_ID[f.legendId];
-      await playCutscene(rivalIntroCutscene(playerActor(s), L, s.regions[f.capital]?.name ?? L.realm));
+}
+
+export function travelTo(shrineId: string) {
+  const s = A();
+  const e = getWorld().entities.find((x) => x.id === shrineId);
+  if (!e || !world) return;
+  world.teleport(e.x + 3, e.z + 3);
+  s.lastShrine = shrineId;
+  closeModalAndResume();
+  sfx('flash');
+  impactFrame(0.6);
+  save();
+}
+
+function openChest(e: WorldEntity) {
+  const s = A();
+  s.cleared.push(e.id);
+  const lines: string[] = [];
+  const rng = new Rng(hashString(e.id));
+  if (e.data === 'relic') {
+    const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
+    if (pool.length) {
+      const r = rng.pick(pool);
+      s.relics.push(r.id);
+      lines.push(`Relic: ${r.name}`, r.effectText);
+      world?.refresh(s);
+      sfx('relic');
+      playCutscene(relicCutscene(heroActor(), r)).then(() => ui().openModal({ kind: 'reward', title: r.name, lines: [r.effectText, r.lore], color: r.color }));
+      return;
     }
-    ui().openModal({ kind: 'event', eventId: item.eventId, data: item.data });
-  } else if (item.kind === 'cutscene') {
-    processPending();
   }
+  if (e.data === 'elixir') {
+    s.elixirs += 1;
+    lines.push('+1 Elixir of Caissa');
+  }
+  const g = 25 + rng.int(0, 40);
+  s.gold += g;
+  lines.push(`+${g} gold`);
+  sfx('good');
+  world?.refresh(s);
+  ui().openModal({ kind: 'reward', title: 'Treasure!', lines });
 }
 
-export function afterModalClosed() {
-  setTimeout(() => processPending(), 50);
+export function useElixir() {
+  const s = A();
+  if (s.elixirs <= 0 || s.hero.hp >= s.hero.maxHp) return;
+  s.elixirs--;
+  s.hero.hp = Math.min(s.hero.maxHp, s.hero.hp + 50);
+  sfx('good');
+  ui().toast('+50 HP', 'good');
+  bump();
 }
 
-export function resolveEventChoice(outcome: EventOutcome) {
-  const s = G();
-  if (outcome.text) ui().toast(outcome.text, 'info');
-  syncWorld();
-  if (outcome.duelWith) {
-    startDuel(outcome.duelWith);
-    return;
+// ---------------------------------------------------------------- damage / death
+
+function hurt(amount: number, why: string) {
+  const s = A();
+  s.hero.hp = Math.max(0, s.hero.hp - amount);
+  ui().toast(`${why}  −${amount} HP`, 'bad');
+  bump();
+}
+
+/** Wound random healthy troops of the retinue. */
+function woundTroops(n: number, severe = false) {
+  const s = A();
+  const rng = new Rng(Date.now() & 0xffff);
+  const healthy = s.retinue.troops.filter((t) => t.injured === 0 && t.type !== 'k');
+  const names: string[] = [];
+  for (const t of rng.shuffle(healthy).slice(0, n)) {
+    const resist = fx().injuryResist;
+    if (rng.chance(resist)) continue;
+    t.injured = severe && rng.chance(0.15) ? -1 : rng.int(1, 3);
+    names.push(t.name);
   }
-  if (outcome.puzzle) {
-    const pz = outcome.puzzle;
-    const p = player(s);
-    openPuzzle({
-      target: p.rating + pz.offset,
-      title: 'A Test of Wits',
-      subtitle: `Reward: ${pz.reward === 'xp' ? 'army training' : `${pz.amount} ${pz.reward}`}`,
-      onDone: (ok) => {
-        if (!ok) return;
-        if (pz.reward === 'gold') p.gold += pz.amount;
-        else if (pz.reward === 'insight') p.insight += pz.amount;
-        else if (pz.reward === 'morale') p.morale = clamp(p.morale + pz.amount, 0, 100);
-        else for (const a of s.armies.filter((x) => x.faction === s.playerId)) for (const t of a.troops) addXp(t, pz.amount);
-        ui().toast('Reward received!', 'good');
+  return names;
+}
+
+async function checkDeath(foe: Actor | null) {
+  const s = A();
+  if (s.hero.hp > 0) return false;
+  await heroFalls(foe);
+  return true;
+}
+
+async function heroFalls(foe: Actor | null) {
+  const s = A();
+  s.stats.deaths++;
+  await playCutscene(heroDefeatCutscene(heroActor(), foe));
+  const lostGold = Math.floor(s.gold * 0.3);
+  s.gold -= lostGold;
+  const shrine = getWorld().entities.find((e) => e.id === s.lastShrine) ?? getWorld().entities.find((e) => e.kind === 'shrine' && e.region === 'meadow')!;
+  rest(shrine.id);
+  enterWorld();
+  world?.teleport(shrine.x + 3, shrine.z + 3);
+  world?.setRest(false);
+  ui().toast(lostGold ? `You dropped ${lostGold} gold.` : 'You awaken at the shrine.', 'bad');
+}
+
+// ---------------------------------------------------------------- skirmishes (enemy warriors)
+
+async function enemyContact(e: WorldEntity, ambush: boolean) {
+  const s = A();
+  freezeWorld(true);
+  const enemy = PIECE_ENEMY[e.data] ?? PIECE_ENEMY.p;
+  if (e.kind === 'elite') return startElite(e, ambush);
+  impactFrame(0.8);
+  sfx('impact');
+  if (ambush) {
+    s.hero.ki = Math.min(100, s.hero.ki + 10);
+    ui().toast('Ambush! +10 Ki', 'good');
+  }
+  const reg = REGION_BY_ID[e.region];
+  const target = s.rating + enemy.ratingOffset + (ambush ? -100 : 0) + (reg.boss ? 60 : 0);
+  await openPuzzle({
+    target,
+    piece: enemy.piece === 'p' ? undefined : enemy.piece,
+    title: enemy.name,
+    subtitle: ambush ? 'Ambush! Finish them before they recover.' : 'Find the winning blow!',
+    terrain: reg.terrain,
+    enemy: { name: enemy.name, spec: null, piece: enemy.piece },
+    onDone: async (ok) => {
+      s.stats.fights++;
+      if (ok) {
+        s.stats.wins++;
+        s.defeated.push(e.id);
+        const g = enemy.gold + (ambush ? 5 : 0);
+        s.gold += g;
+        s.hero.ki = Math.min(100, s.hero.ki + 15);
+        s.insight += 2;
+        ui().toast(`${enemy.name} shattered!  +${g} gold · +15 Ki`, 'good');
+      } else {
+        s.stats.losses++;
+        s.defeated.push(e.id);
+        hurt(enemy.piece === 'p' ? 15 : 25, `The ${enemy.name} strikes you!`);
+        const w = woundTroops(1);
+        if (w.length) ui().toast(`${w[0]} is wounded`, 'bad');
+        if (await checkDeath(null)) return;
+      }
+      world?.refresh(s);
+      save();
+    },
+  });
+}
+
+// ---------------------------------------------------------------- full battles
+
+function techList() {
+  const s = A();
+  return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
+}
+
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+  const s = A();
+  freezeWorld(true);
+  ui().set({ modal: null, modalStack: [] });
+  await loadPuzzles();
+  const oppLegend = info.opponentLegend ? LEGEND_BY_ID[info.opponentLegend] : null;
+  const stage = new BattleStage({
+    terrain: info.terrain,
+    whiteColor: info.playerColor === 'w' ? HERO.color : oppLegend?.color ?? '#9ca3af',
+    blackColor: info.playerColor === 'b' ? HERO.color : oppLegend?.color ?? '#9ca3af',
+    orientation: info.playerColor,
+    seed: info.seed,
+    night: info.kind === 'final',
+  });
+  if (info.skyPreset) stage.setSkyPreset(info.skyPreset);
+  const ranks = typeRanks(s.retinue);
+  const f = fx();
+  const persona = {
+    rating: Math.max(250, info.opponentRating - f.enemyHandicap),
+    style: oppLegend?.style ?? 'universal',
+    book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
+    handicap: info.terrain === 'desert' ? 60 : 0,
+  } as const;
+  const session = new BattleSession(
+    info,
+    { ...persona },
+    { warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1), evalBar: f.evalBar > 0, freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length, kiOnSac: f.moraleOnSac },
+    { ki: s.hero.ki, techniques: techList() },
+  );
+  battle = { session, stage, info };
+  stage.setPosition(session.fen);
+  stage.showGhosts(session.setup.absent);
+  const clashMode = ui().settings.clashes;
+  session.onAnimate = (m) =>
+    new Promise((res) => {
+      const big = m.captured && (['q', 'r'].includes(m.captured) || ['q', 'r'].includes(m.piece) || session.chess.inCheck() || session.chess.isCheckmate());
+      const doClash = m.captured && (clashMode === 'all' || (clashMode === 'big' && big));
+      if (doClash) {
+        sfx('whoosh');
+        stage.clash(m as any, () => {
+          sfx('impact');
+          impactFrame(0.9);
+        }, () => {
+          stage.fadeGhosts(session.sanHistory.length);
+          res();
+        });
+      } else {
+        sfx(m.captured ? 'capture' : 'move');
+        stage.animateMove(m as any, () => {
+          if (session.chess.inCheck()) sfx('check');
+          stage.fadeGhosts(session.sanHistory.length);
+          res();
+        });
+      }
+    });
+  session.onMoment = (m) => onMoment(m);
+  session.onPhase = async (p, idx) => {
+    const boss = oppLegend ? legendActor(oppLegend) : null;
+    stage.shockwave(oppLegend?.color ?? '#ff3355');
+    if (p.sky) stage.setSkyPreset(p.sky);
+    playMusic(idx >= 1 ? 'battle' : 'tense');
+    if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx));
+  };
+  session.onTechnique = async (id) => {
+    const t = TECH_BY_ID[id];
+    const key = `tech-${id}`;
+    const seen = s.cutscenesSeen.includes(key);
+    if (!seen) s.cutscenesSeen.push(key);
+    stage.shockwave(HERO.color);
+    await playCutscene(techniqueCutscene(heroActor(), t.name, t.kanji, id, seen));
+    stage.setPosition(session.fen);
+  };
+  session.onKi = (delta, why) => {
+    if (delta > 0) ui().toast(`+${delta} Ki · ${why}`, 'good');
+    else ui().toast(why, 'info');
+  };
+  session.onEnd = async (r) => {
+    s.hero.ki = Math.round(session.ki);
+    sfx(r.result === 'win' ? 'win' : r.result === 'loss' ? 'lose' : 'turn');
+    if (r.result === 'win') stage.celebrate(session.player);
+    playMusic(r.result === 'win' ? 'victory' : 'none');
+    await new Promise((res) => setTimeout(res, 900));
+    const foe = oppLegend ? legendActor(oppLegend) : { name: info.opponentName, portrait: npcSpec(hashString(info.opponentName)), color: '#9ca3af' };
+    if (!opts.boss) await playCutscene(battleEndCutscene(heroActor(), foe, r.result, r.reason));
+    // casualties
+    const lostMine = session.lost[session.player];
+    const lines: string[] = [];
+    const delta = updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
+    lines.push(`Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
+    const rng = new Rng(info.seed);
+    const wounded: string[] = [];
+    for (const slot of lostMine) {
+      const t = s.retinue.troops.find((x) => x.slot === slot);
+      if (!t || t.type === 'k') continue;
+      if (r.result === 'win' && rng.chance(0.6)) continue;
+      if (rng.chance(fx().injuryResist)) continue;
+      t.injured = r.result === 'loss' && rng.chance(0.15) ? -1 : rng.int(1, 3);
+      wounded.push(t.name + (t.injured === -1 ? ' (fallen)' : ''));
+    }
+    // survivors gain experience
+    for (const t of s.retinue.troops) if (t.injured === 0) addXp(t, r.result === 'win' ? 25 : 10);
+    if (wounded.length) lines.push(`Wounded: ${wounded.join(', ')}`);
+    s.stats.fights++;
+    if (r.result === 'win') s.stats.wins++;
+    else if (r.result === 'loss') s.stats.losses++;
+    s.stats.sacrifices += session.moments.filter((m) => m.by === 'player' && m.id.endsWith('sac')).length;
+    battle!.outcome = { result: r, lines };
+    bump();
+  };
+  runtime.setStage(stage);
+  ui().set({ screen: 'battle' });
+  playMusic(info.kind === 'boss' || info.kind === 'final' ? 'tense' : 'battle');
+  await new Promise((r) => setTimeout(r, 500));
+  if (opts.intro) await playCutscene(opts.intro);
+  else if (oppLegend) await playCutscene(battleStartCutscene(heroActor(), legendActor(oppLegend), REGION_BY_ID[regionAt(s.hero.x, s.hero.z).id].name, false, oppLegend.id));
+  bump();
+  pendingFight = opts;
+  session.start();
+}
+
+let pendingFight: { boss?: Legend; final?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void } | null = null;
+
+/** Called by the result panel: return to the world and run win/loss consequences. */
+export async function leaveBattle() {
+  const b = battle;
+  const opts = pendingFight;
+  pendingFight = null;
+  enterWorld();
+  battle = null;
+  if (!b?.outcome || !opts) return;
+  if (b.outcome.result.result === 'win') await opts.onWin();
+  else await opts.onLoss();
+  save();
+  bump();
+}
+
+async function onMoment(m: MomentEvent) {
+  const s = A();
+  if (!battle) return;
+  const b = battle.info;
+  const key = `${m.id}-${m.by}`;
+  const seenBefore = s.cutscenesSeen.includes(key);
+  if (!seenBefore) s.cutscenesSeen.push(key);
+  const short = ui().settings.cutscenes === 'short' || seenBefore;
+  battle.stage.playCinematic('dolly', m.square, 1.6);
+  const foe = b.opponentLegend ? legendActor(LEGEND_BY_ID[b.opponentLegend]) : { name: b.opponentName, portrait: npcSpec(hashString(b.opponentName)), color: '#9ca3af' };
+  await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short));
+}
+
+function baseInfo(kind: BattleInfo['kind'], terrain: BattleTerrain, ref: string, rating: number, name: string, legend: string | null): BattleInfo {
+  const s = A();
+  return {
+    id: `${kind}-${ref}-${Date.now()}`,
+    kind,
+    terrain,
+    playerColor: 'w',
+    opponentRating: Math.round(rating),
+    opponentName: name,
+    opponentLegend: legend,
+    whiteMissing: missingSlots(s.retinue),
+    blackMissing: [],
+    seed: hashString(`${ref}-${s.stats.fights}-${s.seed}`),
+    notes: [],
+    phases: [],
+    ref,
+  };
+}
+
+function startElite(e: WorldEntity, ambush: boolean) {
+  const s = A();
+  const enemy = PIECE_ENEMY[e.data] ?? PIECE_ENEMY.r;
+  const reg = REGION_BY_ID[e.region];
+  const info = baseInfo('elite', reg.terrain, e.id, s.rating + enemy.ratingOffset + (reg.boss ? 40 : 0), enemy.name, null);
+  // elites field thin squads: the warriors attack with only part of a set
+  const rng = new Rng(hashString(e.id));
+  const pool = ['a2', 'b2', 'c2', 'f2', 'g2', 'h2', 'b1', 'g1', 'c1', 'f1', 'a1', 'h1'];
+  info.blackMissing = rng.shuffle(pool).slice(0, ambush ? 7 : 5);
+  if (e.data === 'q') info.blackMissing = info.blackMissing.filter((x) => x !== 'd1');
+  info.notes.push(ambush ? 'Ambush! The squad is scattered.' : 'An elite squad blocks your path.');
+  fight(info, {
+    onWin: () => {
+      s.cleared.push(e.id);
+      const g = enemy.gold;
+      s.gold += g;
+      s.hero.ki = Math.min(100, s.hero.ki + 20);
+      ui().openModal({ kind: 'reward', title: `${enemy.name} defeated`, lines: [`+${g} gold`, '+20 Ki', ...(battle?.outcome?.lines ?? [])] });
+      world?.refresh(s);
+    },
+    onLoss: async () => {
+      s.defeated.push(e.id);
+      hurt(35, `The ${enemy.name} overwhelms you!`);
+      await checkDeath(null);
+      world?.refresh(s);
+    },
+  });
+}
+
+function prepareWanderer(e: WorldEntity) {
+  const s = A();
+  const L = LEGEND_BY_ID[e.data];
+  const info = baseInfo('duel', 'plains', e.id, s.rating + 80, L.name, L.id);
+  info.whiteMissing = [];
+  info.playerColor = new Rng(hashString(e.id)).chance(0.5) ? 'w' : 'b';
+  info.notes.push(`${L.name} offers an honour duel. Full sets, no tricks. Win their relic.`);
+  ui().openModal({ kind: 'prefight', battle: info });
+}
+
+function prepareBoss(e: WorldEntity) {
+  const s = A();
+  const L = LEGEND_BY_ID[e.data];
+  const reg = REGION_BY_ID[e.region];
+  const final = e.region === 'citadel';
+  const info = baseInfo(final ? 'final' : 'boss', reg.terrain, e.data, bossRating(s, L.id), L.name, L.id);
+  info.phases = BOSS_PHASES[L.id] ?? [];
+  info.skyPreset = reg.sky;
+  info.notes.push(`${info.phases.length + 1} phases. ${L.perk.name}.`);
+  ui().openModal({ kind: 'prefight', battle: info });
+}
+
+/** Start a fight that was confirmed on the pre-fight screen. */
+export function confirmFight(info: BattleInfo) {
+  const s = A();
+  if (info.kind === 'duel') {
+    const L = LEGEND_BY_ID[info.opponentLegend!];
+    const ent = getWorld().entities.find((x) => x.id === info.ref)!;
+    fight(info, {
+      onWin: async () => {
+        s.cleared.push(ent.id);
+        const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
+        const relic = pool.find((r) => r.id.includes(L.id.slice(0, 4))) ?? pool[0];
+        const lines = [...(battle?.outcome?.lines ?? [])];
+        if (relic) {
+          s.relics.push(relic.id);
+          await playCutscene(relicCutscene(heroActor(), relic));
+          lines.unshift(`Relic: ${relic.name} — ${relic.effectText}`);
+        }
+        s.insight += 10;
+        ui().openModal({ kind: 'reward', title: `${L.name} bows`, lines: [`"${L.lines.lose[0]}"`, ...lines, '+10 insight'], color: L.color });
+        world?.refresh(s);
+      },
+      onLoss: () => {
+        ui().toast(`"${L.lines.win[0]}"`, 'bad');
       },
     });
     return;
   }
-  afterModalClosed();
-}
-
-// ---------------------------------------------------------------- battles
-
-function aidsFor(s: GameState, b: BattleInfo): SessionAids {
-  const p = player(s);
-  const fx = effects(s, p.id);
-  const diff = DIFFICULTIES.find((d) => d.id === s.difficulty) ?? DIFFICULTIES[2];
-  const army = s.armies.find((a) => a.id === (b.playerColor === 'w' ? b.attackerArmy : b.defenderArmy));
-  const ranks = army ? typeRanks(army) : { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
-  const elite = (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length;
-  let hints = diff.hints + fx.hints + Math.min(2, elite) + (p.morale >= 75 ? 1 : 0);
-  if (hasPerk(s, p.id, 'initiative') && b.playerColor === 'w') hints += 1;
-  return {
-    hints,
-    rally: fx.rally + ((['p', 'n', 'b', 'r', 'q'] as PieceType[]).some((t) => ranks[t] >= 3) ? 1 : 0) + (hasPerk(s, p.id, 'magician') ? 1 : 0),
-    seeThreat: fx.seeThreat + (hasPerk(s, p.id, 'development') ? 1 : 0),
-    evalBar: fx.evalBar > 0,
-    warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1),
-    endgameHint: fx.endgameHint + (hasPerk(s, p.id, 'endgame') ? 1 : 0),
-    noHints: b.terrain === 'desert',
-  };
-}
-
-export async function fightBattle(b: BattleInfo) {
-  const s = G();
-  ui().set({ modal: null, modalStack: [] });
-  await loadPuzzles();
-  const oppLegend = b.opponentLegend ? LEGEND_BY_ID[b.opponentLegend] : null;
-  const attF = faction(s, b.attacker);
-  const defF = faction(s, b.defender);
-  const stage = new BattleStage({
-    terrain: b.terrain,
-    whiteColor: attF?.color ?? '#9ca3af',
-    blackColor: defF?.color ?? '#9ca3af',
-    orientation: b.playerColor ?? 'w',
-    seed: b.seed,
-    night: b.terrain === 'marsh' ? false : new Rng(b.seed).chance(0.15),
-  });
-  const persona = {
-    rating: b.opponentRating,
-    style: oppLegend?.style ?? 'universal',
-    book: oppLegend ? (b.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
-    handicap: b.terrain === 'desert' ? 80 : 0,
-  } as const;
-  const session = new BattleSession(b, { ...persona }, aidsFor(s, b));
-  battle = { session, stage, info: b };
-  stage.setPosition(session.fen);
-  stage.showGhosts(session.setup.absent);
-  session.onAnimate = (m) =>
-    new Promise((res) => {
-      sfx(m.captured ? 'capture' : 'move');
-      stage.animateMove(m as any, () => {
-        if (session.chess.inCheck()) sfx('check');
-        stage.fadeGhosts(session.sanHistory.length);
-        res();
-      });
+  if (info.kind === 'boss' || info.kind === 'final') {
+    const L = LEGEND_BY_ID[info.opponentLegend!];
+    const reg = REGIONS.find((r) => r.boss === L.id)!;
+    fight(info, {
+      boss: L,
+      final: info.kind === 'final',
+      intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final'),
+      onWin: async () => {
+        await playCutscene(bossFallCutscene(heroActor(), L));
+        if (info.kind === 'final') {
+          s.bosses[L.id] = 'spared';
+          return finale();
+        }
+        if (!s.shards.includes(L.id)) s.shards.push(L.id);
+        ui().openModal({ kind: 'choice', bossId: L.id });
+      },
+      onLoss: async () => {
+        hurt(s.hero.maxHp, `${L.name} wins.`);
+        await heroFalls(legendActor(L));
+      },
     });
-  session.onMoment = (m) => onMoment(m);
-  session.onEnd = (r) => onBattleEnd(r);
-  runtime.setStage(stage);
-  ui().set({ screen: 'battle' });
-  playMusic(b.kind === 'defense' || (oppLegend && b.kind !== 'duel') ? 'tense' : 'battle');
-  const short = ui().settings.cutscenes === 'short';
-  await new Promise((r) => setTimeout(r, 600));
-  const seenKey = `intro-${b.opponentLegend}`;
-  const seenFoe = !!b.opponentLegend && s.stats.cutscenesSeen.includes(seenKey);
-  if (b.opponentLegend && !seenFoe) s.stats.cutscenesSeen.push(seenKey);
-  await playCutscene(battleStartCutscene(playerActor(s), foeActor(s, b), TERRAIN_RULES[b.terrain].name, short || !oppLegend, seenFoe ? undefined : b.opponentLegend ?? undefined));
-  bump();
-  session.start();
-}
-
-async function onMoment(m: MomentEvent) {
-  const s = G();
-  if (!battle) return;
-  const b = battle.info;
-  const p = player(s);
-  if (m.by === 'player' && ['queen_sac', 'rook_sac', 'minor_sac', 'greek_gift'].includes(m.id)) {
-    s.stats.sacrifices++;
-    const bonus = effects(s, p.id).moraleOnSac + (hasPerk(s, p.id, 'magician') ? 12 : 0);
-    if (bonus) {
-      p.morale = clamp(p.morale + bonus, 0, 100);
-      ui().toast(`+${bonus} morale from your daring sacrifice!`, 'good');
-    }
   }
-  const key = `${m.id}-${m.by}`;
-  const seenBefore = s.stats.cutscenesSeen.includes(key);
-  if (!seenBefore) s.stats.cutscenesSeen.push(key);
-  const short = ui().settings.cutscenes === 'short' || seenBefore;
-  battle.stage.playCinematic('dolly', m.square, 1.6);
-  await playCutscene(momentCutscene(m.id, m.by, playerActor(s), foeActor(s, b), m.san, short));
 }
 
-async function onBattleEnd(r: SessionResult) {
-  const s = G();
-  if (!battle) return;
-  const { session, info, stage } = battle;
-  sfx(r.result === 'win' ? 'win' : r.result === 'loss' ? 'lose' : 'turn');
-  if (r.result === 'win') stage.celebrate(session.player);
-  playMusic(r.result === 'win' ? 'victory' : 'none');
-  await new Promise((res) => setTimeout(res, 900));
-  await playCutscene(battleEndCutscene(playerActor(s), foeActor(s, info), r.result, r.reason));
-  if (info.kind === 'duel') {
-    const p = player(s);
-    const opp = faction(s, info.attacker === p.id ? info.defender : info.attacker)!;
-    const score = r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0;
-    const delta = updateRating(p, opp.rating, score, 32);
-    updateRating(opp, p.rating, 1 - score, 16);
-    const rel = relation(s, opp.id, p.id);
-    if (score === 1) {
-      if (!p.duelsWon.includes(opp.id)) p.duelsWon.push(opp.id);
-      rel.respect = clamp(rel.respect + 20, -100, 100);
-      p.morale = clamp(p.morale + 10, 0, 100);
-    } else if (score === 0) rel.respect = clamp(rel.respect - 5, -100, 100);
-    battle.outcome = { result: r, applied: { regionCaptured: false, factionEliminated: null, ratingDelta: delta, injuredAttacker: [], injuredDefender: [], goldGained: 0 } };
-    bump();
-    return;
+/** The spare / absorb choice after a boss. */
+export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') {
+  const s = A();
+  const L = LEGEND_BY_ID[bossId];
+  s.bosses[bossId] = choice;
+  const tech = Object.values(TECH_BY_ID).find((t) => t.source === bossId);
+  if (tech && !s.techniques.includes(tech.id)) {
+    s.techniques.push(tech.id);
+    if (s.equipped.length < 3) s.equipped.push(tech.id);
   }
-  // translate to attacker-perspective outcome
-  const attackerWon = (r.result === 'win') === (info.playerColor === 'w');
-  const outcome: BattleOutcome = {
-    result: r.result === 'draw' ? 'draw' : attackerWon ? 'win' : 'loss',
-    whiteLost: session.lost.w,
-    blackLost: session.lost.b,
-    plies: session.sanHistory.length,
-    moments: session.moments.map((m) => m.id),
-  };
-  const applied = applyBattle(s, info, outcome);
-  battle.outcome = { result: r, applied };
-  bump();
-}
-
-/** Leave the battle result screen and return to the world, playing follow-up cutscenes. */
-export async function leaveBattle() {
-  const s = G();
-  const b = battle;
-  battle = null;
-  enterWorld();
-  if (!b?.outcome) return processPending();
-  const ap = b.outcome.applied;
-  if (ap?.regionCaptured && b.info.region !== null) {
-    const r = s.regions[b.info.region];
-    const prevOwnerLegend = b.info.opponentLegend ? LEGEND_BY_ID[b.info.opponentLegend] : null;
-    if (b.info.playerColor === 'w') {
-      await playCutscene(conquestCutscene(playerActor(s), r.name, r.isCapital, prevOwnerLegend ? legendActor(prevOwnerLegend) : undefined));
-      world?.focusTile(r.center);
-    } else ui().toast(`${r.name} has fallen to the enemy!`, 'bad');
-  }
-  if (ap?.factionEliminated && ap.factionEliminated !== s.playerId) {
-    const f = faction(s, ap.factionEliminated)!;
-    await playCutscene(rivalDefeatedCutscene(playerActor(s), LEGEND_BY_ID[f.legendId]));
-  }
-  if (ap?.goldGained) ui().toast(`Plundered ${ap.goldGained} gold`, 'good');
-  saveGame(s, 'auto');
-  checkVictory(s);
-  if (s.victory) return showEnding();
-  processPending();
-}
-
-export function autoResolveBattle(b: BattleInfo) {
-  const s = G();
-  const o = autoResolve(s, b);
-  const ap = applyBattle(s, b, o);
-  ui().set({ modal: null, modalStack: [] });
-  const playerWon = (o.result === 'win') === (b.playerColor === 'w');
-  ui().toast(o.result === 'draw' ? 'The battle ends in a stalemate.' : playerWon ? 'Victory! (auto-resolved)' : 'Defeat... (auto-resolved)', playerWon && o.result !== 'draw' ? 'good' : 'bad');
-  void ap;
-  syncWorld();
-  saveGame(s, 'auto');
-  afterModalClosed();
-}
-
-/** Player declines to attack: army stays put. Defensive battles can't be declined. */
-export function withdraw() {
-  ui().set({ modal: null, modalStack: [] });
-  syncWorld();
-  afterModalClosed();
-}
-
-export function startDuel(fid: string) {
-  const s = G();
-  const p = player(s);
-  const f = faction(s, fid)!;
-  const army = s.armies.find((a) => a.faction === p.id);
-  const info: BattleInfo = {
-    id: newId(s, 'd'),
-    kind: 'duel',
-    attacker: p.id,
-    defender: fid,
-    attackerArmy: army?.id ?? '',
-    defenderArmy: null,
-    region: null,
-    tile: s.regions[p.capital].center,
-    terrain: 'plains',
-    playerColor: withRng(s, (r) => (r.chance(0.5) ? 'w' : 'b')),
-    opponentRating: f.rating,
-    opponentName: LEGEND_BY_ID[f.legendId].name,
-    opponentLegend: f.legendId,
-    whiteMissing: [],
-    blackMissing: [],
-    seed: hashString(`duel-${s.turn}-${fid}`),
-    notes: ['An honour duel: full armies, no land at stake. Win to earn their respect.'],
-  };
-  // the attacker always plays White
-  if (info.playerColor === 'b') {
-    info.attacker = fid;
-    info.defender = p.id;
+  if (choice === 'absorbed') {
+    s.hero.maxHp += 15;
+    s.hero.hp = s.hero.maxHp;
+  } else {
+    s.insight += 20;
+    s.gold += 80;
   }
   ui().set({ modal: null, modalStack: [] });
-  fightBattle(info);
+  await playCutscene(choiceAftermath(heroActor(), L, choice, tech?.name ?? 'their technique'));
+  world?.refresh(s);
+  const left = 6 - s.shards.length;
+  ui().toast(left > 0 ? `Crown shard claimed! ${left} throne${left === 1 ? '' : 's'} remain before the Citadel opens.` : 'All six shards gathered! The Citadel barrier falls.', 'relic');
+  if (left === 0) impactFrame(1);
+  save();
+  freezeWorld(false);
+}
+
+async function finale() {
+  const s = A();
+  const choices = Object.entries(s.bosses).filter(([id]) => id !== 'mugnus').map(([, c]) => c);
+  const kind = choices.every((c) => c === 'spared') ? 'peacemaker' : choices.every((c) => c === 'absorbed') ? 'devourer' : 'champion';
+  s.ending = kind;
+  save();
+  await playCutscene(endingCutscene(heroActor(), kind));
+  ui().set({ screen: 'ending' });
+  playMusic('victory');
 }
 
 // ---------------------------------------------------------------- puzzles
 
-export async function openPuzzle(opts: { puzzle?: Puzzle; target?: number; piece?: PieceType; title: string; subtitle: string; retries?: number; minMoves?: number; onDone: (solved: boolean) => void }) {
-  const s = G();
+export async function openPuzzle(opts: { puzzle?: Puzzle; target?: number; piece?: PieceType; title: string; subtitle: string; retries?: number; minMoves?: number; terrain?: BattleTerrain; enemy?: { name: string; spec: ReturnType<typeof npcSpec> | null; piece?: PieceType } | null; onDone: (solved: boolean) => void }) {
+  const s = A();
+  freezeWorld(true);
   await loadPuzzles();
-  const seen = (s.flags.seenPuzzles as string | undefined)?.split(',') ?? [];
   const p =
     opts.puzzle ??
-    pickPuzzle(opts.target ?? player(s).rating, { piece: opts.piece, seen, rng: new Rng(hashString(`${s.turn}-${s.nextId++}`)), minMoves: opts.minMoves });
-  s.flags.seenPuzzles = [...seen.slice(-400), p.id].join(',');
-  const pf = player(s);
-  const session = new PuzzleSession(p, (opts.retries ?? 0) + effects(s, pf.id).retry);
-  const stage = new BattleStage({ terrain: 'plains', whiteColor: pf.color, blackColor: '#6d6875', orientation: session.solver, seed: hashString(p.id) });
+    pickPuzzle(opts.target ?? s.rating, { piece: opts.piece, seen: s.seenPuzzles, rng: new Rng(hashString(`${s.stats.puzzles}-${Date.now()}`)), minMoves: opts.minMoves });
+  s.seenPuzzles = [...s.seenPuzzles.slice(-500), p.id];
+  const session = new PuzzleSession(p, (opts.retries ?? 0) + fx().retry);
+  const stage = new BattleStage({ terrain: opts.terrain ?? 'plains', whiteColor: session.solver === 'w' ? HERO.color : '#6d6875', blackColor: session.solver === 'b' ? HERO.color : '#6d6875', orientation: session.solver, seed: hashString(p.id) });
   stage.setPosition(p.fen);
+  const clashMode = ui().settings.clashes;
   session.onAnimate = (m) =>
     new Promise((res) => {
-      sfx(m.captured ? 'capture' : 'move');
-      stage.animateMove(m as any, () => res());
+      if (m.captured && clashMode === 'all' && m.color === session.solver) {
+        sfx('whoosh');
+        stage.clash(m as any, () => {
+          sfx('impact');
+          impactFrame(0.8);
+        }, () => res());
+      } else {
+        sfx(m.captured ? 'capture' : 'move');
+        stage.animateMove(m as any, () => res());
+      }
     });
-  puzzle = { session, stage, title: opts.title, subtitle: opts.subtitle, onDone: opts.onDone };
+  puzzle = { session, stage, title: opts.title, subtitle: opts.subtitle, enemy: opts.enemy ?? null, onDone: opts.onDone };
   ui().set({ modal: null, modalStack: [], screen: 'puzzle' });
   runtime.setStage(stage);
-  playMusic('tense');
+  playMusic('battle');
   bump();
   setTimeout(() => session.start(), 900);
 }
 
-export function finishPuzzle(solved: boolean) {
-  const s = G();
+export async function finishPuzzle(solved: boolean) {
+  const s = A();
   if (!puzzle) return;
   const pz = puzzle;
   puzzle = null;
-  const p = player(s);
-  const rating = pz.session.puzzle.rating;
-  if (solved) s.stats.puzzlesSolved++;
-  else s.stats.puzzlesFailed++;
-  const delta = updateRating(p, rating, solved ? 1 : 0, 12);
-  ui().toast(`${solved ? 'Solved!' : 'Failed.'} Rating ${delta >= 0 ? '+' : ''}${delta}`, solved ? 'good' : 'bad');
-  if (solved && hasPerk(s, p.id, 'blitz')) p.insight += 3;
-  enterWorld();
-  pz.onDone(solved);
-  syncWorld();
-  saveGame(s, 'auto');
-  afterModalClosed();
+  s.stats.puzzles++;
+  const delta = updateRating(s, pz.session.puzzle.rating, solved ? 1 : 0, 12);
+  if (pz.enemy) await playCutscene(skirmishCutscene(heroActor(), pz.enemy.name, solved));
+  ui().toast(`${solved ? 'Victory' : 'Defeat'} · Rating ${delta >= 0 ? '+' : ''}${delta}`, solved ? 'good' : 'bad');
+  if (dungeon) {
+    runtime.setStage(dungeon.stage);
+    ui().set({ screen: 'dungeon' });
+    pz.stage.dispose();
+  } else enterWorld();
+  await pz.onDone(solved);
+  save();
+  bump();
 }
 
 export const DRILL_COST = 5;
 
-export function startDrill(armyId: string, piece: PieceType) {
-  const s = G();
-  const p = player(s);
-  const army = s.armies.find((a) => a.id === armyId)!;
-  const free = hasPerk(s, p.id, 'machine') && army.drills === 0;
-  const cost = free ? 0 : DRILL_COST;
-  if (p.insight < cost) {
-    ui().toast(`Drills cost ${DRILL_COST} insight.`, 'bad');
+export function startDrill(piece: PieceType) {
+  const s = A();
+  if (s.insight < DRILL_COST) {
+    ui().toast(`Meditation costs ${DRILL_COST} insight.`, 'bad');
     return;
   }
-  if (army.drills >= 3) {
-    ui().toast('This army has drilled enough this turn.', 'bad');
-    return;
-  }
-  p.insight -= cost;
-  army.drills++;
-  const region = regionAt(s, army.tile);
-  const academy = region?.owner === p.id && region.buildings.includes('academy');
+  s.insight -= DRILL_COST;
   openPuzzle({
-    target: p.rating,
+    target: s.rating,
     piece,
-    title: `${PIECE_NAMES[piece]} Drill`,
-    subtitle: `Solve to train your ${PIECE_NAMES[piece].toLowerCase()}s${academy ? ' (Academy +50%)' : ''}`,
+    title: `${PIECE_NAMES[piece]} Meditation`,
+    subtitle: `Solve to train your ${PIECE_NAMES[piece].toLowerCase()}s`,
     onDone: (ok) => {
       if (!ok) return;
-      let xp = 45 + Math.max(0, Math.round((p.rating - 800) / 40));
-      xp *= 1 + effects(s, p.id).xp + (hasPerk(s, p.id, 'lone') ? 0.25 : 0) + (academy ? 0.5 : 0);
-      const promoted = trainType(army, piece, Math.round(xp));
+      let xp = 50 + Math.max(0, Math.round((s.rating - 800) / 40));
+      xp *= 1 + fx().xp;
+      const promoted = trainType(s.retinue, piece, Math.round(xp));
       for (const n of promoted) ui().toast(`${n} promoted!`, 'relic');
       if (promoted.length) sfx('promote');
     },
   });
 }
 
-// ---------------------------------------------------------------- exploration
+// ---------------------------------------------------------------- dungeons
 
-export function toggleWalk(on: boolean) {
-  const s = G();
-  if (!world) return;
-  if (on && s.hero.stamina <= 0) {
-    ui().toast('Your hero is exhausted. Rest until next turn.', 'bad');
+function enterDungeon(e: WorldEntity) {
+  const s = A();
+  const reg = REGION_BY_ID[e.region];
+  const color = reg.boss ? LEGEND_BY_ID[reg.boss].color : '#ffd166';
+  const stage = new DungeonStage(
+    {
+      onPrompt: (label) => ui().set({ prompt: label }),
+      onPedestal: () => dungeonPedestal(),
+      onChest: () => dungeonChest(),
+      onExit: () => leaveDungeon(),
+      onFall: () => {
+        hurt(10, 'You fall into the clouds!');
+        if (A().hero.hp <= 0) {
+          leaveDungeon();
+          heroFalls(null);
+        }
+      },
+      onToast: (t) => ui().toast(t, 'good'),
+    },
+    color,
+    hashString(e.id),
+    reg.sky === 'night' || reg.sky === 'storm' ? 'dusk' : reg.sky,
+  );
+  dungeon = { stage, entity: e };
+  runtime.setStage(stage);
+  ui().set({ screen: 'dungeon', prompt: null, titleCard: { kanji: '試', chapter: 'The Trial', name: reg.name, blurb: 'Leap like a knight. Think like a master.', color } });
+  playMusic('title');
+  sfx('flash');
+  void s;
+}
+
+const DUNGEON_STUDY: Partial<Record<BiomeId, string>> = { sakura: 'opera', forest: 'philidor', snow: 'reti', volcano: 'legal', marsh: 'lucena', desert: 'saavedra' };
+
+function dungeonPedestal() {
+  if (!dungeon) return;
+  const st = studyPuzzle(DUNGEON_STUDY[dungeon.entity.region] ?? 'opera');
+  dungeon.stage.frozen = true;
+  openPuzzle({
+    puzzle: st ?? undefined,
+    title: st?.name ?? 'The Master Position',
+    subtitle: st?.goal ?? 'Find the master move',
+    retries: 2,
+    onDone: (ok) => {
+      if (!dungeon) return;
+      dungeon.stage.frozen = false;
+      if (ok) dungeon.stage.pedestalSolved();
+      else ui().toast('The position resets. Study it again.', 'bad');
+    },
+  });
+}
+
+async function dungeonChest() {
+  const s = A();
+  if (!dungeon) return;
+  dungeon.stage.chestOpened();
+  const e = dungeon.entity;
+  if (!s.cleared.includes(e.id)) s.cleared.push(e.id);
+  s.hero.maxHp += 10;
+  s.hero.hp = s.hero.maxHp;
+  s.insight += 15;
+  const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
+  const relic = pool[hashString(e.id) % Math.max(1, pool.length)];
+  const lines = ['+10 max HP', '+15 insight'];
+  if (relic) {
+    s.relics.push(relic.id);
+    dungeon.stage.frozen = true;
+    await playCutscene(relicCutscene(heroActor(), relic));
+    dungeon.stage.frozen = false;
+    lines.unshift(`${relic.name}: ${relic.effectText}`);
+  }
+  ui().openModal({ kind: 'reward', title: 'Trial Complete!', lines, color: '#ffd166' });
+  save();
+}
+
+export function leaveDungeon() {
+  if (!dungeon) return;
+  const d = dungeon;
+  dungeon = null;
+  if (document.pointerLockElement) document.exitPointerLock();
+  enterWorld();
+  world?.teleport(d.entity.x, d.entity.z + 6);
+  d.stage.dispose?.();
+  ui().set({ prompt: null });
+}
+
+// ---------------------------------------------------------------- shop
+
+export function buy(item: 'elixir' | 'tonic' | 'revive') {
+  const s = A();
+  const price = item === 'elixir' ? 40 : item === 'tonic' ? 50 : 30;
+  if (s.gold < price) {
+    ui().toast('Not enough gold.', 'bad');
+    sfx('error');
     return;
   }
-  world.setWalkMode(on, s.hero.stamina);
-  ui().set({ walk: { active: on, steps: s.hero.stamina, nearPoi: null }, selectedArmy: null });
-  refreshOverlays();
-}
-
-export function interactPoi(poiId: string) {
-  ui().openModal({ kind: 'poi', poiId });
-}
-
-export function explorePoi(poiId: string) {
-  const s = G();
-  const poi = s.pois.find((p) => p.id === poiId)!;
-  const p = player(s);
-  const solved = () => {
-    poi.solved = true;
-    syncWorld();
-  };
-  ui().set({ modal: null, modalStack: [] });
-  switch (poi.kind) {
-    case 'cache': {
-      const g = withRng(s, (r) => r.int(30, 70));
-      p.gold += g;
-      solved();
-      ui().toast(`You found ${g} gold!`, 'good');
-      sfx('good');
-      log(s, `Found ${g} gold at the ${poi.name}.`, 'relic');
-      return;
-    }
-    case 'obelisk': {
-      const t = s.map.tiles[poi.tile];
-      s.map.tiles.forEach((tt, i) => {
-        if (hexDistance(tt.col, tt.row, t.col, t.row) <= 9) s.explored[i] = 1;
-      });
-      solved();
-      ui().toast('The obelisk reveals the surrounding lands.', 'good');
-      return;
-    }
-    case 'shrine':
-      openPuzzle({
-        target: p.rating + poi.difficulty,
-        title: poi.name,
-        subtitle: 'Solve the offering puzzle: +10 morale, +8 insight',
-        onDone: (ok) => {
-          if (!ok) return;
-          p.morale = clamp(p.morale + 10, 0, 100);
-          p.insight += 8;
-          poi.solved = true;
-        },
-      });
-      return;
-    case 'master':
-      openPuzzle({
-        target: p.rating + poi.difficulty,
-        minMoves: 2,
-        title: poi.name,
-        subtitle: 'Impress the master: your armies learn from them',
-        onDone: (ok) => {
-          if (!ok) return;
-          poi.solved = true;
-          for (const a of s.armies.filter((x) => x.faction === p.id)) for (const t of a.troops) addXp(t, 50);
-          p.insight += 10;
-          ui().toast('The master teaches your troops. All troops +50 XP.', 'relic');
-        },
-      });
-      return;
-    case 'ruin':
-    case 'vault': {
-      const relic = poi.relic ? RELIC_BY_ID[poi.relic] : null;
-      const study = relic?.study ? studyPuzzle(relic.study) : null;
-      const riddle = relic?.study === 'riddle';
-      openPuzzle({
-        puzzle: study ?? undefined,
-        target: riddle ? Math.max(p.rating + 500, 2200) : p.rating + poi.difficulty,
-        minMoves: riddle ? 3 : poi.kind === 'ruin' ? 2 : undefined,
-        title: study?.name ?? poi.name,
-        subtitle: study?.goal ?? (relic ? 'A relic lies sealed within. Only a master may claim it.' : 'Ancient secrets'),
-        retries: poi.kind === 'vault' ? 1 : 0,
-        onDone: async (ok) => {
-          if (!ok || !relic) return;
-          poi.solved = true;
-          if (!p.relics.includes(relic.id)) p.relics.push(relic.id);
-          log(s, `Relic found: ${relic.name}!`, 'relic');
-          sfx('relic');
-          updateFog(s);
-          syncWorld();
-          await playCutscene(relicCutscene(playerActor(s), relic));
-                  checkVictory(s);
-          if (s.victory) showEnding();
-        },
-      });
-      return;
-    }
-  }
-}
-
-// ---------------------------------------------------------------- ending
-
-export async function showEnding() {
-  const s = G();
-  if (!s.victory) return;
-  const hero = LEGEND_BY_ID[player(s).legendId];
-  await playCutscene(endingCutscene(hero, s.victory.kind));
-  ui().set({ screen: 'ending' });
-  playMusic(s.victory.kind === 'defeat' ? 'none' : 'victory');
+  if (item === 'revive') {
+    const fallen = s.retinue.troops.find((t) => t.injured === -1);
+    if (!fallen) return ui().toast('No fallen troops to revive.', 'info');
+    fallen.injured = 0;
+    fallen.rank = 0;
+    fallen.xp = 0;
+    ui().toast(`${fallen.name} rejoins the Guard.`, 'good');
+  } else if (item === 'elixir') s.elixirs++;
+  else s.hero.ki = Math.min(100, s.hero.ki + 40);
+  s.gold -= price;
+  sfx('good');
+  bump();
 }
 
 export function warmEngine() {
   engine.init();
 }
 
-export { useUI };
+export { useUI, RELIC_BY_ID };

@@ -68,9 +68,13 @@ function styleBonus(style: Persona['style'], m: Move, c: Chess): number {
  * Pick a move for the AI. Uses Stockfish multi-PV + a softmax with
  * rating-scaled temperature and style biases, plus opening book.
  */
-export async function chooseMove(fen: string, history: string[], persona: Persona, rng: Rng): Promise<AiChoice> {
+export async function chooseMove(fen: string, history: string[], persona: Persona, rng: Rng, frozen?: Set<string>): Promise<AiChoice> {
   const c = new Chess(fen);
-  const legal = c.moves({ verbose: true });
+  let legal = c.moves({ verbose: true });
+  if (frozen && frozen.size) {
+    const free = legal.filter((m) => !frozen.has(m.from));
+    if (free.length) legal = free;
+  }
   const toChoice = (m: Move, ev: number | null, fromBook = false): AiChoice => ({
     uci: m.from + m.to + (m.promotion ?? ''),
     san: m.san,
@@ -97,12 +101,13 @@ export async function chooseMove(fen: string, history: string[], persona: Person
 
   let lines: EngineLine[] = [];
   try {
-    lines = await engine.analyse(fen, { depth: depthFor(rating), multipv: Math.min(5, legal.length) });
+    lines = await engine.analyse(fen, { depth: depthFor(rating), multipv: Math.min(5, c.moves().length) });
+    lines = lines.filter((l) => legal.some((x) => x.from + x.to + (x.promotion ?? '') === l.move));
   } catch {
     lines = [];
   }
   if (!lines.length) {
-    const m = fallbackMove(c, rng);
+    const m = frozen?.size ? rng.pick(legal) : fallbackMove(c, rng);
     return toChoice(m, null);
   }
   const T = temperatureFor(rating);

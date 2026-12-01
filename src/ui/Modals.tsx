@@ -1,302 +1,536 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
-import { autoResolveBattle, continueGame, explorePoi, fightBattle, quitToTitle, resolveEventChoice, startDrill, syncWorld, withdraw, afterModalClosed, DRILL_COST } from '../app/flow';
-import { atWar, faction, hasPerk, player, regionsOf, relation, setTreaty, SAVE_VERSION, eloExpected } from '../core/game';
-import { LEGENDS, LEGEND_BY_ID } from '../data/legends';
+import {
+  bossChoice, buy, closeModalAndResume, confirmFight, continueGame, quitToTitle, startDrill, travelTo, DRILL_COST, getWorldStage,
+} from '../app/flow';
+import { LEGEND_BY_ID, LEGENDS } from '../data/legends';
 import { RELICS } from '../data/relics';
 import { Portrait } from './Portrait';
 import { TERRAIN_RULES } from '../chess/setup';
 import { pieceUnicode } from '../chess/util';
-import { slotType } from '../core/game';
-import { EVENT_BY_ID } from '../narrative/events';
 import { npcSpec } from '../cutscene/portrait/portrait';
 import { deleteSave, listSaves, saveGame } from '../core/save';
-import type { BattleInfo, GameState, PieceType } from '../core/types';
-import { PIECE_NAMES, RANK_LABEL, typeRanks } from '../army/troops';
+import type { BattleInfo, PieceType } from '../core/types';
+import { PIECE_NAMES, RANK_LABEL, RANK_XP, typeRanks } from '../army/troops';
 import { hashString } from '../core/rng';
-import { MOMENT_TEXT } from '../cutscene/scripts';
 import { setVolumes, sfx } from '../audio/audio';
 import { runtime } from '../app/runtime';
+import { MOMENT_TEXT } from '../cutscene/scripts';
+import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
+import { getWorld, GRID, HALF, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
 
 export function Modals() {
   const modal = useUI((s) => s.modal);
-  const game = useUI((s) => s.game);
+  const adv = useUI((s) => s.adv);
   useUI((s) => s.rev);
   if (!modal) return null;
   const close = () => {
-    useUI.getState().closeModal();
-    afterModalClosed();
+    sfx('click');
+    const st = useUI.getState();
+    if (st.modalStack.length) st.closeModal();
+    else if (st.screen === 'world') closeModalAndResume();
+    else st.set({ modal: null });
   };
+  const sticky = modal.kind === 'choice' || modal.kind === 'prefight';
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && modal.kind !== 'prebattle' && modal.kind !== 'event' && close()}>
-      <ModalBody modal={modal} game={game} close={close} />
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !sticky && close()}>
+      <ModalBody modal={modal} adv={adv} close={close} />
     </div>
   );
 }
 
-function ModalBody({ modal, game, close }: { modal: Modal; game: GameState | null; close: () => void }) {
+function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | null; close: () => void }) {
   switch (modal.kind) {
-    case 'prebattle':
-      return <PreBattle b={modal.battle} game={game!} />;
-    case 'event':
-      return <EventModal game={game!} eventId={modal.eventId} data={modal.data} />;
-    case 'diplomacy':
-      return <Diplomacy game={game!} close={close} />;
-    case 'codex':
-      return <Codex tab={modal.tab ?? 'legends'} close={close} game={game} />;
-    case 'settings':
-      return <SettingsModal close={close} />;
-    case 'poi':
-      return <PoiModal game={game!} poiId={modal.poiId} close={close} />;
-    case 'drill':
-      return <DrillModal game={game!} armyId={modal.armyId} close={close} />;
-    case 'saves':
-      return <SavesModal game={game} close={close} />;
-    case 'help':
-      return <Help close={close} />;
-    default:
+    case 'prefight':
+      return <PreFight b={modal.battle} adv={adv!} close={close} />;
+    case 'shrine':
+      return <Shrine adv={adv!} shrineId={modal.shrineId} close={close} />;
+    case 'merchant':
+      return <Merchant adv={adv!} close={close} />;
+    case 'lore':
       return (
-        <div className="modal panel">
-          <button className="btn small close" onClick={close}>✕</button>
+        <div className="modal parchment" style={{ width: 560 }}>
+          <h2 style={{ color: '#1b1224' }}>{modal.title}</h2>
+          <p style={{ fontSize: 16, lineHeight: 1.7, fontStyle: 'italic' }}>{modal.text}</p>
+          <div style={{ fontSize: 12, color: '#6b4f2a' }}>+3 insight</div>
+          <div style={{ textAlign: 'right' }}>
+            <button className="btn" onClick={close}>Continue</button>
+          </div>
         </div>
       );
+    case 'reward':
+      return (
+        <div className="modal panel reward" style={{ width: 520, textAlign: 'center', borderColor: modal.color ?? 'var(--gold)' }}>
+          <div className="reward-burst" style={{ color: modal.color ?? '#ffd166' }}>✦</div>
+          <h2 style={{ color: modal.color ?? '#ffd166' }}>{modal.title}</h2>
+          {modal.lines.map((l, i) => (
+            <div key={i} style={{ fontSize: 14, margin: '6px 0', opacity: i ? 0.85 : 1 }}>{l}</div>
+          ))}
+          <button className="btn gold big" style={{ marginTop: 14 }} onClick={close}>Continue</button>
+        </div>
+      );
+    case 'choice':
+      return <Choice bossId={modal.bossId} />;
+    case 'menu':
+      return <Menu adv={adv!} tab={modal.tab ?? 'map'} close={close} />;
+    case 'drill':
+      return <Drill adv={adv!} close={close} />;
+    case 'saves':
+      return <SavesModal adv={adv} close={close} />;
+    case 'settings':
+      return (
+        <div className="modal panel" style={{ width: 520 }}>
+          <button className="btn small close" onClick={close}>✕</button>
+          <h2>Settings</h2>
+          <SettingsBody />
+        </div>
+      );
+    case 'codex':
+      return (
+        <div className="modal panel" style={{ width: 900 }}>
+          <button className="btn small close" onClick={close}>✕</button>
+          <h2>Codex</h2>
+          <Legends />
+        </div>
+      );
+    default:
+      return null;
   }
 }
 
+// ---------------------------------------------------------------- pre-fight
+
 function MissingRow({ label, slots, color }: { label: string; slots: string[]; color: 'w' | 'b' }) {
+  const type = (s: string): string => (s[1] === '2' ? 'p' : ({ a: 'r', h: 'r', b: 'n', g: 'n', c: 'b', f: 'b', d: 'q', e: 'k' } as Record<string, string>)[s[0]]);
   return (
     <div style={{ fontSize: 13, margin: '4px 0' }}>
       <span className="muted">{label}: </span>
-      {slots.length ? slots.map((s, i) => <span key={i} title={s} style={{ fontSize: 18, marginRight: 2 }}>{pieceUnicode(slotType(s), color)}</span>) : <span className="good">full strength</span>}
+      {slots.length ? slots.map((s, i) => <span key={i} style={{ fontSize: 18, marginRight: 2 }}>{pieceUnicode(type(s), color)}</span>) : <span className="good">full strength</span>}
     </div>
   );
 }
 
-function PreBattle({ b, game }: { b: BattleInfo; game: GameState }) {
-  const p = player(game);
-  const L = LEGEND_BY_ID[p.legendId];
+function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close: () => void }) {
   const opp = b.opponentLegend ? LEGEND_BY_ID[b.opponentLegend] : null;
-  const oppSpec = opp ? opp.portrait : npcSpec(hashString(b.opponentName));
+  const spec = opp ? opp.portrait : npcSpec(hashString(b.opponentName));
   const rule = TERRAIN_RULES[b.terrain];
-  const defending = b.playerColor === 'b';
-  const youMissing = defending ? b.blackMissing : b.whiteMissing;
-  const themMissing = defending ? b.whiteMissing : b.blackMissing;
-  const region = b.region !== null ? game.regions[b.region] : null;
-  const odds = Math.round(eloExpected(p.rating + (themMissing.length - youMissing.length) * 40, b.opponentRating) * 100);
+  const odds = Math.round(eloExpected(adv.rating - b.whiteMissing.length * 40, b.opponentRating) * 100);
+  const boss = b.kind === 'boss' || b.kind === 'final';
   return (
-    <div className="modal panel" style={{ width: 760 }}>
-      <div className="title-font gold-text" style={{ letterSpacing: '0.2em', fontSize: 13 }}>
-        {defending ? '⚠ YOUR LANDS ARE UNDER ATTACK' : b.kind === 'conquest' ? 'SIEGE' : 'FIELD BATTLE'}
+    <div className="modal panel prefight" style={{ width: 800, borderColor: opp?.color }}>
+      <div className="title-font" style={{ letterSpacing: '0.3em', fontSize: 13, color: opp?.color ?? '#ffd166' }}>
+        {b.kind === 'final' ? 'THE FINAL THRONE' : boss ? 'A CROWNED LEGEND' : 'HONOUR DUEL'}
       </div>
-      <h2>{region ? `The Battle for ${region.name}` : 'Battle in the Field'}</h2>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 18, alignItems: 'center', margin: '14px 0' }}>
         <div style={{ textAlign: 'center' }}>
-          <Portrait spec={L.portrait} expr="determined" size={130} style={{ margin: '0 auto' }} />
-          <div className="title-font" style={{ marginTop: 6, fontWeight: 700 }}>{L.name}</div>
-          <div className="muted" style={{ fontSize: 12 }}>Rated {p.rating} · plays {defending ? 'Black' : 'White'}</div>
+          <Portrait spec={HERO.portrait} expr="determined" size={140} style={{ margin: '0 auto' }} />
+          <div className="title-font" style={{ marginTop: 6, fontWeight: 700 }}>{HERO.short}</div>
+          <div className="muted" style={{ fontSize: 12 }}>Rated {adv.rating} · plays {b.playerColor === 'w' ? 'White' : 'Black'}</div>
         </div>
-        <div style={{ fontFamily: 'Bangers', fontSize: 54, color: '#ff5d73', textShadow: '3px 3px 0 #000' }}>VS</div>
+        <div className="vs">VS</div>
         <div style={{ textAlign: 'center' }}>
-          <Portrait spec={oppSpec} expr="smirk" size={130} flip style={{ margin: '0 auto' }} />
-          <div className="title-font" style={{ marginTop: 6, fontWeight: 700 }}>{b.opponentName}</div>
-          <div className="muted" style={{ fontSize: 12 }}>Rated {b.opponentRating}{opp ? ` · ${opp.style}` : ''}</div>
+          <Portrait spec={spec} expr="smirk" size={140} flip style={{ margin: '0 auto' }} />
+          <div className="title-font" style={{ marginTop: 6, fontWeight: 700, color: opp?.color }}>{b.opponentName}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{opp?.title} · rated {b.opponentRating}</div>
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <div style={{ padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.05)' }}>
+        <div className="infobox">
           <b>⚔ {rule.name}</b>
           <div className="muted" style={{ fontSize: 12.5 }}>{rule.desc}</div>
           {b.notes.map((n, i) => <div key={i} style={{ fontSize: 12, marginTop: 4, color: '#ffd166' }}>• {n}</div>)}
+          {b.phases.map((p, i) => (
+            <div key={i} style={{ fontSize: 12, marginTop: 3, color: '#ff9aa8' }}>
+              Phase {i + 2}: <b>{p.name}</b> — {p.effects.map((e) => e.kind).join(', ')}
+            </div>
+          ))}
         </div>
-        <div style={{ padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.05)' }}>
-          <MissingRow label="Your wounded (absent)" slots={youMissing} color={defending ? 'b' : 'w'} />
-          <MissingRow label="Enemy missing" slots={themMissing} color={defending ? 'w' : 'b'} />
-          <div style={{ fontSize: 12.5, marginTop: 6 }}>
-            Estimated odds: <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b>
-          </div>
+        <div className="infobox">
+          <MissingRow label="Your wounded (absent)" slots={b.whiteMissing} color={b.playerColor} />
+          <div style={{ fontSize: 12.5, marginTop: 6 }}>Ki: <b style={{ color: '#7df9ff' }}>{Math.round(adv.hero.ki)}</b> · Techniques: {adv.equipped.map((t) => TECH_BY_ID[t].name).join(', ')}</div>
+          <div style={{ fontSize: 12.5, marginTop: 6 }}>Estimated odds: <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b></div>
+          {boss && <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>Lose and you fall: you awaken at your last shrine.</div>}
         </div>
       </div>
-      <p className="muted" style={{ fontSize: 12 }}>
-        {defending ? 'Lose and the region falls; your defenders are wounded.' : 'Win to take the land. Lose and every piece captured is wounded, and the region holds.'} Checkmate decides everything.
-      </p>
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-        {!defending && <button className="btn ghost" onClick={() => withdraw()}>Withdraw</button>}
-        <button className="btn" onClick={() => autoResolveBattle(b)} title="Resolve instantly by ratings and material">Auto-resolve</button>
-        <button className="btn gold big" onClick={() => { sfx('sting'); fightBattle(b); }}>⚔ Fight!</button>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 14 }}>
+        <button className="btn ghost" onClick={close}>Not yet</button>
+        <button className="btn gold big" onClick={() => { sfx('sting'); confirmFight(b); }}>⚔ Challenge</button>
       </div>
     </div>
   );
 }
 
-function EventModal({ game, eventId, data }: { game: GameState; eventId: string; data: Record<string, string | number> }) {
-  const ev = EVENT_BY_ID[eventId];
-  const [choices] = useState(() => ev.choices(game, data));
-  const sp = ev.speaker(game, data);
-  const spec = sp.legendId ? LEGEND_BY_ID[sp.legendId].portrait : sp.young ? { ...npcSpec(sp.npcSeed ?? 1), age: 'young' as const, facialHair: undefined, accessory: 'none' as const, eyeShape: 'round' as const } : npcSpec(sp.npcSeed ?? 1);
-  const choose = (i: number) => {
-    sfx('click');
-    const out = choices[i].run(game);
-    useUI.getState().set({ modal: null, modalStack: [] });
-    resolveEventChoice(out);
-  };
+// ---------------------------------------------------------------- shrine
+
+function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: string; close: () => void }) {
+  const [tab, setTab] = useState<'rest' | 'travel' | 'techniques'>('rest');
+  const ents = getWorld().entities;
+  const here = ents.find((e) => e.id === shrineId)!;
+  const shrines = ents.filter((e) => e.kind === 'shrine' && adv.shrines.includes(e.id) && e.id !== shrineId);
   return (
-    <div className="modal parchment" style={{ width: 720 }}>
-      <div style={{ display: 'flex', gap: 18 }}>
-        <Portrait spec={spec} expr={sp.expr ?? 'neutral'} size={150} />
-        <div style={{ flex: 1 }}>
-          <h2 style={{ color: '#1b1224' }}>{ev.title(game, data)}</h2>
-          <div className="title-font" style={{ fontSize: 13, color: '#6b4f2a' }}>{sp.name}</div>
-          <p style={{ whiteSpace: 'pre-line', lineHeight: 1.55, fontSize: 14.5 }}>{ev.text(game, data)}</p>
-        </div>
+    <div className="modal panel shrine" style={{ width: 640 }}>
+      <button className="btn small close" onClick={() => { getWorldStage()?.setRest(false); close(); }}>✕</button>
+      <div className="shrine-kanji">祠</div>
+      <h2>Shrine of Caissa</h2>
+      <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, the wounded tended, foes return.</div>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        {(['rest', 'travel', 'techniques'] as const).map((t) => (
+          <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t === 'rest' ? 'Meditate' : t === 'travel' ? 'Travel' : 'Techniques'}</button>
+        ))}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-        {choices.map((c, i) => (
-          <button key={i} className="btn" disabled={c.disabled} onClick={() => choose(i)} style={{ textAlign: 'left' }}>
-            {c.label}
-            {c.hint && <span style={{ fontWeight: 400, opacity: 0.7, marginLeft: 8, fontSize: 12 }}>— {c.hint}</span>}
+      {tab === 'rest' && <DrillBody adv={adv} />}
+      {tab === 'travel' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {shrines.length === 0 && <div className="muted">Light more shrines to travel between them.</div>}
+          {shrines.map((s) => (
+            <button key={s.id} className="btn" style={{ textAlign: 'left' }} onClick={() => travelTo(s.id)}>
+              ⛩ {REGION_BY_ID[s.region].name} <span className="muted" style={{ fontSize: 12 }}>· {s.data === 'inner' ? 'inner sanctum' : 'gate'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'techniques' && <TechniquesBody adv={adv} />}
+    </div>
+  );
+}
+
+function DrillBody({ adv }: { adv: AdventureState }) {
+  const ranks = typeRanks(adv.retinue);
+  return (
+    <>
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+        Meditate on a position solved by one piece type to train every soldier of that type. Costs {DRILL_COST} insight (you have <b style={{ color: '#9ad1ff' }}>{adv.insight}</b>).
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
+        {(['p', 'n', 'b', 'r', 'q'] as PieceType[]).map((t) => (
+          <button key={t} className="btn" style={{ padding: 12 }} disabled={adv.insight < DRILL_COST} onClick={() => startDrill(t)}>
+            <div style={{ fontSize: 40 }}>{pieceUnicode(t, 'w')}</div>
+            <div style={{ fontWeight: 800 }}>{PIECE_NAMES[t]}s</div>
+            <div style={{ fontSize: 11 }} className="gold-text">{RANK_LABEL[ranks[t]]}</div>
           </button>
         ))}
       </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Veteran: hanging-piece warnings · Elite: a free Oracle's Eye per battle · Legend troops never panic.</p>
+    </>
+  );
+}
+
+function TechniquesBody({ adv }: { adv: AdventureState }) {
+  const toggle = (id: string) => {
+    const s = useUI.getState().adv!;
+    if (s.equipped.includes(id)) s.equipped = s.equipped.filter((x) => x !== id);
+    else if (s.equipped.length < 3) s.equipped.push(id);
+    else useUI.getState().toast('You can equip three techniques.', 'bad');
+    useUI.getState().bump();
+    sfx('click');
+  };
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      {TECHNIQUES.map((t) => {
+        const owned = adv.techniques.includes(t.id);
+        const eq = adv.equipped.includes(t.id);
+        const src = t.source === 'start' ? 'Innate' : `From ${LEGEND_BY_ID[t.source].name}`;
+        return (
+          <button key={t.id} className={`tech-card ${eq ? 'eq' : ''}`} disabled={!owned} onClick={() => owned && toggle(t.id)}>
+            <div className="tech-kanji">{owned ? t.kanji : '？'}</div>
+            <div style={{ textAlign: 'left' }}>
+              <div style={{ fontWeight: 800 }}>{owned ? t.name : '???'} {eq && <span className="tag">equipped</span>}</div>
+              <div style={{ fontSize: 12, opacity: 0.85 }}>{owned ? t.desc : `Defeat ${LEGEND_BY_ID[t.source]?.name ?? 'a legend'} to learn.`}</div>
+              <div style={{ fontSize: 11, color: '#7df9ff' }}>{owned ? `${techCost(adv, t.id)} Ki · ${src}` : ''}</div>
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function Diplomacy({ game, close }: { game: GameState; close: () => void }) {
-  const p = player(game);
-  const rivals = game.factions.filter((f) => !f.isPlayer);
+function Drill({ adv, close }: { adv: AdventureState; close: () => void }) {
   return (
-    <div className="modal panel" style={{ width: 820 }}>
+    <div className="modal panel" style={{ width: 640 }}>
       <button className="btn small close" onClick={close}>✕</button>
-      <h2>Diplomacy</h2>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-        {rivals.map((f) => {
-          const L = LEGEND_BY_ID[f.legendId];
-          const r = relation(game, f.id, p.id);
-          const known = f.met;
-          const attitude = r.respect - r.grudge * 0.6 + r.fear * 0.3;
-          const canPeace = known && f.alive && r.treaty === 'war' && attitude > 0 && r.treatyTurns >= 3;
-          const canAlly = known && f.alive && r.treaty === 'peace' && r.respect >= 30;
+      <h2>Meditation</h2>
+      <DrillBody adv={adv} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- merchant
+
+function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
+  const fallen = adv.retinue.troops.filter((t) => t.injured === -1).length;
+  const items: { id: 'elixir' | 'tonic' | 'revive'; name: string; desc: string; price: number; icon: string; disabled?: boolean }[] = [
+    { id: 'elixir', name: 'Elixir of Caissa', desc: 'Restores 50 HP (press R).', price: 40, icon: '⚗' },
+    { id: 'tonic', name: 'Ki Tonic', desc: '+40 Ki immediately.', price: 50, icon: '✺' },
+    { id: 'revive', name: 'Field Surgeon', desc: `Revive a fallen soldier (${fallen} fallen).`, price: 30, icon: '✚', disabled: fallen === 0 },
+  ];
+  return (
+    <div className="modal parchment" style={{ width: 560 }}>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+        <Portrait spec={npcSpec(777)} expr="smile" size={90} />
+        <div>
+          <h2 style={{ color: '#1b1224', margin: 0 }}>Wandering Merchant</h2>
+          <div style={{ fontStyle: 'italic' }}>"Gold for goods, challenger. No refunds on blunders."</div>
+          <div style={{ marginTop: 4 }}>Your gold: <b>{adv.gold}</b></div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+        {items.map((it) => (
+          <button key={it.id} className="btn" style={{ textAlign: 'left', display: 'flex', gap: 12, alignItems: 'center' }} disabled={adv.gold < it.price || it.disabled} onClick={() => buy(it.id)}>
+            <span style={{ fontSize: 26 }}>{it.icon}</span>
+            <span style={{ flex: 1 }}>
+              <b>{it.name}</b>
+              <div style={{ fontSize: 12, fontWeight: 400 }}>{it.desc}</div>
+            </span>
+            <b style={{ color: '#ffd166' }}>{it.price}g</b>
+          </button>
+        ))}
+      </div>
+      <div style={{ textAlign: 'right', marginTop: 12 }}>
+        <button className="btn" onClick={close}>Farewell</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- choice
+
+function Choice({ bossId }: { bossId: string }) {
+  const L = LEGEND_BY_ID[bossId];
+  const tech = TECHNIQUES.find((t) => t.source === bossId);
+  return (
+    <div className="modal panel choice" style={{ width: 760, borderColor: L.color }}>
+      <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
+        <Portrait spec={L.portrait} expr="sad" size={150} />
+        <div>
+          <div className="title-font" style={{ color: L.color, letterSpacing: '0.2em', fontSize: 13 }}>DETHRONED</div>
+          <h2>{L.name} kneels before you.</h2>
+          <p style={{ lineHeight: 1.6 }}>"{L.lines.lose[L.lines.lose.length - 1]}" The shard of the Crown is yours. What becomes of the fallen legend?</p>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 10 }}>
+        <button className="choice-card spare" onClick={() => bossChoice(bossId, 'spared')}>
+          <div className="choice-kanji">赦</div>
+          <b>Spare them</b>
+          <div style={{ fontSize: 12.5 }}>They teach you <b>{tech?.name}</b> as an ally. +80 gold, +20 insight.</div>
+        </button>
+        <button className="choice-card absorb" onClick={() => bossChoice(bossId, 'absorbed')}>
+          <div className="choice-kanji">吸</div>
+          <b>Absorb their power</b>
+          <div style={{ fontSize: 12.5 }}>Take <b>{tech?.name}</b> by force: it costs 30% less Ki. +15 max HP.</div>
+        </button>
+      </div>
+      <div className="muted" style={{ fontSize: 11.5, marginTop: 10, textAlign: 'center' }}>Your choices shape the ending.</div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- pause menu
+
+function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; close: () => void }) {
+  const [tab, setTab] = useState(initial);
+  const tabs = ['map', 'retinue', 'techniques', 'relics', 'moments', 'codex', 'settings'];
+  return (
+    <div className="modal panel menu" style={{ width: 980, maxWidth: '96vw' }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap', paddingRight: 40 }}>
+        {tabs.map((t) => (
+          <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => { sfx('click'); setTab(t); }} style={{ textTransform: 'capitalize' }}>{t}</button>
+        ))}
+        <div style={{ flex: 1 }} />
+        <button className="btn small" onClick={() => useUI.getState().openModal({ kind: 'saves' })}>Save / Quit</button>
+      </div>
+      {tab === 'map' && <MapView adv={adv} />}
+      {tab === 'retinue' && <Retinue adv={adv} />}
+      {tab === 'techniques' && <TechniquesBody adv={adv} />}
+      {tab === 'relics' && <Relics adv={adv} />}
+      {tab === 'moments' && <Moments adv={adv} />}
+      {tab === 'codex' && <Legends />}
+      {tab === 'settings' && <SettingsBody />}
+    </div>
+  );
+}
+
+let mapImage: string | null = null;
+function buildMapImage() {
+  if (mapImage) return mapImage;
+  const w = getWorld();
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = N;
+  c.height = N;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(N, N);
+  const COL: Record<string, [number, number, number]> = { meadow: [143, 209, 106], sakura: [247, 178, 204], forest: [62, 100, 60], snow: [238, 244, 251], volcano: [74, 58, 58], marsh: [108, 138, 92], desert: [240, 207, 134], citadel: [157, 151, 176] };
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const gi = Math.floor((i / N) * GRID);
+      const gj = Math.floor((j / N) * GRID);
+      const h = w.heights[gj * GRID + gi];
+      const o = (j * N + i) * 4;
+      if (h < 0) {
+        const d = Math.max(0, Math.min(1, -h / 10));
+        img.data[o] = 40 - d * 20;
+        img.data[o + 1] = 130 - d * 50;
+        img.data[o + 2] = 190 - d * 40;
+      } else {
+        const col = COL[biomeOf(w.biome[gj * GRID + gi])];
+        const shade = 0.75 + Math.min(0.35, h / 160);
+        const road = w.road[gj * GRID + gi];
+        img.data[o] = road ? 210 : col[0] * shade;
+        img.data[o + 1] = road ? 180 : col[1] * shade;
+        img.data[o + 2] = road ? 130 : col[2] * shade;
+      }
+      img.data[o + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  mapImage = c.toDataURL();
+  return mapImage;
+}
+
+function MapView({ adv }: { adv: AdventureState }) {
+  const src = buildMapImage();
+  const toPct = (x: number, z: number) => ({ left: `${((x + HALF) / WORLD_SIZE) * 100}%`, top: `${((z + HALF) / WORLD_SIZE) * 100}%` });
+  const ents = getWorld().entities;
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 260px', gap: 16 }}>
+      <div className="worldmap">
+        <img src={src} alt="map" />
+        {REGIONS.map((r) => (
+          <div key={r.id} className="map-label" style={toPct(r.center[0], r.center[1] - 40)}>
+            {adv.visited.includes(r.id) ? r.name : '???'}
+          </div>
+        ))}
+        {ents.map((e) => {
+          let glyph = '';
+          let color = '#fff';
+          if (e.kind === 'boss') {
+            glyph = adv.bosses[e.data] ? '✕' : '♛';
+            color = LEGEND_BY_ID[e.data].color;
+          } else if (e.kind === 'shrine') {
+            glyph = '⛩';
+            color = adv.shrines.includes(e.id) ? '#ffd166' : '#8a8fb0';
+          } else if (e.kind === 'dungeon' && adv.visited.includes(e.region)) {
+            glyph = adv.cleared.includes(e.id) ? '◇' : '◈';
+            color = '#c77dff';
+          } else if (e.kind === 'wanderer' && adv.visited.includes(e.region)) {
+            glyph = '☖';
+            color = LEGEND_BY_ID[e.data].color;
+          } else if (e.kind === 'merchant' && adv.visited.includes(e.region)) {
+            glyph = '⚖';
+            color = '#ffb703';
+          } else return null;
           return (
-            <div key={f.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.04)', opacity: f.alive ? 1 : 0.45 }}>
-              <Portrait spec={known ? L.portrait : npcSpec(1)} size={60} expr={r.grudge > 40 ? 'angry' : attitude > 20 ? 'smile' : 'neutral'} />
-              <div style={{ flex: 1 }}>
-                <div className="title-font" style={{ fontWeight: 700, color: known ? f.color : '#888' }}>
-                  {known ? `${L.name}, ${L.title}` : 'Unknown legend'} {!f.alive && '(defeated)'}
-                </div>
-                {known && (
-                  <div style={{ fontSize: 12 }}>
-                    <span className="tag" style={{ background: r.treaty === 'war' ? '#8f1f33' : r.treaty === 'alliance' ? '#1d6f42' : '#2c4f7a' }}>{r.treaty.toUpperCase()}</span>
-                    Rating {f.rating} · {regionsOf(game, f.id).length} regions · Respect {r.respect} · Grudge {r.grudge} · Fear {r.fear}
-                    {p.duelsWon.includes(f.id) && <span className="tag gold-text">Duel won</span>}
-                  </div>
-                )}
+            <div key={e.id} className="map-mark" style={{ ...toPct(e.x, e.z), color }} title={e.kind}>
+              {glyph}
+            </div>
+          );
+        })}
+        <div className="map-hero" style={{ ...toPct(adv.hero.x, adv.hero.z), transform: `translate(-50%,-50%) rotate(${-adv.hero.yaw + Math.PI}rad)` }}>▲</div>
+      </div>
+      <div>
+        <h3 style={{ marginTop: 0 }}>The Seven Thrones</h3>
+        {REGIONS.filter((r) => r.boss).map((r) => {
+          const L = LEGEND_BY_ID[r.boss!];
+          const st = adv.bosses[L.id];
+          return (
+            <div key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, opacity: st ? 0.6 : 1 }}>
+              <Portrait spec={L.portrait} size={36} expr={st ? 'sad' : 'smirk'} />
+              <div style={{ fontSize: 12.5 }}>
+                <b style={{ color: L.color }}>{L.name}</b>
+                <div className="muted">{r.name}</div>
+                {st && <span className="tag">{st}</span>}
               </div>
-              {known && f.alive && (
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {canPeace && (
-                    <button className="btn small" onClick={() => { setTreaty(game, p.id, f.id, 'peace'); useUI.getState().toast(`Peace with ${L.name}.`, 'good'); syncWorld(); }}>
-                      Propose peace
-                    </button>
-                  )}
-                  {r.treaty === 'war' && !canPeace && <span className="muted" style={{ fontSize: 11 }}>They refuse to talk</span>}
-                  {canAlly && (
-                    <button className="btn small gold" onClick={() => { setTreaty(game, p.id, f.id, 'alliance'); useUI.getState().toast(`Alliance with ${L.name}!`, 'good'); syncWorld(); }}>
-                      Propose alliance
-                    </button>
-                  )}
-                  {r.treaty !== 'war' && (
-                    <button className="btn small red" onClick={() => { setTreaty(game, p.id, f.id, 'war'); relation(game, f.id, p.id).grudge += 25; useUI.getState().toast(`War declared on ${L.name}!`, 'bad'); syncWorld(); }}>
-                      Declare war
-                    </button>
-                  )}
-                </div>
-              )}
+            </div>
+          );
+        })}
+        <div className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>⛩ shrine · ♛ throne · ◈ trial · ☖ wandering legend · ⚖ merchant</div>
+        <div style={{ fontSize: 12, marginTop: 10 }}>Shards: <b className="gold-text">{adv.shards.length}/6</b>{adv.shards.length < 6 ? ' — the Citadel stays sealed.' : ' — the Citadel is open!'}</div>
+      </div>
+    </div>
+  );
+}
+
+function Retinue({ adv }: { adv: AdventureState }) {
+  const order = ['a1', 'b1', 'c1', 'd1', 'e1', 'f1', 'g1', 'h1', 'a2', 'b2', 'c2', 'd2', 'e2', 'f2', 'g2', 'h2'];
+  return (
+    <div>
+      <h3 style={{ marginTop: 0 }}>{adv.retinue.name}</h3>
+      <p className="muted" style={{ fontSize: 13 }}>Your sixteen soldiers fight beside you in every full battle. Wounded troops sit out until you rest at a shrine. Fallen troops need a merchant's surgeon.</p>
+      <div className="retinue-grid">
+        {order.map((sl) => {
+          const t = adv.retinue.troops.find((x) => x.slot === sl)!;
+          const next = RANK_XP[t.rank + 1];
+          return (
+            <div key={sl} className={`retinue-card ${t.injured > 0 ? 'injured' : ''} ${t.injured === -1 ? 'dead' : ''}`}>
+              <div style={{ fontSize: 30 }}>{pieceUnicode(t.type, 'w')}</div>
+              <div style={{ fontWeight: 700, fontSize: 12 }}>{t.name}</div>
+              <div className="gold-text" style={{ fontSize: 11 }}>{'★'.repeat(t.rank)} {RANK_LABEL[t.rank]}</div>
+              {next && <div className="xpbar"><div style={{ width: `${Math.min(100, (t.xp / next) * 100)}%` }} /></div>}
+              {t.injured > 0 && <div className="bad" style={{ fontSize: 11 }}>wounded</div>}
+              {t.injured === -1 && <div className="bad" style={{ fontSize: 11 }}>fallen</div>}
             </div>
           );
         })}
       </div>
-      <p className="muted" style={{ fontSize: 12 }}>
-        Rivals respect victories and duels, fear your strength, and hold grudges for lost lands. {hasPerk(game, p.id, 'jade') && 'Jade Diplomacy doubles respect gains.'}
-      </p>
-      {void atWar}
     </div>
   );
 }
 
-function Codex({ tab: initial, close, game }: { tab: 'legends' | 'relics' | 'rules' | 'moments'; close: () => void; game: GameState | null }) {
-  const [tab, setTab] = useState(initial);
-  const owned = new Set(game ? player(game).relics : []);
+function Relics({ adv }: { adv: AdventureState }) {
   return (
-    <div className="modal panel" style={{ width: 900 }}>
-      <button className="btn small close" onClick={close}>✕</button>
-      <h2>Codex</h2>
-      <div style={{ display: 'flex', gap: 6, margin: '8px 0 14px' }}>
-        {(['legends', 'relics', 'moments', 'rules'] as const).map((t) => (
-          <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t}</button>
-        ))}
-      </div>
-      {tab === 'legends' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-          {LEGENDS.map((l) => (
-            <div key={l.id} style={{ display: 'flex', gap: 10, padding: 10, background: 'rgba(255,255,255,0.04)', borderRadius: 8 }}>
-              <Portrait spec={l.portrait} size={70} />
-              <div>
-                <div className="title-font" style={{ color: l.color, fontWeight: 700 }}>{l.name}</div>
-                <div className="muted" style={{ fontSize: 11 }}>{l.title} · {l.realm}</div>
-                <div style={{ fontSize: 11.5, marginTop: 4 }}><b className="gold-text">{l.perk.name}:</b> {l.perk.desc}</div>
-              </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+      {RELICS.filter((r) => !r.crown).map((r) => {
+        const owned = adv.relics.includes(r.id);
+        return (
+          <div key={r.id} className="relic-card" style={{ borderColor: owned ? r.color : 'transparent', opacity: owned ? 1 : 0.45 }}>
+            <div style={{ fontWeight: 700, color: owned ? r.color : '#888' }}>◆ {owned ? r.name : '???'}</div>
+            <div style={{ fontSize: 11.5 }}>{owned ? r.effectText : 'Found in chests, trials and duels.'}</div>
+            {owned && <div className="muted" style={{ fontSize: 11, fontStyle: 'italic', marginTop: 4 }}>{r.lore}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Moments({ adv }: { adv: AdventureState }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+      {Object.entries(MOMENT_TEXT).map(([id, m]) => {
+        const done = adv.cutscenesSeen.includes(`${id}-player`);
+        return (
+          <div key={id} className="relic-card" style={{ display: 'flex', gap: 12, alignItems: 'center', borderColor: done ? m.accent : 'transparent', opacity: done ? 1 : 0.55 }}>
+            <div style={{ fontFamily: 'Noto Serif JP, serif', fontWeight: 900, fontSize: 26, color: m.accent, minWidth: 90, textAlign: 'center' }}>{m.kanji}</div>
+            <div>
+              <div style={{ fontWeight: 800 }}>{done ? '✓ ' : ''}{m.title}</div>
+              <div className="muted" style={{ fontSize: 12 }}>{m.sub[0]}</div>
             </div>
-          ))}
-        </div>
-      )}
-      {tab === 'relics' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          {RELICS.map((r) => (
-            <div key={r.id} style={{ padding: 10, background: 'rgba(255,255,255,0.04)', borderRadius: 8, border: `1px solid ${owned.has(r.id) ? r.color : 'transparent'}`, opacity: game && !owned.has(r.id) ? 0.55 : 1 }}>
-              <div style={{ fontWeight: 700, color: r.color }}>{r.crown ? '♛ ' : '◆ '}{r.name}</div>
-              <div style={{ fontSize: 11.5 }}>{r.effectText}</div>
-              <div className="muted" style={{ fontSize: 11, fontStyle: 'italic', marginTop: 4 }}>{r.lore}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      {tab === 'moments' && (
-        <div>
-          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Dramatic moves trigger cinematic moments. Can you perform them all?</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-            {Object.entries(MOMENT_TEXT).map(([id, m]) => {
-              const done = !!game?.stats.cutscenesSeen.includes(`${id}-player`);
-              return (
-                <div key={id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: `1px solid ${done ? m.accent : 'transparent'}`, opacity: game && !done ? 0.6 : 1 }}>
-                  <div style={{ fontFamily: 'Noto Serif JP, serif', fontWeight: 900, fontSize: 26, color: m.accent, minWidth: 90, textAlign: 'center' }}>{m.kanji}</div>
-                  <div>
-                    <div style={{ fontWeight: 800 }}>{done ? '✓ ' : ''}{m.title}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>{m.sub[0]}</div>
-                  </div>
-                </div>
-              );
-            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Legends() {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+      {LEGENDS.map((l) => (
+        <div key={l.id} style={{ display: 'flex', gap: 10, padding: 10, background: 'rgba(255,255,255,0.04)', borderRadius: 8 }}>
+          <Portrait spec={l.portrait} size={70} />
+          <div>
+            <div className="title-font" style={{ color: l.color, fontWeight: 700 }}>{l.name}</div>
+            <div className="muted" style={{ fontSize: 11 }}>{l.title} · {REGIONS.find((r) => r.boss === l.id)?.name ?? 'Wandering legend'}</div>
+            <div style={{ fontSize: 11.5, marginTop: 4 }}>{l.bio}</div>
           </div>
         </div>
-      )}
-      {tab === 'rules' && (
-        <div style={{ fontSize: 13.5, lineHeight: 1.6, columns: 2 }}>
-          <p><b className="gold-text">Armies are chess sets.</b> Every army has 16 troops: rooks, knights, bishops, a queen, pawns and a General (your king).</p>
-          <p><b className="gold-text">Battles are chess games.</b> March into an enemy castle or army to fight. Win by checkmate to take the land.</p>
-          <p><b className="gold-text">Wounds matter.</b> Pieces captured in battle may be wounded. Wounded troops are absent from your next starting position, so you fight at material odds until they heal. Lose and every captured piece is wounded; some fall for good and must be recruited.</p>
-          <p><b className="gold-text">Puzzles train troops.</b> Drill an army: a puzzle solved by that piece type grants experience. Veterans warn you when they hang; Elite troops grant hint tokens; Legends grant a Rally (takeback).</p>
-          <p><b className="gold-text">Terrain changes the rules.</b> Forest battles are Chess960, marshes have fog of war, mountains give the defender an extra pawn, snow freezes the rook pawns, deserts forbid hints.</p>
-          <p><b className="gold-text">Sieges.</b> Armies camped near an enemy castle strip its garrison every turn.</p>
-          <p><b className="gold-text">Explore.</b> Walk your hero (X) to find ruins, shrines, masters and Crown vaults. Very hard puzzles guard legendary relics.</p>
-          <p><b className="gold-text">Cutscenes.</b> Sacrifice your rook, deliver a smothered mate, capture en passant... the realm notices.</p>
-          <p><b className="gold-text">Rating is experience.</b> Every battle and puzzle moves your rating, and the world scales with you.</p>
-        </div>
-      )}
+      ))}
     </div>
   );
 }
 
-function SettingsModal({ close }: { close: () => void }) {
+export function SettingsBody() {
   const settings = useUI((s) => s.settings);
   const update = useUI((s) => s.updateSettings);
   const set = (p: Partial<typeof settings>) => {
@@ -307,15 +541,16 @@ function SettingsModal({ close }: { close: () => void }) {
     if (runtime.pipeline) runtime.pipeline.inkEnabled = s.ink;
   };
   return (
-    <div className="modal panel" style={{ width: 480 }}>
-      <button className="btn small close" onClick={close}>✕</button>
-      <h2>Settings</h2>
+    <div>
       <div className="stat-row"><span>Graphics quality</span>
         <span>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={`btn small ${settings.quality === q ? 'gold' : ''}`} onClick={() => set({ quality: q })}>{q}</button>)}</span>
       </div>
       <div className="stat-row"><span>Ink outlines</span><input type="checkbox" checked={settings.ink} onChange={(e) => set({ ink: e.target.checked })} /></div>
-      <div className="stat-row"><span>Cutscenes</span>
+      <div className="stat-row"><span>Story cutscenes</span>
         <span>{(['all', 'short', 'off'] as const).map((q) => <button key={q} className={`btn small ${settings.cutscenes === q ? 'gold' : ''}`} onClick={() => set({ cutscenes: q })}>{q}</button>)}</span>
+      </div>
+      <div className="stat-row"><span>Capture clashes</span>
+        <span>{(['all', 'big', 'off'] as const).map((q) => <button key={q} className={`btn small ${settings.clashes === q ? 'gold' : ''}`} onClick={() => set({ clashes: q })}>{q}</button>)}</span>
       </div>
       <div className="stat-row"><span>Music</span><input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => set({ music: +e.target.value })} /></div>
       <div className="stat-row"><span>Sound effects</span><input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => set({ sfx: +e.target.value })} /></div>
@@ -323,92 +558,29 @@ function SettingsModal({ close }: { close: () => void }) {
   );
 }
 
-function PoiModal({ game, poiId, close }: { game: GameState; poiId: string; close: () => void }) {
-  const poi = game.pois.find((x) => x.id === poiId)!;
-  const relic = poi.relic ? RELICS.find((r) => r.id === poi.relic) : null;
-  const p = player(game);
-  const TEXT: Record<string, string> = {
-    vault: 'Seven seals of gold, and in the centre a chessboard set with an ancient position. Solve it, and the vault will open.',
-    ruin: 'Among the collapsed stones, a board of black marble still stands, its pieces frozen mid-combination. Something gleams beneath it.',
-    shrine: 'Candles burn before a statue of Caissa. Pilgrims leave puzzles here as offerings.',
-    master: 'An old master looks up from a worn board. "Show me what you know, and I will teach your soldiers what I know."',
-    cache: 'A battered chest, half buried in the earth.',
-    obelisk: 'Runes spiral up the obelisk. When you touch it, the horizon seems to come closer.',
-  };
-  return (
-    <div className="modal parchment" style={{ width: 560 }}>
-      <h2 style={{ color: '#1b1224' }}>{poi.name}</h2>
-      <p style={{ lineHeight: 1.6 }}>{TEXT[poi.kind]}</p>
-      {relic && <p style={{ fontWeight: 700 }}>{relic.crown ? '♛ A Crown shard lies within.' : '◆ A legendary relic lies within.'}</p>}
-      {(poi.kind === 'ruin' || poi.kind === 'vault') && <p style={{ fontSize: 13 }}>Difficulty: <b>{poi.kind === 'vault' ? 'A classic study' : `~${p.rating + poi.difficulty}`}</b> · {poi.kind === 'vault' ? 'one retry' : 'one attempt'}</p>}
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-        <button className="btn" onClick={close}>Leave</button>
-        {!poi.solved && <button className="btn gold" onClick={() => explorePoi(poi.id)}>{poi.kind === 'cache' || poi.kind === 'obelisk' ? 'Take it' : 'Attempt the puzzle'}</button>}
-      </div>
-    </div>
-  );
-}
-
-function DrillModal({ game, armyId, close }: { game: GameState; armyId: string; close: () => void }) {
-  const army = game.armies.find((a) => a.id === armyId)!;
-  const p = player(game);
-  const ranks = typeRanks(army);
-  const free = hasPerk(game, p.id, 'machine') && army.drills === 0;
-  return (
-    <div className="modal panel" style={{ width: 640 }}>
-      <button className="btn small close" onClick={close}>✕</button>
-      <h2>Drill — {army.name}</h2>
-      <p className="muted" style={{ fontSize: 13 }}>
-        Pick a regiment to train. You'll face a puzzle solved by that piece type. Success grants experience to every {''}
-        troop of that type. Cost: <b>{free ? 'free (Effortless Technique)' : `${DRILL_COST} insight`}</b> · You have {p.insight}.
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
-        {(['p', 'n', 'b', 'r', 'q'] as PieceType[]).map((t) => {
-          const troops = army.troops.filter((x) => x.type === t);
-          const avgXp = Math.round(troops.reduce((s, x) => s + x.xp, 0) / troops.length);
-          return (
-            <button key={t} className="btn" style={{ padding: 12 }} disabled={(!free && p.insight < DRILL_COST) || army.drills >= 3} onClick={() => startDrill(army.id, t)}>
-              <div style={{ fontSize: 40 }}>{pieceUnicode(t, 'w')}</div>
-              <div style={{ fontWeight: 800 }}>{PIECE_NAMES[t]}s</div>
-              <div style={{ fontSize: 11 }} className="gold-text">{RANK_LABEL[ranks[t]]}</div>
-              <div style={{ fontSize: 10.5 }} className="muted">avg {avgXp} xp</div>
-            </button>
-          );
-        })}
-      </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
-        Veteran: hanging-piece warnings for that type · Elite: +1 hint token per battle · Legend: +1 Rally (takeback)
-      </p>
-    </div>
-  );
-}
-
-function SavesModal({ game, close }: { game: GameState | null; close: () => void }) {
+function SavesModal({ adv, close }: { adv: AdventureState | null; close: () => void }) {
   const [saves, setSaves] = useState(listSaves());
   return (
     <div className="modal panel" style={{ width: 560 }}>
       <button className="btn small close" onClick={close}>✕</button>
-      <h2>{game ? 'Menu' : 'Load Game'}</h2>
-      {game && (
+      <h2>{adv ? 'Save & Quit' : 'Load Game'}</h2>
+      {adv && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           {['slot1', 'slot2', 'slot3'].map((s) => (
-            <button key={s} className="btn" onClick={() => { saveGame(game, s); setSaves(listSaves()); useUI.getState().toast('Game saved.', 'good'); }}>
-              Save to {s}
-            </button>
+            <button key={s} className="btn" onClick={() => { saveGame(adv, s); setSaves(listSaves()); useUI.getState().toast('Game saved.', 'good'); }}>Save to {s}</button>
           ))}
-          <button className="btn" onClick={() => useUI.getState().openModal({ kind: 'settings' })}>Settings</button>
-          <button className="btn red" onClick={() => { saveGame(game, 'auto'); useUI.getState().set({ modal: null, modalStack: [] }); quitToTitle(); }}>Save & quit to title</button>
+          <button className="btn red" onClick={() => { saveGame(adv, 'auto'); quitToTitle(); }}>Save & quit to title</button>
         </div>
       )}
       {saves.length === 0 && <p className="muted">No saved games.</p>}
       {saves.map((m) => (
         <div key={m.slot} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-          <Portrait spec={LEGEND_BY_ID[m.legendId]?.portrait ?? LEGENDS[0].portrait} size={40} />
+          <Portrait spec={HERO.portrait} size={40} />
           <div style={{ flex: 1, fontSize: 13 }}>
-            <b>{m.slot}</b> — {LEGEND_BY_ID[m.legendId]?.name} · turn {m.turn} · {m.regions} regions · rated {m.rating}
+            <b>{m.slot}</b> — {m.region || 'The Realm'} · {m.shards}/6 shards · rated {m.rating}
             <div className="muted" style={{ fontSize: 11 }}>{new Date(m.date).toLocaleString()}</div>
           </div>
-          <button className="btn small gold" onClick={() => { useUI.getState().set({ modal: null, modalStack: [] }); if (!continueGame(m.slot)) useUI.getState().toast(`Save incompatible (v${SAVE_VERSION})`, 'bad'); }}>Load</button>
+          <button className="btn small gold" onClick={() => { useUI.getState().set({ modal: null, modalStack: [] }); if (!continueGame(m.slot)) useUI.getState().toast('That save is from an older version.', 'bad'); }}>Load</button>
           <button className="btn small" onClick={() => { deleteSave(m.slot); setSaves(listSaves()); }}>✕</button>
         </div>
       ))}
@@ -416,19 +588,11 @@ function SavesModal({ game, close }: { game: GameState | null; close: () => void
   );
 }
 
-function Help({ close }: { close: () => void }) {
-  return (
-    <div className="modal panel" style={{ width: 640 }}>
-      <button className="btn small close" onClick={close}>✕</button>
-      <h2>How to Play</h2>
-      <div style={{ fontSize: 13.5, lineHeight: 1.7 }}>
-        <div><span className="hint-key">Left-click</span> select · <span className="hint-key">Click blue hex</span> march · <span className="hint-key">Click red hex</span> attack</div>
-        <div><span className="hint-key">WASD</span> / drag pan · <span className="hint-key">Wheel</span> zoom · <span className="hint-key">Q</span><span className="hint-key">E</span> or right-drag rotate</div>
-        <div><span className="hint-key">Tab</span> cycle armies · <span className="hint-key">Enter</span> end turn · <span className="hint-key">X</span> explore with your hero · <span className="hint-key">F</span> investigate</div>
-        <p>Train your armies with <b>drills</b> (puzzles), march them on enemy castles and <b>win the chess battle</b> to take the region. Wounded troops sit out your next battles, so heal them before attacking again.</p>
-        <p>Explore with your hero to find <b>ruins</b> (relics), <b>vaults</b> (Crown shards), shrines and masters. Watch for envoys, betrayals and duels as rivals react to you.</p>
-        <p>In battle: click a piece, then a highlighted square. Right-drag to orbit the camera. Use <b>hints</b>, <b>Rally</b> and <b>Threat sight</b> when you have them.</p>
-      </div>
-    </div>
-  );
+export function useInterval(fn: () => void, ms: number) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    const id = setInterval(() => ref.current(), ms);
+    return () => clearInterval(id);
+  }, [ms]);
 }

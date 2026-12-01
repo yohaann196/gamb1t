@@ -1,21 +1,20 @@
 import { Chess, type Move, type Square } from 'chess.js';
-import type { BattleInfo, PieceType } from '../core/types';
+import type { BattleInfo, BossPhase, PhaseEffect, PieceType } from '../core/types';
 import { buildBattle, type BattleSetup } from './setup';
 import { chooseMove, type Persona } from './ai';
 import { engine, scoreOf } from './engine';
 import { detectMoments, type MomentId } from './detectors';
-import { hangingPieces, isEndgame, materialOf, nullMoveFen, visibleSquares } from './util';
+import { attacksFrom, hangingPieces, isEndgame, materialOf, nullMoveFen, visibleSquares } from './util';
 import { Rng } from '../core/rng';
 
 export interface SessionAids {
-  hints: number;
-  rally: number;
-  seeThreat: number;
-  evalBar: boolean;
   /** piece types whose hanging-piece warnings are shown (trained to Veteran+) */
   warnTypes: PieceType[];
-  endgameHint: number;
-  noHints: boolean;
+  evalBar: boolean;
+  /** free uses that cost no Ki (relics) */
+  freeHints: number;
+  /** extra Ki per sacrifice (relics) */
+  kiOnSac: number;
 }
 
 export interface MomentEvent {
@@ -34,15 +33,23 @@ export interface SessionResult {
   reason: string;
 }
 
+/** A technique that needs the player to pick squares on the board. */
+export type TargetMode = { tech: 'phantom'; first: string | null } | { tech: 'freeze' } | { tech: 'summon' } | null;
+
+const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const FILES = 'abcdefgh';
+
 /**
- * One chess battle: rules, AI turns, eval tracking, moment detection,
- * aids (hints/rally/threat sight), fog of war, and casualty tracking.
+ * One chess battle: rules, AI turns, eval tracking, moment detection, Ki and
+ * techniques, boss phases that bend the rules, fog of war, frozen pieces, the
+ * move clock and casualty tracking.
  */
 export class BattleSession {
   info: BattleInfo;
   chess: Chess;
   setup: BattleSetup;
   player: 'w' | 'b';
+  enemy: 'w' | 'b';
   persona: Persona;
   /** square → "w:g1" troop slot id, updated as pieces move */
   slots: Record<string, string>;
@@ -50,7 +57,6 @@ export class BattleSession {
   capturedPieces: { w: string[]; b: string[] } = { w: [], b: [] };
   status: SessionStatus = 'intro';
   result: SessionResult | null = null;
-  /** eval in centipawns from the player's perspective (latest) */
   evalCp: number | null = null;
   evalMate: number | null = null;
   moments: MomentEvent[] = [];
@@ -60,28 +66,51 @@ export class BattleSession {
   lastMove: Move | null = null;
   fog: boolean;
   rng: Rng;
+  sanHistory: string[] = [];
+  /** Ki: the fighting spirit that powers techniques (0..100). */
+  ki: number;
+  techniques: { id: string; cost: number }[];
+  targetMode: TargetMode = null;
+  /** square → turns the piece stays frozen (both colours) */
+  frozen = new Map<string, number>();
+  /** seconds per move for the player (0 = untimed) */
+  clock = 0;
+  clockLeft = 0;
+  fury = 0;
+  extraMoves = 0;
+  phaseIdx = -1;
+  phases: BossPhase[];
+  startMaterial: { w: number; b: number };
+  /** bumps whenever the board changed outside of a normal move (rally, techniques, phases) */
+  boardRev = 0;
   private worst = { w: 0, b: 0 };
   private endgameAwarded = false;
   private rallySnapshot: { fen: string; slots: Record<string, string>; lost: { w: string[]; b: string[] }; cap: { w: string[]; b: string[] }; history: string[] } | null = null;
   private listeners = new Set<() => void>();
-  sanHistory: string[] = [];
-  /** called when a dramatic moment happens; awaited before play continues */
-  onMoment: ((m: MomentEvent) => Promise<void>) | null = null;
-  /** called to animate a move on the 3D board; resolves when animation completes */
-  onAnimate: ((m: Move) => Promise<void>) | null = null;
-  onEnd: ((r: SessionResult) => void) | null = null;
   private momentCooldown = 0;
+  private clockTimer: number | null = null;
+  onMoment: ((m: MomentEvent) => Promise<void>) | null = null;
+  onAnimate: ((m: Move) => Promise<void>) | null = null;
+  onPhase: ((p: BossPhase, idx: number) => Promise<void>) | null = null;
+  onTechnique: ((id: string) => Promise<void>) | null = null;
+  onEnd: ((r: SessionResult) => void) | null = null;
+  onKi: ((delta: number, why: string) => void) | null = null;
 
-  constructor(info: BattleInfo, persona: Persona, aids: SessionAids) {
+  constructor(info: BattleInfo, persona: Persona, aids: SessionAids, opts: { ki: number; techniques: { id: string; cost: number }[] }) {
     this.info = info;
     this.setup = buildBattle({ terrain: info.terrain, whiteMissing: info.whiteMissing, blackMissing: info.blackMissing, defender: 'b', seed: info.seed });
     this.chess = new Chess(this.setup.fen);
-    this.player = info.playerColor ?? 'w';
+    this.player = info.playerColor;
+    this.enemy = this.player === 'w' ? 'b' : 'w';
     this.persona = persona;
     this.slots = { ...this.setup.squareToSlot };
     this.aids = aids;
     this.fog = info.terrain === 'marsh';
     this.rng = new Rng(info.seed ^ 0x77);
+    this.ki = opts.ki;
+    this.techniques = opts.techniques;
+    this.phases = info.phases;
+    this.startMaterial = { w: Math.max(1, materialOf(this.chess, 'w')), b: Math.max(1, materialOf(this.chess, 'b')) };
   }
 
   subscribe(fn: () => void) {
@@ -95,25 +124,59 @@ export class BattleSession {
   get turn(): 'w' | 'b' {
     return this.chess.turn();
   }
-
   get fen() {
     return this.chess.fen();
+  }
+  /** 0..1 "health" of a side, from remaining material */
+  hp(color: 'w' | 'b') {
+    return Math.max(0, Math.min(1, materialOf(this.chess, color) / this.startMaterial[color]));
   }
 
   async start() {
     engine.newGame();
     await this.refreshEval();
-    if (this.turn === this.player) this.status = 'player';
-    else {
-      this.status = 'thinking';
-      this.emit();
-      await this.aiTurn();
+    await this.checkPhase(true);
+    if (this.turn === this.player) this.beginPlayerTurn();
+    else await this.aiTurn();
+    this.emit();
+  }
+
+  private beginPlayerTurn() {
+    this.status = 'player';
+    if (this.clock > 0) {
+      this.clockLeft = this.clock;
+      this.stopClock();
+      this.clockTimer = window.setInterval(() => {
+        if (this.status !== 'player') return;
+        this.clockLeft = Math.max(0, this.clockLeft - 0.1);
+        if (this.clockLeft <= 0) {
+          this.stopClock();
+          this.timeout();
+        }
+        this.emit();
+      }, 100);
     }
     this.emit();
   }
 
+  private stopClock() {
+    if (this.clockTimer !== null) clearInterval(this.clockTimer);
+    this.clockTimer = null;
+  }
+
+  /** Out of time: you hesitate and a random (legal, unfrozen) move is played. */
+  private timeout() {
+    const legal = this.chess.moves({ verbose: true }).filter((m) => !this.frozen.has(m.from));
+    const m = this.rng.pick(legal.length ? legal : this.chess.moves({ verbose: true }));
+    if (m) {
+      this.onKi?.(0, 'Hesitation! Your soldiers act on their own.');
+      void this.playerMove(m.from, m.to, m.promotion, true);
+    }
+  }
+
   legalFrom(sq: string): Move[] {
-    if (this.status !== 'player') return [];
+    if (this.status !== 'player' || this.targetMode) return [];
+    if (this.frozen.has(sq)) return [];
     return this.chess.moves({ square: sq as Square, verbose: true });
   }
 
@@ -122,7 +185,6 @@ export class BattleSession {
     return visibleSquares(this.chess, this.player);
   }
 
-  /** Squares of player pieces in danger, filtered by trained piece types. */
   warnings(): string[] {
     if (!this.aids.warnTypes.length || this.status !== 'player') return [];
     return hangingPieces(this.chess, this.player)
@@ -130,10 +192,19 @@ export class BattleSession {
       .map((h) => h.square);
   }
 
-  async playerMove(from: string, to: string, promotion?: string): Promise<boolean> {
-    if (this.status !== 'player') return false;
+  private gainKi(n: number, why: string) {
+    if (n <= 0) return;
+    const before = this.ki;
+    this.ki = Math.min(100, this.ki + n);
+    if (this.ki > before) this.onKi?.(this.ki - before, why);
+  }
+
+  async playerMove(from: string, to: string, promotion?: string, forced = false): Promise<boolean> {
+    if (this.status !== 'player' && !forced) return false;
+    if (this.frozen.has(from) && !forced) return false;
     const legal = this.chess.moves({ square: from as Square, verbose: true }).find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')));
     if (!legal) return false;
+    this.stopClock();
     this.rallySnapshot = { fen: this.chess.fen(), slots: { ...this.slots }, lost: { w: [...this.lost.w], b: [...this.lost.b] }, cap: { w: [...this.capturedPieces.w], b: [...this.capturedPieces.b] }, history: [...this.sanHistory] };
     const evalBefore = this.evalCp;
     const fenBefore = this.chess.fen();
@@ -143,9 +214,25 @@ export class BattleSession {
     this.status = 'thinking';
     this.emit();
     await this.onAnimate?.(m);
+    if (m.captured) this.gainKi(VAL[m.captured] * 4 + 2, 'Capture');
+    if (this.chess.inCheck()) this.gainKi(4, 'Check');
     await this.refreshEval();
     await this.checkMoments(fenBefore, m, evalBefore, this.evalCp, 'player');
+    this.tickFrozen(this.player);
     if (this.checkGameOver()) return true;
+    await this.checkPhase();
+    if (this.checkGameOver()) return true;
+    // Iron Initiative: move again
+    if (this.extraMoves > 0 && !this.chess.inCheck()) {
+      const nf = nullMoveFen(this.chess);
+      if (nf) {
+        this.extraMoves--;
+        this.chess = new Chess(nf);
+        this.boardRev++;
+        this.beginPlayerTurn();
+        return true;
+      }
+    }
     this.emit();
     await this.aiTurn();
     return true;
@@ -153,20 +240,24 @@ export class BattleSession {
 
   private applyMove(m: Move): Move {
     const mv = this.chess.move({ from: m.from, to: m.to, promotion: m.promotion })!;
-    // slot tracking
     const capSq = mv.flags.includes('e') ? `${mv.to[0]}${mv.from[1]}` : mv.to;
     if (mv.captured) {
       const victim = this.slots[capSq];
       const victimColor = mv.color === 'w' ? 'b' : 'w';
       if (victim) {
         const slot = victim.split(':')[1];
-        if (slot && slot !== 'heights') this.lost[victimColor].push(slot);
+        if (slot && slot !== 'heights' && slot !== 'summon') this.lost[victimColor].push(slot);
       }
       this.capturedPieces[victimColor].push(mv.captured);
       delete this.slots[capSq];
+      this.frozen.delete(capSq);
     }
     this.slots[mv.to] = this.slots[mv.from];
     delete this.slots[mv.from];
+    if (this.frozen.has(mv.from)) {
+      this.frozen.set(mv.to, this.frozen.get(mv.from)!);
+      this.frozen.delete(mv.from);
+    }
     if (mv.flags.includes('k') || mv.flags.includes('q')) {
       const rank = mv.color === 'w' ? '1' : '8';
       const rf = mv.flags.includes('k') ? `h${rank}` : `a${rank}`;
@@ -183,14 +274,27 @@ export class BattleSession {
     return mv;
   }
 
+  /** Decrement freeze timers for pieces of `color` (after that side moved). */
+  private tickFrozen(color: 'w' | 'b') {
+    for (const [sq, t] of [...this.frozen]) {
+      const p = this.chess.get(sq as Square);
+      if (!p) {
+        this.frozen.delete(sq);
+        continue;
+      }
+      if (p.color !== color) continue;
+      if (t <= 1) this.frozen.delete(sq);
+      else this.frozen.set(sq, t - 1);
+    }
+  }
+
   private async refreshEval() {
     if (this.chess.isGameOver()) return;
     try {
       const lines = await engine.analyse(this.chess.fen(), { depth: 10, multipv: 1 });
       if (!lines.length) return;
       const sc = scoreOf(lines[0]);
-      const stm = this.chess.turn();
-      const pov = stm === this.player ? 1 : -1;
+      const pov = this.chess.turn() === this.player ? 1 : -1;
       this.evalCp = Math.max(-3000, Math.min(3000, sc * pov));
       this.evalMate = lines[0].mate !== null ? lines[0].mate * pov : null;
     } catch {
@@ -200,29 +304,25 @@ export class BattleSession {
 
   private async checkMoments(fenBefore: string, m: Move, evalBeforePlayerPov: number | null, evalAfterPlayerPov: number | null, by: 'player' | 'enemy') {
     const sign = by === 'player' ? 1 : -1;
-    const moverColor = m.color;
     const moments = detectMoments({
       fenBefore,
       move: m,
       evalBefore: evalBeforePlayerPov === null ? null : evalBeforePlayerPov * sign,
       evalAfter: evalAfterPlayerPov === null ? null : evalAfterPlayerPov * sign,
-      worstMaterial: this.worst[moverColor],
+      worstMaterial: this.worst[m.color],
     });
-    // comeback once per game
-    if (moments.includes('comeback')) {
-      if (this.moments.some((x) => x.id === 'comeback' && x.by === by)) moments.splice(moments.indexOf('comeback'), 1);
-    }
-    // endgame hint
-    if (!this.endgameAwarded && isEndgame(this.chess) && this.aids.endgameHint > 0) {
+    if (moments.includes('comeback') && this.moments.some((x) => x.id === 'comeback' && x.by === by)) moments.splice(moments.indexOf('comeback'), 1);
+    if (!this.endgameAwarded && isEndgame(this.chess)) {
       this.endgameAwarded = true;
-      this.aids.hints += this.aids.endgameHint;
+      this.gainKi(15, 'Endgame focus');
     }
     if (!moments.length) return;
-    // pick the most dramatic moment
     const priority: MomentId[] = ['smothered_mate', 'back_rank_mate', 'queen_sac', 'greek_gift', 'rook_sac', 'underpromotion', 'royal_fork', 'comeback', 'en_passant', 'minor_sac', 'checkmate', 'promotion', 'queen_captured'];
     const best = priority.find((p) => moments.includes(p))!;
     for (const id of moments) this.moments.push({ id, by, san: m.san, square: m.to, piece: m.piece });
-    if (best === 'checkmate' || best === 'queen_captured' || best === 'promotion') return; // handled by result screen / too common
+    if (by === 'player' && ['queen_sac', 'rook_sac', 'minor_sac', 'greek_gift'].includes(best)) this.gainKi(25 + this.aids.kiOnSac, 'Sacrifice!');
+    if (by === 'player' && ['royal_fork', 'comeback', 'en_passant', 'underpromotion'].includes(best)) this.gainKi(15, 'Brilliance');
+    if (best === 'checkmate' || best === 'queen_captured' || best === 'promotion') return;
     if (this.momentCooldown > this.sanHistory.length) return;
     this.momentCooldown = this.sanHistory.length + 6;
     if (this.onMoment) {
@@ -234,50 +334,153 @@ export class BattleSession {
     }
   }
 
-  private async aiTurn() {
+  // ---------------------------------------------------------------- boss phases
+
+  private async checkPhase(initial = false) {
+    if (!this.phases.length) return;
+    const next = this.phases[this.phaseIdx + 1];
+    if (!next) return;
+    if (initial && next.atMaterial < 1) return;
+    if (this.hp(this.enemy) > next.atMaterial + 1e-6) return;
+    this.phaseIdx++;
+    const prev = this.status;
+    this.status = 'cutscene';
+    this.emit();
+    if (this.onPhase) await this.onPhase(next, this.phaseIdx);
+    for (const e of next.effects) this.applyEffect(e);
+    this.boardRev++;
+    this.status = prev;
+    this.emit();
+  }
+
+  private legalAfterPlacement(fen: string, sideToMove: 'w' | 'b') {
+    try {
+      const c = new Chess(fen);
+      const other = sideToMove === 'w' ? 'b' : 'w';
+      const k = this.kingSquare(c, other);
+      return !!k && !c.isAttacked(k, sideToMove) && c.moves().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  private kingSquare(c: Chess, color: 'w' | 'b'): Square | null {
+    for (const row of c.board()) for (const p of row) if (p && p.type === 'k' && p.color === color) return p.square;
+    return null;
+  }
+
+  /** Try to put a piece on one of `squares`; keeps the position legal. */
+  private place(type: PieceType, color: 'w' | 'b', squares: string[], slot: string): string | null {
+    for (const sq of this.rng.shuffle([...squares])) {
+      if (this.chess.get(sq as Square)) continue;
+      if (type === 'p' && (sq[1] === '1' || sq[1] === '8')) continue;
+      const trial = new Chess(this.chess.fen());
+      trial.put({ type, color }, sq as Square);
+      const fen = this.fixCastling(trial.fen());
+      if (!this.legalAfterPlacement(fen, this.chess.turn())) continue;
+      this.chess = new Chess(fen);
+      this.slots[sq] = `${color}:${slot}`;
+      return sq;
+    }
+    return null;
+  }
+
+  private fixCastling(fen: string) {
+    const parts = fen.split(' ');
+    parts[3] = '-';
+    return parts.join(' ');
+  }
+
+  private enemyHalf(): string[] {
+    const ranks = this.enemy === 'b' ? [6, 7, 5] : [3, 2, 4];
+    const out: string[] = [];
+    for (const r of ranks) for (const f of FILES) out.push(`${f}${r}`);
+    return out;
+  }
+
+  private applyEffect(e: PhaseEffect) {
+    switch (e.kind) {
+      case 'darkness':
+        this.fog = true;
+        break;
+      case 'clock':
+        this.clock = e.seconds;
+        break;
+      case 'fury':
+        this.fury += e.moves;
+        break;
+      case 'reinforce':
+        for (let i = 0; i < e.count; i++) this.place(e.piece, this.enemy, this.enemyHalf(), 'summon');
+        break;
+      case 'restore': {
+        const lostTypes = [...this.capturedPieces[this.enemy]].sort((a, b) => VAL[b] - VAL[a]);
+        for (let i = 0; i < e.count && lostTypes.length; i++) {
+          const t = lostTypes.shift() as PieceType;
+          const home = this.enemy === 'b' ? (t === 'p' ? ['a7', 'b7', 'c7', 'd7', 'e7', 'f7', 'g7', 'h7'] : ['a8', 'b8', 'c8', 'd8', 'f8', 'g8', 'h8']) : t === 'p' ? ['a2', 'b2', 'c2', 'd2', 'e2', 'f2', 'g2', 'h2'] : ['a1', 'b1', 'c1', 'd1', 'f1', 'g1', 'h1'];
+          if (this.place(t, this.enemy, [...home, ...this.enemyHalf()], 'summon')) {
+            const idx = this.capturedPieces[this.enemy].indexOf(t);
+            if (idx >= 0) this.capturedPieces[this.enemy].splice(idx, 1);
+          }
+        }
+        break;
+      }
+      case 'freeze': {
+        const mine: string[] = [];
+        for (const row of this.chess.board()) for (const p of row) if (p && p.color === this.player && p.type !== 'k' && p.type !== 'p') mine.push(p.square);
+        for (const sq of this.rng.shuffle(mine).slice(0, e.count)) this.frozen.set(sq, e.turns);
+        break;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- AI
+
+  private async aiTurn(): Promise<void> {
     if (this.status === 'over') return;
     this.status = 'thinking';
     this.emit();
     const t0 = performance.now();
-    const choice = await chooseMove(this.chess.fen(), this.sanHistory, this.persona, this.rng);
-    // keep a natural pace
-    const wait = Math.max(0, 450 + this.rng.range(0, 500) - (performance.now() - t0));
+    const frozenEnemy = new Set([...this.frozen.keys()].filter((sq) => this.chess.get(sq as Square)?.color === this.enemy));
+    const choice = await chooseMove(this.chess.fen(), this.sanHistory, this.persona, this.rng, frozenEnemy);
+    const wait = Math.max(0, 450 + this.rng.range(0, 450) - (performance.now() - t0));
     await new Promise((r) => setTimeout(r, wait));
-    const legal = this.chess.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion ?? '') === choice.uci);
-    if (!legal) {
-      // should never happen; fall back to the first legal move
-      const any = this.chess.moves({ verbose: true })[0];
-      if (!any) return;
-      return this.finishAi(any);
-    }
-    return this.finishAi(legal);
-  }
-
-  private async finishAi(legal: Move) {
+    if ((this.status as SessionStatus) === 'over') return;
+    const legal = this.chess.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion ?? '') === choice.uci) ?? this.chess.moves({ verbose: true })[0];
+    if (!legal) return;
     const evalBefore = this.evalCp;
     const fenBefore = this.chess.fen();
     const m = this.applyMove(legal);
     this.emit();
     await this.onAnimate?.(m);
+    if (m.captured) this.gainKi(2, 'Fury');
     await this.refreshEval();
     await this.checkMoments(fenBefore, m, evalBefore, this.evalCp, 'enemy');
+    this.tickFrozen(this.enemy);
     if (this.checkGameOver()) return;
-    // AI resignation when hopeless
-    if (this.sanHistory.length > 24 && this.evalCp !== null && this.evalCp > 1500 && materialOf(this.chess, this.player) - materialOf(this.chess, this.player === 'w' ? 'b' : 'w') >= 9) {
-      this.finish({ result: 'win', reason: `${this.info.opponentName.split(',')[0]} lays down their king.` });
+    // hopeless enemies yield (not bosses mid-phase)
+    if (this.sanHistory.length > 24 && this.evalCp !== null && this.evalCp > 1500 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 9 && this.phaseIdx >= this.phases.length - 1) {
+      this.finish({ result: 'win', reason: `${this.info.opponentName.split(',')[0]} kneels.` });
       return;
     }
-    this.status = 'player';
-    this.emit();
+    // boss fury: an extra move
+    if (this.fury > 0 && !this.chess.inCheck()) {
+      const nf = nullMoveFen(this.chess);
+      if (nf) {
+        this.fury = Math.max(0, this.fury - 1);
+        this.chess = new Chess(nf);
+        this.boardRev++;
+        this.onKi?.(0, 'FURY! The enemy moves again!');
+        return this.aiTurn();
+      }
+    }
+    this.beginPlayerTurn();
   }
 
   private checkGameOver(): boolean {
     const c = this.chess;
     if (!c.isGameOver()) return false;
-    if (c.isCheckmate()) {
-      const loser = c.turn();
-      this.finish({ result: loser === this.player ? 'loss' : 'win', reason: 'Checkmate' });
-    } else if (c.isStalemate()) this.finish({ result: 'draw', reason: 'Stalemate' });
+    if (c.isCheckmate()) this.finish({ result: c.turn() === this.player ? 'loss' : 'win', reason: 'Checkmate' });
+    else if (c.isStalemate()) this.finish({ result: 'draw', reason: 'Stalemate' });
     else if (c.isInsufficientMaterial()) this.finish({ result: 'draw', reason: 'Insufficient material' });
     else if (c.isThreefoldRepetition()) this.finish({ result: 'draw', reason: 'Threefold repetition' });
     else this.finish({ result: 'draw', reason: 'Fifty-move rule' });
@@ -286,6 +489,7 @@ export class BattleSession {
 
   finish(r: SessionResult) {
     if (this.status === 'over') return;
+    this.stopClock();
     this.status = 'over';
     this.result = r;
     this.emit();
@@ -293,36 +497,171 @@ export class BattleSession {
   }
 
   resign() {
-    this.finish({ result: 'loss', reason: 'You resigned' });
+    this.finish({ result: 'loss', reason: 'You yielded' });
   }
 
   offerDraw(): boolean {
-    if (this.status !== 'player') return false;
-    const ev = this.evalCp ?? 0;
-    // the AI accepts if it is not better and the game has gone on a while
-    if (this.sanHistory.length >= 30 && ev > -60) {
+    if (this.status !== 'player' || this.phases.length) return false;
+    if (this.sanHistory.length >= 30 && (this.evalCp ?? 0) > -60) {
       this.finish({ result: 'draw', reason: 'Draw agreed' });
       return true;
     }
     return false;
   }
 
-  async useHint() {
-    if (this.status !== 'player' || this.aids.hints <= 0 || this.aids.noHints) return;
-    this.aids.hints--;
-    this.status = 'thinking';
-    this.emit();
-    const lines = await engine.analyse(this.chess.fen(), { depth: 14, multipv: 1 });
-    this.status = 'player';
-    if (lines[0]) this.hintArrow = { from: lines[0].move.slice(0, 2), to: lines[0].move.slice(2, 4) };
+  // ---------------------------------------------------------------- techniques
+
+  cost(id: string) {
+    return this.techniques.find((t) => t.id === id)?.cost ?? 999;
+  }
+
+  canUse(id: string) {
+    if (this.status !== 'player') return false;
+    if (id === 'oracle' && this.aids.freeHints > 0) return true;
+    if (id === 'oracle' && this.info.terrain === 'desert') return false;
+    if (id === 'rally' && !this.rallySnapshot) return false;
+    return this.ki >= this.cost(id);
+  }
+
+  private spend(id: string) {
+    if (id === 'oracle' && this.aids.freeHints > 0) {
+      this.aids.freeHints--;
+      return;
+    }
+    this.ki -= this.cost(id);
+  }
+
+  async useTechnique(id: string) {
+    if (!this.canUse(id)) return false;
+    switch (id) {
+      case 'phantom':
+      case 'freeze':
+      case 'summon':
+        this.targetMode = id === 'phantom' ? { tech: 'phantom', first: null } : { tech: id };
+        this.emit();
+        return true;
+    }
+    this.spend(id);
+    await this.onTechnique?.(id);
+    if (id === 'oracle') await this.hint();
+    else if (id === 'threat') await this.threat();
+    else if (id === 'rally') this.rally();
+    else if (id === 'timestop') {
+      this.extraMoves++;
+      this.emit();
+    }
+    return true;
+  }
+
+  cancelTarget() {
+    this.targetMode = null;
     this.emit();
   }
 
-  async useThreat() {
-    if (this.status !== 'player' || this.aids.seeThreat <= 0) return;
+  /** Squares valid for the current targeting technique. */
+  targetSquares(): string[] {
+    const tm = this.targetMode;
+    if (!tm) return [];
+    const out: string[] = [];
+    for (const row of this.chess.board())
+      for (const p of row) {
+        if (tm.tech === 'phantom' && p && p.color === this.player && p.type !== 'k' && p.square !== tm.first) out.push(p.square);
+        if (tm.tech === 'freeze' && p && p.color === this.enemy && p.type !== 'k') out.push(p.square);
+      }
+    if (tm.tech === 'summon') {
+      const rank = this.player === 'w' ? '3' : '6';
+      for (const f of FILES) if (!this.chess.get(`${f}${rank}` as Square)) out.push(`${f}${rank}`);
+    }
+    return out;
+  }
+
+  /** Board click while a targeting technique is active. Returns true if consumed. */
+  async target(sq: string): Promise<boolean> {
+    const tm = this.targetMode;
+    if (!tm) return false;
+    if (!this.targetSquares().includes(sq)) {
+      if (tm.tech === 'phantom' && tm.first === sq) return true;
+      this.cancelTarget();
+      return true;
+    }
+    if (tm.tech === 'phantom') {
+      if (!tm.first) {
+        this.targetMode = { tech: 'phantom', first: sq };
+        this.emit();
+        return true;
+      }
+      const a = tm.first;
+      const pa = this.chess.get(a as Square)!;
+      const pb = this.chess.get(sq as Square)!;
+      if ((pa.type === 'p' && /[18]/.test(sq[1])) || (pb.type === 'p' && /[18]/.test(a[1]))) {
+        this.onKi?.(0, 'A pawn cannot stand on the last rank.');
+        this.cancelTarget();
+        return true;
+      }
+      const t = new Chess(this.chess.fen());
+      t.remove(a as Square);
+      t.remove(sq as Square);
+      t.put(pb, a as Square);
+      t.put(pa, sq as Square);
+      const fen = this.fixCastling(t.fen());
+      if (!this.legalAfterPlacement(fen, this.player)) {
+        this.onKi?.(0, 'That swap would break the rules of the board.');
+        this.cancelTarget();
+        return true;
+      }
+      this.spend('phantom');
+      this.targetMode = null;
+      await this.onTechnique?.('phantom');
+      this.chess = new Chess(fen);
+      const sa = this.slots[a];
+      this.slots[a] = this.slots[sq];
+      this.slots[sq] = sa;
+      this.boardRev++;
+      this.emit();
+      return true;
+    }
+    if (tm.tech === 'freeze') {
+      this.spend('freeze');
+      this.targetMode = null;
+      await this.onTechnique?.('freeze');
+      this.frozen.set(sq, 3);
+      this.boardRev++;
+      this.emit();
+      return true;
+    }
+    if (tm.tech === 'summon') {
+      const t = new Chess(this.chess.fen());
+      t.put({ type: 'p', color: this.player }, sq as Square);
+      const fen = this.fixCastling(t.fen());
+      if (!this.legalAfterPlacement(fen, this.player)) {
+        this.cancelTarget();
+        return true;
+      }
+      this.spend('summon');
+      this.targetMode = null;
+      await this.onTechnique?.('summon');
+      this.chess = new Chess(fen);
+      this.slots[sq] = `${this.player}:summon`;
+      this.boardRev++;
+      this.emit();
+      return true;
+    }
+    return false;
+  }
+
+  private async hint() {
+    this.status = 'thinking';
+    this.emit();
+    const lines = await engine.analyse(this.chess.fen(), { depth: 14, multipv: 4 });
+    const ok = lines.find((l) => !this.frozen.has(l.move.slice(0, 2))) ?? lines[0];
+    this.status = 'player';
+    if (ok) this.hintArrow = { from: ok.move.slice(0, 2), to: ok.move.slice(2, 4) };
+    this.emit();
+  }
+
+  private async threat() {
     const nf = nullMoveFen(this.chess);
     if (!nf) return;
-    this.aids.seeThreat--;
     this.status = 'thinking';
     this.emit();
     const lines = await engine.analyse(nf, { depth: 12, multipv: 1 });
@@ -331,14 +670,9 @@ export class BattleSession {
     this.emit();
   }
 
-  canRally() {
-    return this.status === 'player' && this.aids.rally > 0 && !!this.rallySnapshot;
-  }
-
   /** Take back your last move and the enemy's reply. */
   rally(): boolean {
-    if (!this.canRally() || !this.rallySnapshot) return false;
-    this.aids.rally--;
+    if (!this.rallySnapshot) return false;
     const s = this.rallySnapshot;
     this.chess = new Chess(s.fen);
     this.slots = s.slots;
@@ -348,12 +682,22 @@ export class BattleSession {
     this.rallySnapshot = null;
     this.lastMove = null;
     this.hintArrow = null;
-    this.emit();
+    this.boardRev++;
+    this.beginPlayerTurn();
     return true;
   }
 
-  /** Is it the endgame yet (for UI flourishes)? */
   get endgame() {
     return isEndgame(this.chess);
+  }
+
+  /** squares attacked by a frozen piece are irrelevant; expose for UI */
+  attacks(sq: string) {
+    return attacksFrom(this.chess, sq as Square);
+  }
+
+  dispose() {
+    this.stopClock();
+    this.listeners.clear();
   }
 }

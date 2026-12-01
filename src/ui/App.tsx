@@ -2,14 +2,13 @@ import { useEffect } from 'react';
 import { useUI } from './store';
 import { Title } from './Title';
 import { NewGame } from './NewGame';
-import { WorldHUD } from './WorldHUD';
+import { AdventureHUD } from './AdventureHUD';
 import { Modals } from './Modals';
 import { BattleHUD } from './BattleHUD';
 import { PuzzleHUD } from './PuzzleHUD';
 import { CutsceneOverlay } from './Cutscene';
 import { quitToTitle } from '../app/flow';
-import { LEGEND_BY_ID } from '../data/legends';
-import { player, regionsOf } from '../core/game';
+import { HERO } from '../adventure/state';
 import { Portrait } from './Portrait';
 import { deleteSave } from '../core/save';
 import { setVolumes, unlockAudio } from '../audio/audio';
@@ -37,7 +36,8 @@ export function App() {
       <div key={screen} className="screen-fade" />
       {screen === 'title' && <Title />}
       {screen === 'newgame' && <NewGame />}
-      {screen === 'world' && <WorldHUD />}
+      {screen === 'world' && <AdventureHUD />}
+      {screen === 'dungeon' && <AdventureHUD dungeon />}
       {screen === 'battle' && <BattleHUD />}
       {screen === 'puzzle' && <PuzzleHUD />}
       {screen === 'ending' && <Ending />}
@@ -45,16 +45,13 @@ export function App() {
       <CutsceneOverlay />
       <div className="toasts">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
-            {t.text}
-          </div>
+          <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>
         ))}
       </div>
       {busy && (
-        <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(8,5,14,0.45)', zIndex: 70, pointerEvents: 'auto' }}>
-          <div className="panel title-font" style={{ padding: '16px 28px', fontSize: 20 }}>
-            {busy}
-          </div>
+        <div className="busy">
+          <div className="busy-kanji">六十四</div>
+          <div className="title-font">{busy}</div>
         </div>
       )}
     </>
@@ -62,35 +59,25 @@ export function App() {
 }
 
 function Ending() {
-  const game = useUI((s) => s.game)!;
-  const p = player(game);
-  const L = LEGEND_BY_ID[p.legendId];
-  const v = game.victory!;
-  const win = v.kind !== 'defeat';
-  const TITLE: Record<string, string> = { domination: 'World Champion', crown: 'The Crown Restored', alliance: 'The Great Alliance', legend: 'Immortal Legend', defeat: 'Checkmate' };
+  const adv = useUI((s) => s.adv)!;
+  const TITLE: Record<string, string> = { peacemaker: 'The Peacemaker King', devourer: 'The Devourer', champion: 'The New Champion' };
+  const spared = Object.values(adv.bosses).filter((x) => x === 'spared').length;
   return (
-    <div className="interactive" style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(8,5,14,0.7)' }}>
-      <div className="panel" style={{ padding: 30, textAlign: 'center', width: 560 }}>
-        <Portrait spec={L.portrait} expr={win ? 'smile' : 'sad'} size={170} style={{ margin: '0 auto' }} />
-        <h1 style={{ color: win ? '#ffd166' : '#ff5d73', fontSize: 44, margin: '12px 0 0' }}>{TITLE[v.kind]}</h1>
-        <div className="muted">{L.name} · Turn {game.turn}</div>
+    <div className="interactive ending">
+      <div className="panel" style={{ padding: 30, textAlign: 'center', width: 600 }}>
+        <Portrait spec={HERO.portrait} expr="smile" size={180} style={{ margin: '0 auto' }} />
+        <div className="title-font" style={{ letterSpacing: '0.3em', color: '#ffd166', marginTop: 12 }}>ALL SEVEN THRONES FALLEN</div>
+        <h1 style={{ color: '#ffd166', fontSize: 42, margin: '6px 0 0' }}>{TITLE[adv.ending ?? 'champion']}</h1>
+        <div className="muted">{HERO.name}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '18px 0', fontSize: 13 }}>
-          <Stat label="Final rating" value={p.rating} />
-          <Stat label="Regions" value={regionsOf(game, p.id).length} />
-          <Stat label="Relics" value={p.relics.length} />
-          <Stat label="Battles won" value={game.stats.battlesWon} />
-          <Stat label="Puzzles solved" value={game.stats.puzzlesSolved} />
-          <Stat label="Sacrifices" value={game.stats.sacrifices} />
+          <Stat label="Final rating" value={adv.rating} />
+          <Stat label="Fights won" value={adv.stats.wins} />
+          <Stat label="Puzzles solved" value={adv.stats.puzzles} />
+          <Stat label="Legends spared" value={spared} />
+          <Stat label="Relics" value={adv.relics.length} />
+          <Stat label="Times fallen" value={adv.stats.deaths} />
         </div>
-        <button
-          className="btn gold big"
-          onClick={() => {
-            deleteSave('auto');
-            quitToTitle();
-          }}
-        >
-          Return to title
-        </button>
+        <button className="btn gold big" onClick={() => { deleteSave('auto'); quitToTitle(); }}>Return to title</button>
       </div>
     </div>
   );

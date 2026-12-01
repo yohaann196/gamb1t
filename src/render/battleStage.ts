@@ -62,7 +62,7 @@ export class BattleStage implements Stage {
   private camGoal = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   private camCur = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   private orbit = { yaw: 0, pitch: 0.88, dist: 14.2 };
-  private cinematic: { mode: 'orbit' | 'dolly' | 'low' | 'top'; focus: THREE.Vector3; t: number; dur: number } | null = null;
+  private cinematic: { mode: 'orbit' | 'dolly' | 'low' | 'top' | 'clash'; focus: THREE.Vector3; t: number; dur: number; dir?: THREE.Vector3 } | null = null;
   private shakeAmt = 0;
   private drag: { x: number; y: number; moved: boolean } | null = null;
   private introT = 0;
@@ -316,6 +316,179 @@ export class BattleStage implements Stage {
         f++;
       }
     });
+  }
+
+  /**
+   * Anime capture clash: the camera cuts low beside the duel, the attacker winds up,
+   * dashes through with afterimages and the victim shatters on an impact frame.
+   */
+  clash(m: { from: string; to: string; captured?: string; promotion?: string; flags: string; piece: string; color: 'w' | 'b' }, onImpact: () => void, done?: () => void) {
+    const g = this.pieces.get(m.from);
+    let capSq = m.to;
+    if (m.flags.includes('e')) capSq = `${m.to[0]}${m.from[1]}`;
+    const victim = this.pieces.get(capSq);
+    if (!g || !victim) return this.animateMove(m, done);
+    this.pieces.delete(capSq);
+    this.pieces.delete(m.from);
+    this.pieces.set(m.to, g);
+    const from = g.position.clone();
+    const to = squareToXZ(m.to);
+    const dir = to.clone().sub(from).normalize();
+    const back = from.clone().addScaledVector(dir, -0.35);
+    const mid = from.clone().lerp(to, 0.5);
+    this.cinematic = { mode: 'clash', focus: mid, dir, t: 0, dur: 1.25 } as any;
+    // victim braces
+    this.anims.push({ obj: victim, from: victim.position.clone(), to: victim.position.clone(), t: 0, dur: 0.3, arc: 0.12 });
+    this.anims.push({
+      obj: g,
+      from,
+      to: back,
+      t: 0,
+      dur: 0.32,
+      arc: 0.45,
+      done: () => {
+        for (let i = 0; i < 4; i++) setTimeout(() => this.ghost(g), i * 30);
+        this.anims.push({
+          obj: g,
+          from: back,
+          to,
+          t: 0,
+          dur: 0.14,
+          arc: 0.08,
+          done: () => {
+            this.explodePiece(victim);
+            this.slash(to, dir);
+            this.shake(0.35);
+            onImpact();
+            setTimeout(() => {
+              if (m.promotion) {
+                this.boardGroup.remove(g);
+                const np = this.makePiece({ type: m.promotion as PieceType, color: m.color });
+                np.position.copy(to);
+                this.boardGroup.add(np);
+                this.pieces.set(m.to, np);
+              }
+              this.cinematic = null;
+              done?.();
+            }, 520);
+          },
+        });
+      },
+    });
+  }
+
+  private ghost(g: THREE.Group) {
+    const c = g.clone(true);
+    c.traverse((o) => {
+      const mm = o as THREE.Mesh;
+      if (mm.isMesh) {
+        mm.material = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
+        mm.layers.set(NO_INK_LAYER);
+      }
+    });
+    this.boardGroup.add(c);
+    const start = performance.now();
+    const fade = () => {
+      const k = (performance.now() - start) / 300;
+      c.traverse((o) => {
+        const mm = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (mm && 'opacity' in mm) mm.opacity = 0.45 * (1 - k);
+      });
+      if (k < 1) requestAnimationFrame(fade);
+      else {
+        this.boardGroup.remove(c);
+        c.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose?.());
+      }
+    };
+    requestAnimationFrame(fade);
+  }
+
+  /** A crescent slash arc at the impact point. */
+  private slash(at: THREE.Vector3, dir: THREE.Vector3) {
+    const geo = new THREE.RingGeometry(0.5, 1.3, 32, 1, 0, Math.PI * 1.1);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.position.copy(at).setY(0.6);
+    m.lookAt(at.clone().add(new THREE.Vector3(-dir.z, 0.4, dir.x)).setY(0.9));
+    m.layers.set(NO_INK_LAYER);
+    this.boardGroup.add(m);
+    const start = performance.now();
+    const step = () => {
+      const k = (performance.now() - start) / 260;
+      m.scale.setScalar(1 + k * 0.8);
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - k);
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        this.boardGroup.remove(m);
+        geo.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  private frozenGroup = new THREE.Group();
+  private targetGroup = new THREE.Group();
+
+  /** Ice crystals around frozen pieces. */
+  setFrozen(squares: string[]) {
+    if (!this.frozenGroup.parent) {
+      this.boardGroup.add(this.frozenGroup);
+      this.boardGroup.add(this.targetGroup);
+    }
+    for (const c of this.frozenGroup.children) (c as THREE.Mesh).geometry.dispose();
+    this.frozenGroup.clear();
+    for (const sq of squares) {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: '#9ad1ff', transparent: true, opacity: 0.35, depthWrite: false }));
+      m.scale.set(0.9, 1.5, 0.9);
+      m.position.copy(squareToXZ(sq)).setY(0.6);
+      m.layers.set(NO_INK_LAYER);
+      this.frozenGroup.add(m);
+    }
+  }
+
+  /** Pulsing rings on squares a technique can target. */
+  setTargets(squares: string[], color = '#c77dff') {
+    if (!this.targetGroup.parent) this.boardGroup.add(this.targetGroup);
+    for (const c of this.targetGroup.children) (c as THREE.Mesh).geometry.dispose();
+    this.targetGroup.clear();
+    for (const sq of squares) {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.copy(squareToXZ(sq)).setY(0.02);
+      m.layers.set(NO_INK_LAYER);
+      this.targetGroup.add(m);
+    }
+  }
+
+  setSkyPreset(name: string) {
+    const p = SKY_PRESETS[name];
+    if (!p) return;
+    this.sky.setPreset(p);
+    (this.scene.background as THREE.Color).set(p.horizon);
+    (this.scene.fog as THREE.Fog).color.set(p.horizon);
+  }
+
+  /** Shockwave across the board (phase changes, techniques). */
+  shockwave(color: string) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.8, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.1;
+    m.layers.set(NO_INK_LAYER);
+    this.boardGroup.add(m);
+    const start = performance.now();
+    const step = () => {
+      const k = (performance.now() - start) / 700;
+      m.scale.setScalar(1 + k * 14);
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        this.boardGroup.remove(m);
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    };
+    requestAnimationFrame(step);
+    this.shake(0.3);
   }
 
   /** Animate a move. Handles captures (incl. en passant), castling and promotion. */
@@ -627,7 +800,16 @@ export class BattleStage implements Stage {
       c.t += dt;
       const k = Math.min(1, c.t / c.dur);
       const f = c.focus;
-      if (c.mode === 'orbit') {
+      if (c.mode === 'clash' && c.dir) {
+        const side = new THREE.Vector3(-c.dir.z, 0, c.dir.x);
+        // keep the camera on the player's side of the board
+        const toCam = this.camGoal.pos.clone().sub(f).setY(0);
+        if (side.dot(toCam) < 0) side.negate();
+        const push = 2.9 - k * 0.6;
+        goalPos = f.clone().addScaledVector(side, push).add(new THREE.Vector3(0, 0.9, 0)).addScaledVector(c.dir, -0.6);
+        goalLook = f.clone().setY(0.55);
+        lerp = 14;
+      } else if (c.mode === 'orbit') {
         const a = k * 1.4 + this.orbit.yaw - 0.7;
         goalPos = new THREE.Vector3(f.x + Math.sin(a) * 3.2, 1.6, f.z + Math.cos(a) * 3.2);
         goalLook = f.clone().setY(0.5);
@@ -644,7 +826,7 @@ export class BattleStage implements Stage {
         goalPos = new THREE.Vector3(f.x, 9 - k * 2, f.z + 0.01);
         goalLook = f.clone();
       }
-      lerp = 7;
+      if (c.mode !== 'clash') lerp = 7;
     }
     this.camCur.pos.lerp(goalPos, Math.min(1, dt * lerp));
     this.camCur.look.lerp(goalLook, Math.min(1, dt * lerp));

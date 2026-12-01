@@ -3,16 +3,16 @@ import type { Move } from 'chess.js';
 import { battle, leaveBattle } from '../app/flow';
 import { useUI } from './store';
 import { LEGEND_BY_ID } from '../data/legends';
-import { player } from '../core/game';
 import { Portrait } from './Portrait';
 import { npcSpec } from '../cutscene/portrait/portrait';
 import { hashString } from '../core/rng';
 import { pieceUnicode } from '../chess/util';
 import { TERRAIN_RULES } from '../chess/setup';
 import { sfx } from '../audio/audio';
+import { HERO, TECH_BY_ID } from '../adventure/state';
 
 export function BattleHUD() {
-  const game = useUI((s) => s.game)!;
+  const adv = useUI((s) => s.adv)!;
   useUI((s) => s.rev);
   const cutsceneOn = useUI((s) => !!s.cutscene);
   const [, force] = useReducer((x) => x + 1, 0);
@@ -22,26 +22,8 @@ export function BattleHUD() {
   const [hover, setHover] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; mood: 'smug' | 'shock' } | null>(null);
   const prevEval = useRef<number | null>(null);
+  const lastRev = useRef(0);
   const b = battle;
-
-  // opponent reacts to big swings in the evaluation
-  useEffect(() => {
-    if (!b) return;
-    const cur = b.session.evalCp;
-    const prev = prevEval.current;
-    prevEval.current = cur;
-    if (cur === null || prev === null || b.session.status === 'over') return;
-    const opp = b.info.opponentLegend ? LEGEND_BY_ID[b.info.opponentLegend] : null;
-    const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
-    let next: { text: string; mood: 'smug' | 'shock' } | null = null;
-    if (prev - cur > 250 && cur < 150) next = { text: opp ? pick(opp.lines.taunt) : pick(['Ha! A mistake!', 'Got you.', 'Thank you very much.']), mood: 'smug' };
-    else if (cur - prev > 250 && cur > -150) next = { text: pick(['W-wait...', 'Hmm?!', 'That was... not the plan.', opp ? '...' : 'Curses!']), mood: 'shock' };
-    if (next) {
-      setBubble(next);
-      const t = setTimeout(() => setBubble(null), 3200);
-      return () => clearTimeout(t);
-    }
-  }, [b?.session.evalCp]);
 
   useEffect(() => {
     if (!b) return;
@@ -51,15 +33,36 @@ export function BattleHUD() {
     };
   }, [b]);
 
-  // hotkeys
+  // opponent reacts to big swings
+  useEffect(() => {
+    if (!b) return;
+    const cur = b.session.evalCp;
+    const prev = prevEval.current;
+    prevEval.current = cur;
+    if (cur === null || prev === null || b.session.status === 'over') return;
+    const opp = b.info.opponentLegend ? LEGEND_BY_ID[b.info.opponentLegend] : null;
+    const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+    let next: { text: string; mood: 'smug' | 'shock' } | null = null;
+    if (prev - cur > 250 && cur < 150) next = { text: opp ? pick(opp.lines.taunt) : pick(['Ha! A mistake!', 'Got you.']), mood: 'smug' };
+    else if (cur - prev > 250 && cur > -150) next = { text: pick(['W-wait...', 'Hmm?!', 'That was not the plan.', 'Impossible!']), mood: 'shock' };
+    if (next) {
+      setBubble(next);
+      const t = setTimeout(() => setBubble(null), 3000);
+      return () => clearTimeout(t);
+    }
+  }, [b?.session.evalCp]);
+
+  // hotkeys: 1-3 techniques, Esc cancels targeting
   useEffect(() => {
     if (!b) return;
     const onKey = (e: KeyboardEvent) => {
       if (useUI.getState().cutscene) return;
-      const k = e.key.toLowerCase();
-      if (k === 'h') b.session.useHint();
-      if (k === 't') b.session.useThreat();
-      if (k === 'r' && b.session.rally()) b.stage.setPosition(b.session.fen);
+      const n = +e.key;
+      if (n >= 1 && n <= 3) {
+        const t = b.session.techniques[n - 1];
+        if (t) b.session.useTechnique(t.id);
+      }
+      if (e.key === 'Escape') b.session.cancelTarget();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -70,16 +73,18 @@ export function BattleHUD() {
     if (!b) return;
     const { session, stage } = b;
     stage.onSquareHover = (sq) => setHover(sq);
-    stage.onSquareClick = (sq) => {
+    stage.onSquareClick = async (sq) => {
+      if (session.targetMode) {
+        await session.target(sq);
+        stage.setPosition(session.fen);
+        return;
+      }
       if (session.status !== 'player') return;
       const piece = session.chess.get(sq as any);
       if (selected) {
         const mv = targets.find((m) => m.to === sq);
         if (mv) {
-          if (mv.promotion) {
-            setPromo({ from: mv.from, to: mv.to });
-            return;
-          }
+          if (mv.promotion) return setPromo({ from: mv.from, to: mv.to });
           setSelected(null);
           setTargets([]);
           session.playerMove(mv.from, mv.to);
@@ -87,6 +92,11 @@ export function BattleHUD() {
         }
       }
       if (piece && piece.color === session.player) {
+        if (session.frozen.has(sq)) {
+          useUI.getState().toast('That piece is frozen!', 'bad');
+          sfx('error');
+          return;
+        }
         setSelected(sq);
         setTargets(session.legalFrom(sq));
         sfx('hover');
@@ -97,15 +107,19 @@ export function BattleHUD() {
     };
   }, [b, selected, targets]);
 
-  // highlights & fog every render
+  // board decorations every render
   useEffect(() => {
     if (!b) return;
     const { session, stage } = b;
+    if (session.boardRev !== lastRev.current) {
+      lastRev.current = session.boardRev;
+      stage.setPosition(session.fen);
+      setSelected(null);
+      setTargets([]);
+    }
     const lm = session.lastMove;
     let check: string | null = null;
-    if (session.chess.inCheck()) {
-      for (const row of session.chess.board()) for (const p of row) if (p && p.type === 'k' && p.color === session.turn) check = p.square;
-    }
+    if (session.chess.inCheck()) for (const row of session.chess.board()) for (const p of row) if (p && p.type === 'k' && p.color === session.turn) check = p.square;
     stage.highlight({
       selected,
       targets: targets.filter((m) => !m.captured).map((m) => m.to),
@@ -119,107 +133,101 @@ export function BattleHUD() {
     if (session.hintArrow) stage.arrow(session.hintArrow.from, session.hintArrow.to, '#52d18a');
     if (session.threatArrow) stage.arrow(session.threatArrow.from, session.threatArrow.to, '#ff5d73');
     stage.setFog(session.visible());
+    stage.setFrozen([...session.frozen.keys()]);
+    stage.setTargets(session.targetSquares(), session.targetMode?.tech === 'freeze' ? '#7df9ff' : '#c77dff');
   });
 
   if (!b) return null;
   const { session, info } = b;
-  const p = player(game);
-  const L = LEGEND_BY_ID[p.legendId];
   const opp = info.opponentLegend ? LEGEND_BY_ID[info.opponentLegend] : null;
   const oppSpec = opp ? opp.portrait : npcSpec(hashString(info.opponentName));
   const me = session.player;
-  const them = me === 'w' ? 'b' : 'w';
-  const ev = session.evalCp ?? 0;
-  const evalPct = session.evalMate !== null ? (session.evalMate > 0 ? 97 : 3) : 50 + Math.max(-47, Math.min(47, ev / 20));
-  const moves: string[][] = [];
-  for (let i = 0; i < session.sanHistory.length; i += 2) moves.push(session.sanHistory.slice(i, i + 2));
+  const them = session.enemy;
   const thinking = session.status === 'thinking';
   const outcome = b.outcome;
+  const moves: string[][] = [];
+  for (let i = 0; i < session.sanHistory.length; i += 2) moves.push(session.sanHistory.slice(i, i + 2));
+  const boss = info.kind === 'boss' || info.kind === 'final';
+  const phases = info.phases.length;
+  const accent = opp?.color ?? '#ff5d73';
 
   return (
     <>
-      {/* players */}
-      <div className="interactive" style={{ position: 'fixed', top: 12, left: 12, right: 12, display: 'flex', justifyContent: 'space-between', pointerEvents: 'none', zIndex: 10 }}>
-        <PlayerCard spec={L.portrait} name={L.name} rating={p.rating} color={me} captured={session.capturedPieces[them]} active={session.turn === me && session.status !== 'over'} expr={session.evalCp !== null && session.evalCp < -300 ? 'grit' : session.evalCp !== null && session.evalCp > 300 ? 'smirk' : 'determined'} />
-        <div className="panel" style={{ padding: '8px 16px', textAlign: 'center', alignSelf: 'flex-start' }}>
-          <div className="title-font gold-text" style={{ fontSize: 14 }}>{TERRAIN_RULES[info.terrain].name}</div>
-          <div className="muted" style={{ fontSize: 11, maxWidth: 260 }}>{TERRAIN_RULES[info.terrain].desc}</div>
-          {session.setup.notes.map((n, i) => <div key={i} style={{ fontSize: 11, color: '#ffd166' }}>{n}</div>)}
+      {/* fighting-game header */}
+      <div className="fg-header">
+        <Fighter spec={HERO.portrait} name={HERO.short} sub={`${adv.rating}`} hp={session.hp(me)} color={HERO.color} captured={session.capturedPieces[them]} capColor={them} active={session.turn === me && session.status !== 'over'} expr={session.evalCp !== null && session.evalCp < -300 ? 'grit' : 'determined'} />
+        <div className="fg-center">
+          {session.clock > 0 && session.status === 'player' ? (
+            <div className={`fg-clock ${session.clockLeft < 5 ? 'danger' : ''}`}>{session.clockLeft.toFixed(1)}</div>
+          ) : (
+            <div className="fg-turn">{session.status === 'player' ? 'YOUR MOVE' : thinking ? '…' : session.status === 'over' ? '' : ''}</div>
+          )}
+          <div className="fg-terrain">{TERRAIN_RULES[info.terrain].name}</div>
+          {session.extraMoves > 0 && <div className="fg-buff">時 TIME STOP READY</div>}
+          {session.fury > 0 && <div className="fg-debuff">FURY ×{session.fury}</div>}
         </div>
-        <PlayerCard spec={oppSpec} name={info.opponentName.split(',')[0]} rating={info.opponentRating} color={them} captured={session.capturedPieces[me]} active={session.turn === them && session.status !== 'over'} right thinking={thinking && session.turn === them} expr={bubble ? (bubble.mood === 'smug' ? 'smug' : 'shock') : session.evalCp !== null && session.evalCp > 300 ? 'grit' : 'smirk'} />
+        <Fighter right spec={oppSpec} name={info.opponentName.split(',')[0]} sub={opp?.title ?? `${info.opponentRating}`} hp={session.hp(them)} color={accent} captured={session.capturedPieces[me]} capColor={me} active={session.turn === them && session.status !== 'over'} thinking={thinking && session.turn === them} expr={bubble ? (bubble.mood === 'smug' ? 'smug' : 'shock') : session.phaseIdx >= 0 ? 'angry' : 'smirk'} phases={boss ? phases : 0} phaseIdx={session.phaseIdx} />
       </div>
-      {bubble && (
-        <div className="speech" style={{ position: 'fixed', top: 112, right: 26, zIndex: 11 }}>
-          {bubble.text}
+      {bubble && <div className="speech" style={{ position: 'fixed', top: 118, right: 40, zIndex: 11 }}>{bubble.text}</div>}
+      {session.phaseIdx >= 0 && info.phases[session.phaseIdx] && (
+        <div className="phase-banner" style={{ borderColor: accent }}>
+          PHASE {session.phaseIdx + 2}: {info.phases[session.phaseIdx].name.toUpperCase()}
         </div>
       )}
 
-      {/* eval bar */}
-      {session.aids.evalBar && (
-        <div style={{ position: 'fixed', left: 14, top: '28%', height: '44%', width: 16, borderRadius: 8, overflow: 'hidden', border: '2px solid #1b1224', background: '#2b2633', zIndex: 10 }}>
-          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${evalPct}%`, background: '#f4ecdc', transition: 'height .4s' }} />
+      {/* Ki + techniques */}
+      <div className="ki-dock">
+        <div className="ki-gauge">
+          <div className="ki-fill" style={{ width: `${session.ki}%` }} />
+          {[20, 40, 60, 80].map((p) => <div key={p} className="ki-tick" style={{ left: `${p}%` }} />)}
+          <span className="ki-label">気 {Math.round(session.ki)}</span>
         </div>
-      )}
-
-      {/* right panel */}
-      <div className="panel interactive" style={{ position: 'fixed', right: 12, top: 150, width: 230, padding: 12, zIndex: 10 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <button className="btn" disabled={session.status !== 'player' || session.aids.hints <= 0 || session.aids.noHints} onClick={() => session.useHint()} title={session.aids.noHints ? 'The heat haze forbids hints' : 'Show the best move'}>
-            💡 Hint ({session.aids.noHints ? '—' : session.aids.hints}) <span className="hint-key">H</span>
-          </button>
-          {session.aids.seeThreat > 0 && (
-            <button className="btn" disabled={session.status !== 'player'} onClick={() => session.useThreat()}>
-              👁 Threat sight ({session.aids.seeThreat})
-            </button>
-          )}
-          {session.aids.rally > 0 && (
-            <button
-              className="btn"
-              disabled={!session.canRally()}
-              onClick={() => {
-                if (session.rally()) {
-                  b.stage.setPosition(session.fen);
-                  setSelected(null);
-                  setTargets([]);
-                  sfx('promote');
-                }
-              }}
-            >
-              ↺ Rally ({session.aids.rally})
-            </button>
-          )}
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn small" style={{ flex: 1 }} disabled={session.status !== 'player'} onClick={() => { if (!session.offerDraw()) useUI.getState().toast('Your offer is declined.', 'bad'); }}>
-              ½ Draw
-            </button>
-            <button className="btn small red" style={{ flex: 1 }} disabled={session.status === 'over'} onClick={() => { if (confirm('Resign this battle?')) session.resign(); }}>
-              🏳 Resign
-            </button>
+        <div className="tech-row">
+          {session.techniques.map((t, i) => {
+            const T = TECH_BY_ID[t.id];
+            const can = session.canUse(t.id);
+            const free = t.id === 'oracle' && session.aids.freeHints > 0;
+            return (
+              <button key={t.id} className={`tech-btn ${can ? 'ready' : ''} ${session.targetMode?.tech === t.id ? 'active' : ''}`} disabled={!can} onClick={() => session.useTechnique(t.id)} title={T.desc}>
+                <span className="tech-k">{T.kanji}</span>
+                <span className="tech-n">{T.name}</span>
+                <span className="tech-c">{free ? `free ×${session.aids.freeHints}` : `${t.cost} Ki`}</span>
+                <span className="hint-key">{i + 1}</span>
+              </button>
+            );
+          })}
+        </div>
+        {session.targetMode && (
+          <div className="target-hint">
+            {session.targetMode.tech === 'phantom' ? (session.targetMode.first ? 'Choose the piece to swap with' : 'Choose a piece to phase') : session.targetMode.tech === 'freeze' ? 'Choose an enemy piece to bind' : 'Choose a square on your third rank'} · <span className="hint-key">Esc</span> cancel
           </div>
-          <button className="btn small ghost" onClick={() => b.stage.resetView()}>⟲ Reset camera</button>
-        </div>
-        <div style={{ marginTop: 10, maxHeight: 260, overflowY: 'auto', fontSize: 13, fontFamily: 'ui-monospace, monospace' }}>
+        )}
+      </div>
+
+      {/* side: moves */}
+      <div className="panel interactive battle-side">
+        <div style={{ maxHeight: 220, overflowY: 'auto', fontSize: 12.5, fontFamily: 'ui-monospace, monospace' }}>
           {moves.map((m, i) => (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '28px 1fr 1fr', padding: '1px 0', background: i % 2 ? 'rgba(255,255,255,0.03)' : undefined }}>
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '26px 1fr 1fr', background: i % 2 ? 'rgba(255,255,255,0.03)' : undefined }}>
               <span className="muted">{i + 1}.</span>
               <span>{m[0]}</span>
               <span>{m[1] ?? ''}</span>
             </div>
           ))}
         </div>
-        <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-          {session.status === 'player' ? 'Your move.' : session.status === 'thinking' ? `${info.opponentName.split(',')[0]} is thinking…` : session.status === 'over' ? 'Battle over.' : ''}
-          {session.aids.warnTypes.length > 0 && <div>Veterans warn you of hanging pieces (red).</div>}
+        <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+          {!boss && <button className="btn small" style={{ flex: 1 }} disabled={session.status !== 'player'} onClick={() => { if (!session.offerDraw()) useUI.getState().toast('Your offer is refused.', 'bad'); }}>½ Draw</button>}
+          <button className="btn small red" style={{ flex: 1 }} disabled={session.status === 'over'} onClick={() => { if (confirm('Yield this battle?')) session.resign(); }}>🏳 Yield</button>
         </div>
+        <button className="btn small ghost" style={{ width: '100%', marginTop: 6 }} onClick={() => b.stage.resetView()}>⟲ Camera</button>
       </div>
 
-      {game.stats.battlesWon + game.stats.battlesLost + game.stats.battlesDrawn < 2 && session.status !== 'over' && (
-        <div className="panel" style={{ position: 'fixed', bottom: 14, left: '50%', transform: 'translateX(-50%)', padding: '8px 16px', fontSize: 12.5, zIndex: 10 }}>
-          Click a piece, then a highlighted square · <span className="hint-key">Right-drag</span> orbit · <span className="hint-key">Wheel</span> zoom · Checkmate the enemy king to win
+      {adv.stats.fights < 2 && session.status !== 'over' && (
+        <div className="panel" style={{ position: 'fixed', bottom: 14, left: 14, padding: '8px 14px', fontSize: 12, zIndex: 10, maxWidth: 360 }}>
+          Click a piece, then a highlighted square. Capture to build <b style={{ color: '#7df9ff' }}>Ki</b>, then unleash techniques with <span className="hint-key">1</span><span className="hint-key">2</span><span className="hint-key">3</span>. Right-drag orbits the camera.
         </div>
       )}
 
-      {/* promotion */}
       {promo && (
         <div className="modal-backdrop">
           <div className="modal panel" style={{ textAlign: 'center' }}>
@@ -235,69 +243,57 @@ export function BattleHUD() {
         </div>
       )}
 
-      {/* result */}
-      {session.status === 'over' && outcome && !cutsceneOn && <ResultPanel />}
+      {session.status === 'over' && outcome && !cutsceneOn && (
+        <div className="modal-backdrop" style={{ background: 'rgba(8,5,14,0.35)' }}>
+          <div className="modal panel result" style={{ width: 520, textAlign: 'center' }}>
+            <div className="result-title" style={{ color: outcome.result.result === 'win' ? '#ffd166' : outcome.result.result === 'loss' ? '#ff5d73' : '#adb5bd' }}>
+              {outcome.result.result === 'win' ? 'VICTORY' : outcome.result.result === 'loss' ? 'DEFEAT' : 'STALEMATE'}
+            </div>
+            <div className="title-font muted">{outcome.result.reason}</div>
+            <div style={{ margin: '14px 0', fontSize: 14 }}>
+              {outcome.lines.map((l, i) => <div key={i} style={{ margin: '4px 0' }}>{l}</div>)}
+              {session.moments.filter((m) => m.by === 'player').length > 0 && (
+                <div className="gold-text" style={{ fontSize: 12, marginTop: 8 }}>Highlights: {[...new Set(session.moments.filter((m) => m.by === 'player').map((m) => m.id.replace(/_/g, ' ')))].join(', ')}</div>
+              )}
+            </div>
+            <button className="btn gold big" onClick={() => leaveBattle()}>Continue</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
-function PlayerCard({ spec, name, rating, color, captured, active, right, thinking, expr }: { spec: any; name: string; rating: number; color: 'w' | 'b'; captured: string[]; active: boolean; right?: boolean; thinking?: boolean; expr: any }) {
-  const opp = color === 'w' ? 'b' : 'w';
+function Fighter(p: { spec: any; name: string; sub: string; hp: number; color: string; captured: string[]; capColor: 'w' | 'b'; active: boolean; right?: boolean; thinking?: boolean; expr: any; phases?: number; phaseIdx?: number }) {
+  const lagRef = useRef(p.hp);
+  const [lag, setLag] = useState(p.hp);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      lagRef.current = p.hp;
+      setLag(p.hp);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [p.hp]);
   return (
-    <div className="panel" style={{ display: 'flex', flexDirection: right ? 'row-reverse' : 'row', gap: 10, padding: 8, alignItems: 'center', border: active ? '2px solid #ffd166' : undefined, boxShadow: active ? '0 0 20px rgba(255,209,102,0.35)' : undefined, transition: 'all .2s' }}>
-      <Portrait spec={spec} size={64} expr={expr} flip={right} />
-      <div style={{ textAlign: right ? 'right' : 'left' }}>
-        <div className="title-font" style={{ fontWeight: 700 }}>{name}</div>
-        <div className="muted" style={{ fontSize: 12 }}>
-          {color === 'w' ? 'White' : 'Black'} · {rating}
-          {thinking && <span className="gold-text"> · thinking…</span>}
-        </div>
-        <div style={{ fontSize: 18, letterSpacing: -2, minHeight: 22 }}>{captured.map((t, i) => <span key={i}>{pieceUnicode(t, opp)}</span>)}</div>
+    <div className={`fighter ${p.right ? 'right' : ''} ${p.active ? 'active' : ''}`}>
+      <div className="fighter-portrait" style={{ borderColor: p.color }}>
+        <Portrait spec={p.spec} expr={p.expr} size={74} flip={p.right} />
       </div>
-    </div>
-  );
-}
-
-function ResultPanel() {
-  const b = battle!;
-  const o = b.outcome!;
-  const r = o.result;
-  const ap = o.applied;
-  const game = useUI.getState().game!;
-  const region = b.info.region !== null ? game.regions[b.info.region] : null;
-  const title = r.result === 'win' ? 'VICTORY' : r.result === 'loss' ? 'DEFEAT' : 'STALEMATE';
-  const color = r.result === 'win' ? '#ffd166' : r.result === 'loss' ? '#ff5d73' : '#adb5bd';
-  return (
-    <div className="modal-backdrop" style={{ background: 'rgba(8,5,14,0.4)' }}>
-      <div className="modal panel" style={{ width: 520, textAlign: 'center' }}>
-        <div style={{ fontFamily: 'Bangers', fontSize: 72, color, textShadow: '4px 4px 0 #000', lineHeight: 1 }}>{title}</div>
-        <div className="title-font muted">{r.reason}</div>
-        <div style={{ margin: '14px 0', fontSize: 14 }}>
-          {b.info.kind === 'duel' ? (
-            <div>{r.result === 'win' ? 'The duel is yours. Your rival bows.' : 'The duel is lost, but the lesson remains.'}</div>
-          ) : ap?.regionCaptured && region ? (
-            <div className="good" style={{ fontWeight: 700 }}>{b.info.playerColor === 'w' ? `${region.name} is yours!` : `${region.name} has fallen.`}</div>
-          ) : region ? (
-            <div>{b.info.playerColor === 'w' ? `${region.name} holds.` : `${region.name} stands firm!`}</div>
-          ) : null}
-          {ap && (
-            <div style={{ marginTop: 6 }}>
-              Rating <b className={ap.ratingDelta >= 0 ? 'good' : 'bad'}>{ap.ratingDelta >= 0 ? '+' : ''}{ap.ratingDelta}</b>
-              {ap.goldGained > 0 && <> · <span className="gold-text">+{ap.goldGained} gold</span></>}
-            </div>
-          )}
-          {ap && (b.info.playerColor === 'w' ? ap.injuredAttacker : ap.injuredDefender).length > 0 && (
-            <div style={{ marginTop: 8, fontSize: 12.5 }} className="bad">
-              Wounded: {(b.info.playerColor === 'w' ? ap.injuredAttacker : ap.injuredDefender).join(', ')}
-            </div>
-          )}
-          {b.session.moments.filter((m) => m.by === 'player').length > 0 && (
-            <div style={{ marginTop: 8, fontSize: 12 }} className="gold-text">
-              Highlights: {[...new Set(b.session.moments.filter((m) => m.by === 'player').map((m) => m.id.replace(/_/g, ' ')))].join(', ')}
-            </div>
-          )}
+      <div className="fighter-body">
+        <div className="fighter-name">
+          {p.name} <span className="muted" style={{ fontSize: 11 }}>{p.sub}</span>
+          {p.thinking && <span className="gold-text"> · thinking</span>}
         </div>
-        <button className="btn gold big" onClick={() => leaveBattle()}>Return to the realm</button>
+        <div className="hpbar">
+          <div className="hp-lag" style={{ width: `${lag * 100}%` }} />
+          <div className="hp-fill" style={{ width: `${p.hp * 100}%`, background: `linear-gradient(90deg, ${p.color}, #ffffff)` }} />
+        </div>
+        {p.phases ? (
+          <div className="phase-pips">
+            {Array.from({ length: p.phases + 1 }, (_, i) => <span key={i} className={`pip ${i <= (p.phaseIdx ?? -1) + 1 ? 'on' : ''}`} style={{ background: i <= (p.phaseIdx ?? -1) + 1 ? p.color : undefined }} />)}
+          </div>
+        ) : null}
+        <div className="captured">{p.captured.map((t, i) => <span key={i}>{pieceUnicode(t, p.capColor)}</span>)}</div>
       </div>
     </div>
   );

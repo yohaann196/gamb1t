@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+import { mergeColored } from './models';
+import { pieceGeometry } from './pieces';
+import { NO_INK_LAYER, toon, toonUnique } from './toon';
+import type { PieceType } from '../core/types';
+
+/** Procedural landmark and creature models for the open world. */
+
+const vc = () => toon('#ffffff', { vertexColors: true, key: 'vc' });
+
+function glowMat(color: string, opacity = 0.35) {
+  return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+}
+
+export function beacon(color: string, height = 14, radius = 0.5) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.4, radius, height, 12, 1, true), glowMat(color, 0.22));
+  m.position.y = height / 2;
+  m.layers.set(NO_INK_LAYER);
+  m.name = 'beacon';
+  return m;
+}
+
+/** Caissa shrine: stone dais, crowned king statue, banners, sacred flame. */
+export function buildShrine(active: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const parts: [THREE.BufferGeometry, string][] = [
+    [new THREE.CylinderGeometry(3.2, 3.6, 0.6, 8).translate(0, 0.3, 0), '#a8a29a'],
+    [new THREE.CylinderGeometry(2.4, 2.7, 0.5, 8).translate(0, 0.85, 0), '#c9c2b6'],
+    [new THREE.BoxGeometry(0.45, 3.4, 0.45).translate(-2.4, 1.7, -1.6), '#7a2232'],
+    [new THREE.BoxGeometry(0.45, 3.4, 0.45).translate(2.4, 1.7, -1.6), '#7a2232'],
+    [new THREE.BoxGeometry(5.8, 0.45, 0.6).translate(0, 3.5, -1.6), '#2b2233'],
+    [new THREE.BoxGeometry(6.6, 0.25, 0.8).translate(0, 3.85, -1.6), '#7a2232'],
+  ];
+  const base = new THREE.Mesh(mergeColored(parts), vc());
+  base.castShadow = base.receiveShadow = true;
+  g.add(base);
+  const king = new THREE.Mesh(pieceGeometry('k'), toonUnique('#f1e6cf', '#ffd166', active ? 0.35 : 0));
+  king.scale.setScalar(1.8);
+  king.position.y = 1.1;
+  king.castShadow = true;
+  king.name = 'statue';
+  g.add(king);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.1, 8), new THREE.MeshBasicMaterial({ color: active ? '#ffd166' : '#6b6b80' }));
+  flame.position.set(0, 4.6, -1.6);
+  flame.layers.set(NO_INK_LAYER);
+  flame.name = 'flame';
+  g.add(flame);
+  const b = beacon(active ? '#ffd166' : '#9ab0ff', 18, 0.9);
+  g.add(b);
+  const light = new THREE.PointLight(active ? '#ffcf7a' : '#9ab0ff', active ? 18 : 6, 14);
+  light.position.y = 3;
+  light.name = 'light';
+  g.add(light);
+  return g;
+}
+
+export function setShrineActive(g: THREE.Group, active: boolean) {
+  const flame = g.getObjectByName('flame') as THREE.Mesh;
+  (flame.material as THREE.MeshBasicMaterial).color.set(active ? '#ffd166' : '#6b6b80');
+  const b = g.getObjectByName('beacon') as THREE.Mesh;
+  (b.material as THREE.MeshBasicMaterial).color.set(active ? '#ffd166' : '#9ab0ff');
+  const l = g.getObjectByName('light') as THREE.PointLight;
+  l.color.set(active ? '#ffcf7a' : '#9ab0ff');
+  l.intensity = active ? 18 : 6;
+  const king = g.getObjectByName('statue') as THREE.Mesh;
+  (king.material as THREE.MeshToonMaterial).emissiveIntensity = active ? 0.35 : 0;
+}
+
+/** Boss arena: a giant chessboard platform ringed by pillars, with the boss statue. */
+export function buildArena(color: string, piece: PieceType): THREE.Group {
+  const g = new THREE.Group();
+  const board: [THREE.BufferGeometry, string][] = [];
+  const S = 3.2;
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 8; j++) board.push([new THREE.BoxGeometry(S, 0.5, S).translate((i - 3.5) * S, 0.25, (j - 3.5) * S), (i + j) % 2 ? '#3b3242' : '#e8dcc4']);
+  board.push([new THREE.BoxGeometry(S * 8 + 2, 0.4, S * 8 + 2).translate(0, 0, 0), '#4a3a30']);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const R = S * 6.2;
+    board.push([new THREE.CylinderGeometry(0.9, 1.1, 9, 8).translate(Math.cos(a) * R, 4.5, Math.sin(a) * R), '#b8ae9c']);
+    board.push([new THREE.BoxGeometry(2.4, 0.6, 2.4).translate(Math.cos(a) * R, 9.2, Math.sin(a) * R), '#8a7f6c']);
+  }
+  const m = new THREE.Mesh(mergeColored(board), vc());
+  m.receiveShadow = true;
+  m.castShadow = true;
+  g.add(m);
+  const statue = new THREE.Mesh(pieceGeometry(piece), toonUnique(color, color, 0.25));
+  statue.scale.setScalar(7);
+  statue.position.y = 0.5;
+  statue.castShadow = true;
+  statue.name = 'statue';
+  g.add(statue);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(S * 5.4, S * 5.8, 64), glowMat(color, 0.5));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.55;
+  ring.layers.set(NO_INK_LAYER);
+  g.add(ring);
+  g.add(beacon(color, 60, 2.5));
+  return g;
+}
+
+/** Trial gate: a stone arch with a swirling portal. */
+export function buildDungeonGate(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const parts: [THREE.BufferGeometry, string][] = [
+    [new THREE.BoxGeometry(1.2, 7, 1.2).translate(-3, 3.5, 0), '#8f8679'],
+    [new THREE.BoxGeometry(1.2, 7, 1.2).translate(3, 3.5, 0), '#8f8679'],
+    [new THREE.BoxGeometry(8.2, 1.2, 1.6).translate(0, 7.4, 0), '#6f675c'],
+    [new THREE.BoxGeometry(9, 0.6, 5).translate(0, 0.3, 0), '#a39a8c'],
+  ];
+  const m = new THREE.Mesh(mergeColored(parts), vc());
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  const portalMat = new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: { time: { value: 0 }, color: { value: new THREE.Color(color) } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `uniform float time; uniform vec3 color; varying vec2 vUv;
+      void main(){ vec2 p=vUv-0.5; float r=length(p)*2.0; float a=atan(p.y,p.x);
+        float s=sin(a*5.0+r*12.0-time*4.0)*0.5+0.5; float edge=smoothstep(1.0,0.85,r);
+        vec3 c=mix(color, vec3(1.0), s*0.5*(1.0-r)); gl_FragColor=vec4(c, edge*(0.55+0.35*s)); }`,
+  });
+  const portal = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), portalMat);
+  portal.position.set(0, 3.6, 0);
+  portal.scale.y = 1.25;
+  portal.layers.set(NO_INK_LAYER);
+  portal.name = 'portal';
+  g.add(portal);
+  g.add(beacon(color, 20, 1.2));
+  return g;
+}
+
+export function buildTent(): THREE.Group {
+  const g = new THREE.Group();
+  const parts: [THREE.BufferGeometry, string][] = [
+    [new THREE.ConeGeometry(2.6, 3.4, 6).translate(0, 1.7, 0), '#c0563f'],
+    [new THREE.ConeGeometry(2.7, 0.8, 6).translate(0, 2.9, 0), '#f2d27a'],
+    [new THREE.BoxGeometry(1.6, 0.8, 0.9).translate(2.6, 0.4, 0.6), '#8b5a2b'],
+    [new THREE.CylinderGeometry(0.3, 0.3, 0.7, 8).translate(2.2, 1.15, 0.6), '#6cb6ff'],
+    [new THREE.CylinderGeometry(0.25, 0.25, 0.6, 8).translate(2.9, 1.1, 0.5), '#ff5d73'],
+  ];
+  const m = new THREE.Mesh(mergeColored(parts), vc());
+  m.castShadow = true;
+  g.add(m);
+  return g;
+}
+
+export function buildLoreStone(): THREE.Group {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(mergeColored([[new THREE.BoxGeometry(1.4, 2.6, 0.5).translate(0, 1.3, 0), '#7d7a8a'], [new THREE.BoxGeometry(1.0, 1.6, 0.05).translate(0, 1.45, 0.27), '#9ad1ff']]), vc());
+  m.rotation.z = 0.06;
+  m.castShadow = true;
+  g.add(m);
+  g.add(beacon('#9ad1ff', 6, 0.4));
+  return g;
+}
+
+export function buildChest(): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(mergeColored([[new THREE.BoxGeometry(1.3, 0.8, 0.85).translate(0, 0.4, 0), '#8b5a2b'], [new THREE.BoxGeometry(1.36, 0.12, 0.9).translate(0, 0.6, 0), '#d4a017'], [new THREE.BoxGeometry(0.2, 0.3, 0.1).translate(0, 0.5, 0.45), '#ffd166']]), vc());
+  body.castShadow = true;
+  g.add(body);
+  const lid = new THREE.Mesh(mergeColored([[new THREE.BoxGeometry(1.3, 0.35, 0.85).translate(0, 0.17, 0.425), '#9b6a3b'], [new THREE.BoxGeometry(1.36, 0.1, 0.9).translate(0, 0.32, 0.425), '#d4a017']]), vc());
+  lid.position.set(0, 0.8, -0.425);
+  lid.name = 'lid';
+  g.add(lid);
+  g.add(beacon('#ffd166', 5, 0.35));
+  return g;
+}
+
+/** The central citadel: a black-glass fortress on the plateau. */
+export function buildCitadel(): THREE.Group {
+  const g = new THREE.Group();
+  const parts: [THREE.BufferGeometry, string][] = [];
+  const stone = '#4b4660';
+  const trim = '#d4af37';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const R = 46;
+    parts.push([new THREE.CylinderGeometry(4, 4.6, 26, 8).translate(Math.cos(a) * R, 13, Math.sin(a) * R), stone]);
+    parts.push([new THREE.ConeGeometry(5.2, 9, 8).translate(Math.cos(a) * R, 30.5, Math.sin(a) * R), '#2a2440']);
+    const b = (i + 0.5) / 8 * Math.PI * 2;
+    if (i !== 2) parts.push([new THREE.BoxGeometry(34, 14, 3).rotateY(-b + Math.PI / 2).translate(Math.cos(b) * R * 0.93, 7, Math.sin(b) * R * 0.93), stone]);
+  }
+  parts.push([new THREE.CylinderGeometry(12, 15, 50, 8).translate(0, 25, -40), stone]);
+  parts.push([new THREE.CylinderGeometry(13, 13, 2, 8).translate(0, 51, -40), trim]);
+  parts.push([new THREE.ConeGeometry(14, 22, 8).translate(0, 63, -40), '#2a2440']);
+  const m = new THREE.Mesh(mergeColored(parts), vc());
+  m.castShadow = true;
+  m.receiveShadow = true;
+  g.add(m);
+  const crown = new THREE.Mesh(pieceGeometry('k'), toonUnique('#ffd166', '#ffb703', 0.6));
+  crown.scale.setScalar(9);
+  crown.position.set(0, 72, -40);
+  crown.name = 'crown';
+  g.add(crown);
+  return g;
+}
+
+export function buildBarrier(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: { time: { value: 0 }, power: { value: 1 } },
+    vertexShader: `varying vec3 vPos; varying vec3 vN; void main(){ vPos=position; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+    fragmentShader: `uniform float time; uniform float power; varying vec3 vPos; varying vec3 vN;
+      void main(){ float hex = abs(sin(vPos.x*0.25+time)*sin(vPos.y*0.25-time*0.7)*sin(vPos.z*0.25));
+        float rim = pow(1.0-abs(vN.z), 2.0);
+        float a = (0.06 + rim*0.35 + step(0.92, hex)*0.25) * power;
+        gl_FragColor = vec4(mix(vec3(0.55,0.4,1.0), vec3(1.0,0.85,0.4), hex), a); }`,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(92, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  m.layers.set(NO_INK_LAYER);
+  m.name = 'barrier';
+  return m;
+}
+
+/** A living chess-piece warrior: obsidian statue with glowing eyes and a weapon. */
+export function buildWarrior(type: PieceType, accent: string, elite: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const scale = elite ? 3.4 : type === 'p' ? 2.1 : 2.6;
+  const body = new THREE.Mesh(pieceGeometry(type), toonUnique(elite ? '#2a2235' : '#3b3346', accent, 0.12));
+  body.scale.setScalar(scale);
+  body.castShadow = true;
+  if (type === 'n') body.rotation.y = -Math.PI / 2;
+  body.name = 'body';
+  g.add(body);
+  const h = scale * (type === 'p' ? 0.6 : 0.82);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: accent });
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.09 * scale * 0.6, 8, 6), eyeMat);
+    e.scale.set(1.6, 0.6, 1);
+    e.position.set(s * 0.1 * scale, h, 0.2 * scale);
+    e.layers.set(NO_INK_LAYER);
+    g.add(e);
+  }
+  // weapon: a spear/halberd floating beside the warrior
+  const weapon = new THREE.Mesh(
+    mergeColored([
+      [new THREE.CylinderGeometry(0.05, 0.05, 2.4).translate(0, 1.2, 0), '#5a4632'],
+      [new THREE.ConeGeometry(0.16, 0.6, 4).translate(0, 2.6, 0), '#d9dde6'],
+    ]),
+    vc(),
+  );
+  weapon.scale.setScalar(scale / 2);
+  weapon.position.set(0.55 * scale, 0.2, 0.1);
+  weapon.rotation.z = -0.15;
+  weapon.name = 'weapon';
+  g.add(weapon);
+  // aura ring
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.5 * scale, 0.6 * scale, 32), glowMat(accent, 0.5));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  ring.layers.set(NO_INK_LAYER);
+  g.add(ring);
+  // alert "!" sprite
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.font = '900 56px Bangers, Impact, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#111';
+  ctx.strokeText('!', 32, 54);
+  ctx.fillStyle = '#ff3355';
+  ctx.fillText('!', 32, 54);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const alert = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  alert.scale.setScalar(1.4);
+  alert.position.y = scale * 1.25 + 0.8;
+  alert.visible = false;
+  alert.name = 'alert';
+  alert.layers.set(NO_INK_LAYER);
+  g.add(alert);
+  g.userData.height = scale;
+  return g;
+}
+
+// ------------------------------------------------------------ vegetation additions
+
+export function sakuraTreeGeometry() {
+  const trunk = new THREE.CylinderGeometry(0.18, 0.3, 2.4, 6).translate(0, 1.2, 0);
+  const b1 = new THREE.IcosahedronGeometry(1.5, 0).translate(0, 3.0, 0);
+  const b2 = new THREE.IcosahedronGeometry(1.1, 0).translate(0.9, 2.6, 0.4);
+  const b3 = new THREE.IcosahedronGeometry(1.0, 0).translate(-0.8, 2.8, -0.3);
+  return mergeColored([[trunk, '#5b3a32'], [b1, '#f7a8c4'], [b2, '#ffc2d8'], [b3, '#f48fb1']]);
+}
+
+export function darkTreeGeometry() {
+  const trunk = new THREE.CylinderGeometry(0.2, 0.42, 3.4, 6).translate(0, 1.7, 0);
+  const c1 = new THREE.ConeGeometry(1.7, 3.4, 7).translate(0, 4.0, 0);
+  const c2 = new THREE.ConeGeometry(1.2, 2.6, 7).translate(0, 5.6, 0);
+  return mergeColored([[trunk, '#2e2430'], [c1, '#2f3f3a'], [c2, '#3d3557']]);
+}
+
+export function mushroomGeometry() {
+  const stem = new THREE.CylinderGeometry(0.08, 0.1, 0.5, 6).translate(0, 0.25, 0);
+  const cap = new THREE.SphereGeometry(0.3, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.45, 0);
+  return mergeColored([[stem, '#e8e0f0'], [cap, '#7df9ff']]);
+}
+
+export function grassTuftGeometry() {
+  const parts: [THREE.BufferGeometry, string][] = [];
+  for (let i = 0; i < 9; i++) {
+    const h = 0.45 + ((i * 7) % 4) * 0.12;
+    const blade = new THREE.ConeGeometry(0.045, h, 3, 1);
+    blade.translate(0, h / 2, 0);
+    blade.rotateZ(Math.sin(i * 2.3) * 0.35);
+    blade.rotateY(i * 0.7);
+    blade.translate(Math.cos(i * 2.4) * 0.16, 0, Math.sin(i * 2.4) * 0.16);
+    parts.push([blade, ['#7fd35a', '#5fb543', '#9be36a'][i % 3]]);
+  }
+  return mergeColored(parts);
+}
+
+export function lavaRockGeometry() {
+  return mergeColored([[new THREE.DodecahedronGeometry(1, 0).scale(1, 0.6, 1), '#2a2226'], [new THREE.DodecahedronGeometry(0.4, 0).translate(0.3, 0.45, 0.2), '#ff6b2b']]);
+}
+
+/** Wind-swayed material for vegetation (vertex shader patch on the toon material). */
+export function windMaterial(strength = 0.25): THREE.MeshToonMaterial {
+  const m = toon('#ffffff', { vertexColors: true, key: `wind-${strength}` }).clone();
+  m.userData.cached = true;
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    m.userData.shader = shader;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec4 wp = instanceMatrix * vec4(0.0,0.0,0.0,1.0);
+        #else
+          vec4 wp = vec4(0.0);
+        #endif
+        float sway = sin(uTime*1.6 + wp.x*0.15 + wp.z*0.11) * ${strength.toFixed(3)} * max(0.0, position.y);
+        transformed.x += sway; transformed.z += sway*0.5;`,
+      );
+  };
+  return m;
+}

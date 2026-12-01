@@ -1,15 +1,13 @@
-import type { GameState } from './types';
-import { SAVE_VERSION } from './game';
+import { SAVE_VERSION, type AdventureState } from '../adventure/state';
 
-const KEY = 'gamb1t.saves.v1';
+const KEY = 'gamb1t.adventure.v1';
 
 export interface SaveMeta {
   slot: string;
   date: number;
-  turn: number;
-  legendId: string;
   rating: number;
-  regions: number;
+  shards: number;
+  region: string;
 }
 
 function safeGet(k: string): string | null {
@@ -36,16 +34,8 @@ export function listSaves(): SaveMeta[] {
   }
 }
 
-export function saveGame(s: GameState, slot = 'auto'): boolean {
-  const p = s.factions.find((f) => f.id === s.playerId)!;
-  const meta: SaveMeta = {
-    slot,
-    date: Date.now(),
-    turn: s.turn,
-    legendId: p.legendId,
-    rating: p.rating,
-    regions: s.regions.filter((r) => r.owner === p.id).length,
-  };
+export function saveGame(s: AdventureState, slot = 'auto', region = ''): boolean {
+  const meta: SaveMeta = { slot, date: Date.now(), rating: s.rating, shards: s.shards.length, region };
   const ok = safeSet(`${KEY}.${slot}`, JSON.stringify(s));
   if (!ok) return false;
   const all = listSaves().filter((m) => m.slot !== slot);
@@ -54,14 +44,12 @@ export function saveGame(s: GameState, slot = 'auto'): boolean {
   return true;
 }
 
-export function loadGame(slot = 'auto'): GameState | null {
+export function loadGame(slot = 'auto'): AdventureState | null {
   const raw = safeGet(`${KEY}.${slot}`);
   if (!raw) return null;
   try {
-    const s = JSON.parse(raw) as GameState;
+    const s = JSON.parse(raw) as AdventureState;
     if (s.version !== SAVE_VERSION) return null;
-    s.pending ??= [];
-    s.dialogueSeen ??= [];
     return s;
   } catch {
     return null;
@@ -80,6 +68,9 @@ export function deleteSave(slot: string) {
 const SETTINGS_KEY = 'gamb1t.settings';
 export interface Settings {
   quality: 'low' | 'medium' | 'high';
+  clashes: 'all' | 'big' | 'off';
+  sensitivity: number;
+  invertY: boolean;
   music: number;
   sfx: number;
   ink: boolean;
@@ -87,7 +78,7 @@ export interface Settings {
   showCoords: boolean;
   reduceMotion: boolean;
 }
-export const DEFAULT_SETTINGS: Settings = { quality: 'high', music: 0.5, sfx: 0.7, ink: true, cutscenes: 'all', showCoords: false, reduceMotion: false };
+export const DEFAULT_SETTINGS: Settings = { quality: 'high', clashes: 'all', sensitivity: 1, invertY: false, music: 0.5, sfx: 0.7, ink: true, cutscenes: 'all', showCoords: false, reduceMotion: false };
 
 export function loadSettings(): Settings {
   try {

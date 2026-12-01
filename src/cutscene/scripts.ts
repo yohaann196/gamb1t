@@ -180,7 +180,7 @@ export function battleEndCutscene(hero: Actor, foe: Actor, result: 'win' | 'loss
   };
 }
 
-export function relicCutscene(hero: Actor, relic: Relic): CutsceneScript {
+export function relicCutscene(hero: Actor, relic: Pick<Relic, 'id' | 'name' | 'color' | 'effectText' | 'crown'>): CutsceneScript {
   return {
     id: `relic-${relic.id}`,
     accent: relic.color,
@@ -239,38 +239,165 @@ export function rivalDefeatedCutscene(hero: Actor, rival: Legend): CutsceneScrip
   };
 }
 
-export function prologueCutscene(hero: Legend): CutsceneScript {
+export function prologueCutscene(hero: Actor): CutsceneScript {
   return {
     id: 'prologue',
     accent: hero.color,
     shots: [
-      { type: 'title', text: 'THE REALM OF SIXTY-FOUR', sub: 'Where kingdoms are won on the board', color: '#ffd166', bg: 'dark', duration: 2.6 },
-      { type: 'panels', layout: 'single', duration: 3.2, panels: [{ piece: 'k', pieceColor: 'w', bg: 'gold', caption: 'The Grandmaster\'s Crown has shattered into seven shards. Without it, the legends of the board have turned on one another.' }] },
-      { type: 'panels', layout: 'split', duration: 3, panels: [{ portrait: hero.portrait, expr: 'determined', crop: 'bust', bg: 'radial', bgColor: hero.color, caption: `${hero.name}, ${hero.title}` }, { portrait: hero.portrait, expr: 'determined', crop: 'eyes', bg: 'speed', sfx: '始' }] },
-      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'determined', text: 'Every square of this world will be mine. Train the troops. Find the shards. Checkmate every crown.', side: 'left', bg: 'tone' },
+      { type: 'title', text: 'THE REALM OF SIXTY-FOUR', sub: 'Seven thrones. Seven crowned legends.', color: '#ffd166', bg: 'dark', duration: 2.8 },
+      { type: 'panels', layout: 'single', duration: 3.4, panels: [{ piece: 'k', pieceColor: 'w', bg: 'gold', caption: 'When the Crown of Sixty-Four shattered, seven legends each seized a shard of its power and raised a throne. For an age, no one has dared challenge them.' }] },
+      { type: 'panels', layout: 'triple', duration: 3.2, shake: 4, panels: [
+        { portrait: hero.portrait, expr: 'determined', crop: 'bust', bg: 'radial', bgColor: hero.color, caption: 'Until now.' },
+        { portrait: hero.portrait, expr: 'smirk', crop: 'eyes', bg: 'speed' },
+        { piece: 'r', pieceColor: 'w', bg: 'flame', sfx: '挑戦' },
+      ] },
+      { type: 'impact', text: '下克上', sub: 'GOTHAMCHESS · SLAYER OF GRANDMASTERS', duration: 1.6 },
+      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'smirk', text: 'Ladies and gentlemen. Seven grandmasters. Seven thrones. One challenger. Let\'s go dethrone some legends.', side: 'left', bg: 'tone' },
     ],
   };
 }
 
-export function endingCutscene(hero: Legend, kind: string): CutsceneScript {
-  const TEXT: Record<string, [string, string, string]> = {
-    domination: ['WORLD CHAMPION', 'Every crown bows to yours. The board is united.', '王者'],
-    crown: ['THE CROWN RESTORED', 'Seven shards, one crown. The age of legends begins anew.', '王冠'],
-    alliance: ['THE GREAT ALLIANCE', 'Peace across the sixty-four. They will call it the Golden Era.', '同盟'],
-    legend: ['IMMORTAL', 'Every legend has fallen to you in single combat. No one alive can match you.', '伝説'],
-    defeat: ['CHECKMATE', 'Your last castle falls. The legends will remember your games.', '終局'],
-  };
-  const [title, sub, kanji] = TEXT[kind] ?? TEXT.domination;
-  const win = kind !== 'defeat';
+/** A crowned legend rises from their throne to face you. */
+export function bossIntroCutscene(hero: Actor, boss: Legend, realmName: string, final: boolean): CutsceneScript {
+  const sig = SIGNATURE[boss.id];
+  const rng = rngOf();
   return {
-    id: `ending-${kind}`,
-    accent: win ? '#ffd166' : '#c1121f',
+    id: `boss-${boss.id}`,
+    accent: boss.color,
     shots: [
-      { type: 'impact', text: kanji, sub: title, duration: 1.6 },
-      { type: 'panels', layout: 'triple', duration: 3.4, panels: [{ portrait: hero.portrait, expr: win ? 'smile' : 'sad', crop: 'bust', bg: win ? 'gold' : 'storm' }, { portrait: hero.portrait, expr: win ? 'smug' : 'grit', crop: 'eyes', bg: 'speed' }, { piece: 'k', pieceColor: win ? 'w' : 'b', bg: win ? 'sparkle' : 'dark' }] },
-      { type: 'title', text: title, sub, color: win ? '#ffd166' : '#ff5d73', bg: win ? 'gold' : 'blood', duration: 3.5 },
+      { type: 'impact', text: sig?.kanji ?? '王', sub: final ? 'THE KING OF SIXTY-FOUR' : `THE THRONE OF ${realmName.toUpperCase()}`, duration: 1.4 },
+      { type: 'title', text: boss.name.toUpperCase(), sub: boss.title, color: boss.color, bg: sig?.bg ?? 'dark', duration: 2.4 },
+      { type: 'panels', layout: 'triple', duration: 3.2, shake: 6, panels: [
+        { portrait: boss.portrait, expr: 'smirk', crop: 'bust', bg: 'radial', bgColor: boss.color, caption: sig?.caption },
+        { portrait: boss.portrait, expr: 'smug', crop: 'eyes', bg: sig?.bg ?? 'speed', sfx: 'ゴゴゴ' },
+        { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'speed', text: rng.pick(hero.lines?.greet ?? ['Let\'s play.']), speaker: hero.name },
+      ] },
+      { type: 'dialogue', speaker: boss.name, portrait: boss.portrait, expr: 'smirk', text: rng.pick(boss.lines.greet), side: 'right', bg: sig?.bg === 'flame' ? 'blood' : 'tone' },
+      { type: 'impact', text: 'VS', sub: `${hero.name.split('"')[1] ?? hero.name}  ×  ${boss.name}`, duration: 1.2 },
     ],
   };
+}
+
+/** The boss transforms: a new phase that bends the rules. */
+export function phaseCutscene(boss: Actor, phaseName: string, line: string, idx: number): CutsceneScript {
+  const kanji = ['覚醒', '本気', '最終'][Math.min(2, idx)];
+  return {
+    id: `phase-${phaseName}`,
+    accent: boss.color,
+    shots: [
+      { type: 'flash', color: '#ffffff', duration: 0.25 },
+      { type: 'impact', text: kanji, sub: `PHASE ${idx + 2} · ${phaseName.toUpperCase()}`, duration: 1.3 },
+      { type: 'panels', layout: 'diagonal', duration: 2.6, shake: 10, panels: [
+        { portrait: boss.portrait, expr: 'shout', crop: 'face', bg: 'flame', text: line, speaker: boss.name, sfx: 'ドドド' },
+        { portrait: boss.portrait, expr: 'angry', crop: 'eyes', bg: 'blood' },
+      ] },
+    ],
+  };
+}
+
+const TECH_STYLE: Record<string, { bg: 'gold' | 'ice' | 'storm' | 'flame' | 'sparkle' | 'speed' | 'radial'; piece: PieceType }> = {
+  oracle: { bg: 'gold', piece: 'b' },
+  threat: { bg: 'speed', piece: 'n' },
+  phantom: { bg: 'storm', piece: 'n' },
+  rally: { bg: 'ice', piece: 'r' },
+  timestop: { bg: 'flame', piece: 'q' },
+  freeze: { bg: 'ice', piece: 'b' },
+  summon: { bg: 'sparkle', piece: 'p' },
+};
+
+/** A short technique activation: shout the name, flash the kanji. */
+export function techniqueCutscene(hero: Actor, techName: string, kanji: string, id: string, short: boolean): CutsceneScript {
+  const st = TECH_STYLE[id] ?? { bg: 'radial', piece: 'k' };
+  const shots: Shot[] = [
+    { type: 'panels', layout: 'split', duration: short ? 1.1 : 1.6, shake: 5, panels: [
+      { portrait: hero.portrait, expr: 'shout', crop: 'face', bg: st.bg, text: `${techName}!`, speaker: hero.name },
+      { piece: st.piece, pieceColor: 'w', bg: 'radial', bgColor: hero.color, sfx: kanji },
+    ] },
+  ];
+  if (!short) shots.unshift({ type: 'flash', color: '#ffffff', duration: 0.2 });
+  return { id: `tech-${id}`, accent: hero.color, shots };
+}
+
+/** After the boss falls: they kneel; you choose to spare or absorb. */
+export function bossFallCutscene(hero: Actor, boss: Legend): CutsceneScript {
+  return {
+    id: `fall-${boss.id}`,
+    accent: boss.color,
+    shots: [
+      { type: 'impact', text: '下剋上', sub: `${boss.name.toUpperCase()} IS DETHRONED`, duration: 1.5 },
+      { type: 'panels', layout: 'split', duration: 3, panels: [
+        { portrait: boss.portrait, expr: 'sad', crop: 'bust', bg: 'dark', text: boss.lines.lose[0], speaker: boss.name },
+        { portrait: hero.portrait, expr: 'smirk', crop: 'face', bg: 'gold', text: hero.lines?.win?.[0] ?? 'Checkmate.', speaker: hero.name },
+      ] },
+      { type: 'panels', layout: 'single', duration: 2.6, panels: [{ relicColor: '#ffd166', bg: 'gold', caption: 'A shard of the Crown of Sixty-Four rises from the shattered throne.' }] },
+    ],
+  };
+}
+
+export function choiceAftermath(hero: Actor, boss: Legend, choice: 'spared' | 'absorbed', techName: string): CutsceneScript {
+  return choice === 'spared'
+    ? {
+        id: 'spared',
+        accent: '#9ad1ff',
+        shots: [
+          { type: 'dialogue', speaker: boss.name, portrait: boss.portrait, expr: 'smile', text: `${boss.lines.ally[0]} Take my technique, ${techName}. Use it well, challenger.`, side: 'right', bg: 'sky' },
+          { type: 'title', text: techName.toUpperCase(), sub: 'Technique learned', color: '#9ad1ff', bg: 'sky', duration: 2 },
+        ],
+      }
+    : {
+        id: 'absorbed',
+        accent: '#c1121f',
+        shots: [
+          { type: 'flash', color: '#ff2244', duration: 0.3 },
+          { type: 'panels', layout: 'split', duration: 2.4, shake: 8, panels: [
+            { portrait: boss.portrait, expr: 'shock', crop: 'face', bg: 'blood', text: 'W-what are you doing?!', speaker: boss.name },
+            { portrait: hero.portrait, expr: 'smug', crop: 'eyes', bg: 'flame', sfx: '吸収' },
+          ] },
+          { type: 'title', text: techName.toUpperCase(), sub: 'Technique absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.2 },
+        ],
+      };
+}
+
+export function heroDefeatCutscene(hero: Actor, foe: Actor | null): CutsceneScript {
+  return {
+    id: 'defeat',
+    accent: '#c1121f',
+    shots: [
+      { type: 'impact', text: '敗北', sub: 'YOU HAVE FALLEN', duration: 1.4 },
+      { type: 'panels', layout: 'diagonal', duration: 2.6, panels: [
+        { portrait: foe?.portrait ?? hero.portrait, expr: 'smug', crop: 'face', bg: 'blood', text: foe ? 'Is that all?' : undefined, speaker: foe?.name },
+        { portrait: hero.portrait, expr: 'grit', crop: 'eyes', bg: 'storm', caption: 'You awaken at the last shrine you rested at...' },
+      ] },
+    ],
+  };
+}
+
+export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'champion'): CutsceneScript {
+  const T = {
+    peacemaker: ['THE PEACEMAKER KING', 'You spared every legend. Seven former kings now sit at your round table, and the Sixty-Four knows peace.', '和'],
+    devourer: ['THE DEVOURER', 'You absorbed every crown. All the power of the board now burns inside one challenger. Who will dethrone you?', '覇'],
+    champion: ['THE NEW CHAMPION', 'Some legends you spared, some you consumed. The Crown is whole, and its new king is a streamer from Gotham.', '王'],
+  }[kind];
+  return {
+    id: `ending-${kind}`,
+    accent: '#ffd166',
+    shots: [
+      { type: 'impact', text: T[2], sub: T[0], duration: 1.8 },
+      { type: 'panels', layout: 'triple', duration: 3.6, panels: [
+        { portrait: hero.portrait, expr: kind === 'devourer' ? 'smug' : 'smile', crop: 'bust', bg: kind === 'devourer' ? 'blood' : 'gold' },
+        { portrait: hero.portrait, expr: 'smirk', crop: 'eyes', bg: 'speed' },
+        { piece: 'k', pieceColor: 'w', bg: 'sparkle', caption: 'The Crown of Sixty-Four is whole again.' },
+      ] },
+      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'smile', text: 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', side: 'left', bg: 'gold' },
+      { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4 },
+    ],
+  };
+}
+
+export function skirmishCutscene(hero: Actor, enemyName: string, won: boolean): CutsceneScript {
+  return won
+    ? { id: 'skirmish-win', accent: '#ffd166', shots: [{ type: 'impact', text: '撃破', sub: `${enemyName.toUpperCase()} SHATTERED`, duration: 1.0 }] }
+    : { id: 'skirmish-loss', accent: '#c1121f', shots: [{ type: 'panels', layout: 'single', duration: 1.6, shake: 6, panels: [{ portrait: hero.portrait, expr: 'grit', crop: 'eyes', bg: 'blood', sfx: 'ぐっ', caption: `The ${enemyName} strikes you!` }] }] };
 }
 
 export function eventCutscene(speaker: Actor, text: string, expr: 'smile' | 'angry' | 'smirk' | 'neutral' | 'sad' = 'neutral'): CutsceneScript {

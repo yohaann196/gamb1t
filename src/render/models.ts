@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon, toonUnique } from './toon';
 import { pieceGeometry } from './pieces';
-import type { PoiKind } from '../core/types';
+export type PoiKind = 'ruin' | 'shrine' | 'vault' | 'master' | 'cache' | 'obelisk';
 
 /** Procedural props: trees, rocks, castles, banners, POIs, units. No external assets. */
 

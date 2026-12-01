@@ -5,10 +5,14 @@ import { THEME_LABEL } from '../puzzles/puzzles';
 import { pieceUnicode } from '../chess/util';
 import { sfx } from '../audio/audio';
 import { useUI } from './store';
+import { Portrait } from './Portrait';
+import { HERO } from '../adventure/state';
 
+/** Skirmishes, meditations and trial studies: a puzzle framed as a fight. */
 export function PuzzleHUD() {
   const [, force] = useReducer((x) => x + 1, 0);
   useUI((s) => s.rev);
+  const adv = useUI((s) => s.adv)!;
   const [selected, setSelected] = useState<string | null>(null);
   const [targets, setTargets] = useState<Move[]>([]);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
@@ -27,16 +31,16 @@ export function PuzzleHUD() {
     const r = await pz.session.move(from, to, promotion);
     if (r === 'correct') {
       sfx('good');
-      setFeedback('✓ Correct!');
+      setFeedback('NICE!');
     } else if (r === 'solved') {
       sfx('win');
       setFeedback(null);
     } else if (r === 'wrong') {
       sfx('bad');
-      setFeedback(pz.session.status === 'failed' ? null : '✗ Not the move. Try again!');
+      setFeedback(pz.session.status === 'failed' ? null : 'MISSED! TRY AGAIN');
       if (pz.session.status !== 'failed') pz.stage.setPosition(pz.session.fen);
     }
-    setTimeout(() => setFeedback(null), 1400);
+    setTimeout(() => setFeedback(null), 1300);
   };
 
   useEffect(() => {
@@ -67,12 +71,7 @@ export function PuzzleHUD() {
     if (!pz) return;
     const { session, stage } = pz;
     const lm = session.lastMove;
-    stage.highlight({
-      selected,
-      targets: targets.filter((m) => !m.captured).map((m) => m.to),
-      captures: targets.filter((m) => m.captured).map((m) => m.to),
-      lastMove: lm ? [lm.from, lm.to] : null,
-    });
+    stage.highlight({ selected, targets: targets.filter((m) => !m.captured).map((m) => m.to), captures: targets.filter((m) => m.captured).map((m) => m.to), lastMove: lm ? [lm.from, lm.to] : null });
     stage.clearArrows();
     if (session.hint) stage.arrow(session.hint.from, session.hint.to, '#52d18a');
   });
@@ -80,35 +79,48 @@ export function PuzzleHUD() {
   if (!pz) return null;
   const { session } = pz;
   const s = session.status;
+  const total = session.solverMovesTotal;
+  const enemyHp = 1 - session.solverMovesDone / Math.max(1, total);
   const themes = session.puzzle.themes.filter((t) => THEME_LABEL[t] && !['oneMove', 'short', 'long', 'veryLong', 'opening', 'middlegame'].includes(t));
   return (
     <>
-      <div className="panel interactive" style={{ position: 'fixed', top: 14, left: '50%', transform: 'translateX(-50%)', padding: '12px 22px', textAlign: 'center', minWidth: 360, zIndex: 10 }}>
-        <div className="title-font gold-text" style={{ fontSize: 22 }}>{pz.title}</div>
-        <div style={{ fontSize: 13 }}>{pz.subtitle}</div>
-        <div style={{ marginTop: 6, fontSize: 14, fontWeight: 700 }}>
-          {s === 'intro' || s === 'opponent' ? 'Watch…' : s === 'player' ? `${session.solver === 'w' ? 'White' : 'Black'} to move — find the best move` : ''}
-          {session.puzzle.intro && <div style={{ fontWeight: 400, fontStyle: 'italic', fontSize: 12.5, maxWidth: 420, margin: '4px auto 0' }}>{session.puzzle.intro}</div>}
+      <div className="fg-header">
+        <div className="fighter active">
+          <div className="fighter-portrait" style={{ borderColor: HERO.color }}>
+            <Portrait spec={HERO.portrait} expr="determined" size={74} />
+          </div>
+          <div className="fighter-body">
+            <div className="fighter-name">{HERO.short}</div>
+            <div className="hpbar"><div className="hp-fill" style={{ width: `${(adv.hero.hp / adv.hero.maxHp) * 100}%`, background: `linear-gradient(90deg, ${HERO.color}, #fff)` }} /></div>
+            <div className="muted" style={{ fontSize: 11 }}>{session.retries > 0 ? `${session.retries} retry left` : 'One chance'}</div>
+          </div>
         </div>
-        <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
-          Rated ~{session.puzzle.rating} · {session.solverMovesDone}/{session.solverMovesTotal} moves
-          {session.retries > 0 && ` · ${session.retries} retry left`}
-          {session.message && <div className="gold-text">{session.message}</div>}
+        <div className="fg-center">
+          <div className="fg-turn">{s === 'player' ? `${session.solver === 'w' ? 'WHITE' : 'BLACK'} TO STRIKE` : s === 'intro' || s === 'opponent' ? '…' : ''}</div>
+          <div className="fg-terrain">{pz.subtitle}</div>
+        </div>
+        <div className="fighter right">
+          <div className="fighter-portrait enemy-piece" style={{ borderColor: '#ff3355' }}>
+            <span>{pieceUnicode(pz.enemy?.piece ?? 'k', session.solver === 'w' ? 'b' : 'w')}</span>
+          </div>
+          <div className="fighter-body">
+            <div className="fighter-name">{pz.title}</div>
+            <div className="hpbar"><div className="hp-fill" style={{ width: `${enemyHp * 100}%`, background: 'linear-gradient(90deg, #ff3355, #fff)' }} /></div>
+            <div className="muted" style={{ fontSize: 11 }}>Rated ~{session.puzzle.rating} · {total} blow{total > 1 ? 's' : ''} to win</div>
+          </div>
         </div>
       </div>
-      {feedback && (
-        <div style={{ position: 'fixed', top: '42%', left: '50%', transform: 'translate(-50%,-50%)', fontFamily: 'Bangers', fontSize: 64, color: feedback.startsWith('✓') ? '#52d18a' : '#ff5d73', textShadow: '4px 4px 0 #000', zIndex: 20, pointerEvents: 'none', animation: 'popin .25s' }}>
-          {feedback}
-        </div>
-      )}
+      {session.puzzle.intro && <div className="study-intro">{session.puzzle.intro}</div>}
+      {session.message && <div className="study-intro gold-text">{session.message}</div>}
+      {feedback && <div className="feedback" style={{ color: feedback === 'NICE!' ? '#52d18a' : '#ff5d73' }}>{feedback}</div>}
       {(s === 'solved' || s === 'failed') && (
-        <div className="modal-backdrop" style={{ background: 'rgba(8,5,14,0.35)' }}>
-          <div className="modal panel" style={{ textAlign: 'center', width: 440 }}>
-            <div style={{ fontFamily: 'Bangers', fontSize: 64, color: s === 'solved' ? '#52d18a' : '#ff5d73', textShadow: '4px 4px 0 #000' }}>{s === 'solved' ? 'SOLVED!' : 'FAILED'}</div>
+        <div className="modal-backdrop" style={{ background: 'rgba(8,5,14,0.3)' }}>
+          <div className="modal panel result" style={{ textAlign: 'center', width: 440 }}>
+            <div className="result-title" style={{ color: s === 'solved' ? '#52d18a' : '#ff5d73' }}>{s === 'solved' ? 'VICTORY' : 'DEFEATED'}</div>
             {themes.length > 0 && <div className="muted" style={{ fontSize: 13 }}>{themes.map((t) => THEME_LABEL[t]).join(' · ')}</div>}
             {s === 'failed' && (
-              <button className="btn small" style={{ marginTop: 10 }} onClick={() => { pz.session.showSolution(); }}>
-                Show the next solution move
+              <button className="btn small" style={{ marginTop: 10 }} onClick={() => pz.session.showSolution()}>
+                Show the winning move
               </button>
             )}
             <div style={{ marginTop: 16 }}>
@@ -132,7 +144,7 @@ export function PuzzleHUD() {
         </div>
       )}
       <div className="interactive" style={{ position: 'fixed', right: 14, bottom: 14, zIndex: 10 }}>
-        <button className="btn" disabled={s !== 'player'} onClick={() => { if (confirm('Give up this puzzle?')) { session.status = 'failed'; force(); } }}>
+        <button className="btn" disabled={s !== 'player'} onClick={() => { if (confirm('Give up this fight?')) { session.status = 'failed'; force(); } }}>
           Give up
         </button>
       </div>

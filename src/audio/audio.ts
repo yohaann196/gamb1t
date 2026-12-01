@@ -84,7 +84,7 @@ function noise(dur: number, gain: number, filterFreq: number, when = 0, type: Bi
 
 export type SfxName =
   | 'move' | 'capture' | 'check' | 'impact' | 'whoosh' | 'sting' | 'flash' | 'click' | 'win' | 'lose'
-  | 'relic' | 'turn' | 'march' | 'error' | 'good' | 'bad' | 'hover' | 'promote';
+  | 'relic' | 'turn' | 'march' | 'error' | 'good' | 'bad' | 'hover' | 'promote' | 'step';
 
 export function sfx(name: SfxName) {
   const c = ac();
@@ -150,6 +150,9 @@ export function sfx(name: SfxName) {
       break;
     case 'bad':
       tone(300, 0.25, 'sawtooth', 0.12, 0, 150);
+      break;
+    case 'step':
+      noise(0.05, 0.12, 700 + Math.random() * 400);
       break;
     case 'promote':
       [523.2, 784, 1046.5].forEach((f, i) => tone(f, 0.4, 'sine', 0.2, i * 0.06));

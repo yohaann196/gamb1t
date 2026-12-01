@@ -127,17 +127,23 @@ export function enterWorld(fresh = false) {
   if (puzzle && runtime.stage === puzzle.stage) puzzle.stage.dispose();
   if (runtime.stage && runtime.stage !== world && !(runtime.stage instanceof BattleStage) && !(runtime.stage instanceof DungeonStage)) runtime.stage.dispose?.();
   if (runtime.stage instanceof BattleStage && runtime.stage !== battle?.stage && runtime.stage !== puzzle?.stage) runtime.stage.dispose();
+  const cbs = {
+    onPrompt: (_e: WorldEntity | null, label: string | null) => ui().set({ prompt: label }),
+    onInteract: (e: WorldEntity) => interact(e),
+    onEnemyContact: (e: WorldEntity, ambush: boolean) => enemyContact(e, ambush),
+    onRegion: (r: { id: BiomeId }) => enterRegion(r.id),
+    onBlocked: (msg: string) => ui().toast(msg, 'bad'),
+  };
   if (!world || fresh) {
-    if (world) world.dispose();
-    ui().set({ busy: 'Entering the realm...' });
-    world = new OpenWorldStage(s, {
-      onPrompt: (_e, label) => ui().set({ prompt: label }),
-      onInteract: (e) => interact(e),
-      onEnemyContact: (e, ambush) => enemyContact(e, ambush),
-      onRegion: (r) => enterRegion(r.id),
-      onBlocked: (msg) => ui().toast(msg, 'bad'),
-    });
-    ui().set({ busy: null });
+    if (titleWorld) {
+      world = titleWorld;
+      titleWorld = null;
+      world.beginPlay(s, cbs);
+    } else {
+      ui().set({ busy: 'Entering the realm...' });
+      world = new OpenWorldStage(s, cbs);
+      ui().set({ busy: null });
+    }
   } else world.refresh(s);
   world.frozen = false;
   runtime.setStage(world);
@@ -145,6 +151,17 @@ export function enterWorld(fresh = false) {
   const reg = regionAt(s.hero.x, s.hero.z);
   playMusic(reg.music);
   if (!playClock) playClock = window.setInterval(() => ui().adv && ui().screen !== 'title' && (ui().adv!.stats.playMinutes += 1), 60000);
+}
+
+let titleWorld: OpenWorldStage | null = null;
+
+/** The title screen's cinematic flyover of the realm (also pre-warms the world). */
+export function getTitleWorld(): OpenWorldStage {
+  if (!titleWorld) {
+    const dummy = newAdventure({ rating: 1000, difficulty: 'knight', seed: 1 });
+    titleWorld = new OpenWorldStage(dummy, { onPrompt() {}, onInteract() {}, onEnemyContact() {}, onRegion() {}, onBlocked() {} }, { attract: true });
+  }
+  return titleWorld;
 }
 
 export function quitToTitle() {
@@ -366,6 +383,7 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
         s.hero.ki = Math.min(100, s.hero.ki + 15);
         s.insight += 2;
         ui().toast(`${enemy.name} shattered!  +${g} gold · +15 Ki`, 'good');
+        setTimeout(() => world?.shatter(e.x, e.z), 300);
       } else {
         s.stats.losses++;
         s.defeated.push(e.id);
@@ -400,6 +418,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     orientation: info.playerColor,
     seed: info.seed,
     night: info.kind === 'final',
+    theme: regionAt(s.hero.x, s.hero.z).id,
   });
   if (info.skyPreset) stage.setSkyPreset(info.skyPreset);
   const ranks = typeRanks(s.retinue);
@@ -706,7 +725,7 @@ export async function openPuzzle(opts: { puzzle?: Puzzle; target?: number; piece
     pickPuzzle(opts.target ?? s.rating, { piece: opts.piece, seen: s.seenPuzzles, rng: new Rng(hashString(`${s.stats.puzzles}-${Date.now()}`)), minMoves: opts.minMoves });
   s.seenPuzzles = [...s.seenPuzzles.slice(-500), p.id];
   const session = new PuzzleSession(p, (opts.retries ?? 0) + fx().retry);
-  const stage = new BattleStage({ terrain: opts.terrain ?? 'plains', whiteColor: session.solver === 'w' ? HERO.color : '#6d6875', blackColor: session.solver === 'b' ? HERO.color : '#6d6875', orientation: session.solver, seed: hashString(p.id) });
+  const stage = new BattleStage({ terrain: opts.terrain ?? 'plains', whiteColor: session.solver === 'w' ? HERO.color : '#6d6875', blackColor: session.solver === 'b' ? HERO.color : '#6d6875', orientation: session.solver, seed: hashString(p.id), theme: dungeon ? undefined : regionAt(s.hero.x, s.hero.z).id });
   stage.setPosition(p.fen);
   const clashMode = ui().settings.clashes;
   session.onAnimate = (m) =>

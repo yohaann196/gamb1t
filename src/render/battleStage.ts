@@ -5,6 +5,7 @@ import { pieceGeometry, PIECE_HEIGHT } from './pieces';
 import { NO_INK_LAYER, toon, toonUnique } from './toon';
 import { buildSky, SKY_PRESETS } from './sky';
 import { cactusGeometry, peakGeometry, reedGeometry, rockGeometry, treeGeometry } from './models';
+import { darkTreeGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry } from './adventureModels';
 import { Rng } from '../core/rng';
 import { disposeScene } from './dispose';
 
@@ -23,6 +24,8 @@ export interface BattleStageOptions {
   night?: boolean;
   /** decorative/title mode: no interaction, slow orbit */
   showcase?: boolean;
+  /** open-world realm the fight takes place in (dresses the arena) */
+  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel';
 }
 
 const FILES = 'abcdefgh';
@@ -190,7 +193,8 @@ export class BattleStage implements Stage {
     const t = this.opts.terrain;
     const rng = new Rng(this.opts.seed);
     const groundCol: Record<BattleTerrain, string> = { plains: '#8fc85f', forest: '#5f9e4b', mountain: '#9aa070', marsh: '#6e8f63', desert: '#e3bf74', snow: '#eef3fa' };
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), toon(groundCol[t]));
+    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c' };
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), toon(themeGround[this.opts.theme ?? ''] ?? groundCol[t]));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.92;
     ground.receiveShadow = true;
@@ -212,7 +216,35 @@ export class BattleStage implements Stage {
       im.receiveShadow = true;
       this.scene.add(im);
     };
-    switch (t) {
+    const theme = this.opts.theme;
+    if (theme === 'sakura') {
+      place(sakuraTreeGeometry(), 40, 10, 34, 1.4, 2.4);
+    } else if (theme === 'forest') {
+      place(darkTreeGeometry(), 70, 9, 32, 1.6, 2.8);
+      place(mushroomGeometry(), 40, 8.5, 16, 2, 4);
+    } else if (theme === 'volcano') {
+      place(lavaRockGeometry(), 50, 8.5, 34, 1.5, 4);
+      place(peakGeometry(false), 10, 24, 44, 14, 26);
+      const glow = new THREE.PointLight('#ff6b2b', 120, 40);
+      glow.position.set(0, 6, -14);
+      this.scene.add(glow);
+    } else if (theme === 'citadel') {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 10, 8), toon('#4b4660'));
+        pil.position.set(Math.cos(a) * 15, 4, Math.sin(a) * 15);
+        pil.castShadow = true;
+        this.scene.add(pil);
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+        crown.position.set(Math.cos(a) * 15, 9.8, Math.sin(a) * 15);
+        crown.layers.set(NO_INK_LAYER);
+        crown.name = 'fire';
+        this.scene.add(crown);
+      }
+    }
+    if (theme && ['sakura', 'forest', 'volcano', 'citadel'].includes(theme)) {
+      /* themed arenas replace the generic terrain dressing */
+    } else switch (t) {
       case 'forest':
         place(treeGeometry('broad'), 70, 9, 30, 5, 9);
         place(treeGeometry('pine'), 50, 10, 34, 5, 10);
@@ -270,7 +302,8 @@ export class BattleStage implements Stage {
     }
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pcol = t === 'snow' ? '#ffffff' : t === 'desert' ? '#f4d58d' : t === 'marsh' ? '#c6ff7a' : t === 'forest' ? '#ffe08a' : t === 'mountain' ? '#ffffff' : '#fff7c2';
+    const themePcol: Record<string, string> = { sakura: '#ffb7d0', volcano: '#ff8a3d', citadel: '#ffd166', forest: '#9dff8a' };
+    const pcol = themePcol[this.opts.theme ?? ''] ?? (t === 'snow' ? '#ffffff' : t === 'desert' ? '#f4d58d' : t === 'marsh' ? '#c6ff7a' : t === 'forest' ? '#ffe08a' : t === 'mountain' ? '#ffffff' : '#fff7c2');
     this.ambientParticles = new THREE.Points(pg, new THREE.PointsMaterial({ color: pcol, size: t === 'snow' ? 0.12 : 0.07, transparent: true, opacity: 0.85, depthWrite: false }));
     this.ambientParticles.layers.set(NO_INK_LAYER);
     this.scene.add(this.ambientParticles);

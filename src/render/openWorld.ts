@@ -8,7 +8,7 @@ import {
   beacon, buildArena, buildBarrier, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
   darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
 } from './adventureModels';
-import { biomeOf, getWorld, GRID, HALF, heightAt, REGION_BY_ID, REGIONS, regionAt, slopeAt, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
+import { biomeOf, getWorld, GRID, HALF, heightAt, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
 import { HERO, type AdventureState } from '../adventure/state';
 import { LEGEND_BY_ID } from '../data/legends';
 import { Rng } from '../core/rng';
@@ -69,7 +69,7 @@ export class OpenWorldStage implements Stage {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1600);
   private state: AdventureState;
-  private cb: OpenWorldCallbacks;
+  cb: OpenWorldCallbacks;
   private sky = buildSky(SKY_PRESETS.day, 900);
   private sun = new THREE.DirectionalLight('#fff1d6', 1.9);
   private hemi = new THREE.HemisphereLight('#d8ecff', '#4a3f35', 0.9);
@@ -102,6 +102,10 @@ export class OpenWorldStage implements Stage {
   /** blocks movement (menus, cutscenes) */
   frozen = false;
   private invuln = 0;
+  private stepT = 0;
+  private shards: { m: THREE.Mesh; v: THREE.Vector3; life: number }[] = [];
+  /** title-screen flyover: no hero, slow orbiting camera */
+  attract = false;
 
   // camera
   yaw = Math.PI;
@@ -114,7 +118,7 @@ export class OpenWorldStage implements Stage {
   private prompt: WorldEntity | null = null;
   private time = 0;
 
-  constructor(state: AdventureState, cb: OpenWorldCallbacks) {
+  constructor(state: AdventureState, cb: OpenWorldCallbacks, opts?: { attract?: boolean }) {
     this.state = state;
     this.cb = cb;
     const w = getWorld();
@@ -147,6 +151,15 @@ export class OpenWorldStage implements Stage {
 
     this.hero = new HeroModel(HERO.portrait, HERO.color);
     this.hero.attach(this.scene);
+    this.attract = !!opts?.attract;
+    if (this.attract) {
+      this.sky.setPreset(SKY_PRESETS.dusk);
+      this.fogTarget.set('#ffc9a8');
+      this.fogColor.set('#ffc9a8');
+      (this.scene.fog as THREE.Fog).color.set('#ffc9a8');
+      (this.scene.fog as THREE.Fog).far = 900;
+      this.sun.color.set('#ffc08a');
+    }
     this.pos.set(state.hero.x, heightAt(state.hero.x, state.hero.z), state.hero.z);
     this.facing = state.hero.yaw;
     this.yaw = state.hero.yaw + Math.PI;
@@ -330,6 +343,7 @@ export class OpenWorldStage implements Stage {
     const avoid = w.entities.map((e) => ({ x: e.x, z: e.z, r: e.kind === 'boss' ? 30 : e.kind === 'dungeon' ? 9 : e.kind === 'shrine' ? 7 : 4 }));
     const blocked = (x: number, z: number) => {
       if (Math.hypot(x, z) < 100) return true;
+      if (Math.hypot(x - START_POS[0], z - START_POS[1]) < 26) return true;
       for (const a of avoid) if (Math.abs(a.x - x) < a.r && Math.abs(a.z - z) < a.r && Math.hypot(a.x - x, a.z - z) < a.r) return true;
       return false;
     };
@@ -502,7 +516,17 @@ export class OpenWorldStage implements Stage {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.particles = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.25, transparent: true, opacity: 0.85, depthWrite: false }));
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const x = c.getContext('2d')!;
+    const grd = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = grd;
+    x.fillRect(0, 0, 32, 32);
+    const tex = new THREE.CanvasTexture(c);
+    this.particles = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.25, map: tex, transparent: true, opacity: 0.9, depthWrite: false }));
     this.particles.layers.set(NO_INK_LAYER);
     this.particles.frustumCulled = false;
     this.scene.add(this.particles);
@@ -555,6 +579,34 @@ export class OpenWorldStage implements Stage {
     }
     this.barrier.visible = state.shards.length < 6;
     (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 1;
+  }
+
+  /** Shatter effect where a warrior fell. */
+  shatter(x: number, z: number, color = '#3b3346') {
+    const y = heightAt(x, z) + 1.2;
+    const mat = toon(color);
+    for (let i = 0; i < 26; i++) {
+      const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.15 + Math.random() * 0.25), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      this.scene.add(m);
+      this.shards.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 8, 4 + Math.random() * 6, (Math.random() - 0.5) * 8), life: 1.4 });
+    }
+  }
+
+  /** Leave title-screen flyover mode and hand control to the hero. */
+  beginPlay(state: AdventureState, cb: OpenWorldCallbacks) {
+    this.attract = false;
+    this.cb = cb;
+    this.hero.root.visible = true;
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -45;
+    sc.right = sc.top = 45;
+    sc.updateProjectionMatrix();
+    (this.scene.fog as THREE.Fog).far = 420;
+    this.camera.fov = 60;
+    this.refresh(state);
+    this.teleport(state.hero.x, state.hero.z, state.hero.yaw);
   }
 
   teleport(x: number, z: number, yaw?: number) {
@@ -731,6 +783,7 @@ export class OpenWorldStage implements Stage {
     this.time = time;
     dt = Math.min(dt, 0.05);
     const s = this.state;
+    if (this.attract) return this.updateAttract(dt, time);
     // --- movement
     const dir = this.frozen ? new THREE.Vector3() : this.inputDir();
     const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft')) && dir.lengthSq() > 0 && this.stamina > 2;
@@ -813,6 +866,13 @@ export class OpenWorldStage implements Stage {
       this.grounded = true;
     } else if (this.pos.y > ground + 0.3) this.grounded = false;
     this.speed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.grounded && this.speed > 1 && this.rollT <= 0) {
+      this.stepT -= dt * (this.sprinting ? 1.6 : 1.15);
+      if (this.stepT <= 0) {
+        this.stepT = 0.32;
+        sfx('step');
+      }
+    }
     if (this.strikeT > 0) this.strikeT -= dt;
     if (this.invuln > 0) this.invuln -= dt;
 
@@ -862,10 +922,12 @@ export class OpenWorldStage implements Stage {
       const sunCol: Record<string, string> = { meadow: '#fff1d6', sakura: '#ffe4ec', forest: '#b9c8ff', snow: '#e6f0ff', volcano: '#ff9a5a', marsh: '#d8e6c8', desert: '#ffd49a', citadel: '#c9c2ff' };
       this.sun.color.set(sunCol[reg.id]);
       const pm = this.particles.material as THREE.PointsMaterial;
-      const pc: Record<string, [string, number]> = { sakura: ['#ffb7d0', 0.35], snow: ['#ffffff', 0.3], volcano: ['#ff8a3d', 0.22], forest: ['#9dff8a', 0.18], marsh: ['#d8f0a8', 0.2], desert: ['#f4d58d', 0.15], meadow: ['#fff7c2', 0.14], citadel: ['#c9b8ff', 0.2] };
+      const pc: Record<string, [string, number]> = { sakura: ['#ffb7d0', 0.28], snow: ['#ffffff', 0.26], volcano: ['#ff8a3d', 0.2], forest: ['#9dff8a', 0.2], marsh: ['#d8f0a8', 0.18], desert: ['#f4d58d', 0.12], meadow: ['#fff7c2', 0.12], citadel: ['#c9b8ff', 0.18] };
       pm.color.set(pc[reg.id][0]);
       pm.size = pc[reg.id][1];
-      this.cb.onRegion(reg);
+      const hemiGround: Record<string, string> = { meadow: '#5a6a3a', sakura: '#7a5a6a', forest: '#2a2440', snow: '#a8b6cc', volcano: '#3a1208', marsh: '#3a4a30', desert: '#a0783a', citadel: '#3a3460' };
+      this.hemi.groundColor.set(hemiGround[reg.id]);
+      if (!this.attract) this.cb.onRegion(reg);
     }
     this.fogColor.lerp(this.fogTarget, Math.min(1, dt * 1.5));
     (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
@@ -902,6 +964,25 @@ export class OpenWorldStage implements Stage {
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = time;
     const bp = (this.barrier.material as THREE.ShaderMaterial).uniforms.power;
     bp.value += (1 - bp.value) * Math.min(1, dt * 2);
+
+    // --- shards
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const sh = this.shards[i];
+      sh.life -= dt;
+      sh.v.y -= 20 * dt;
+      sh.m.position.addScaledVector(sh.v, dt);
+      sh.m.rotation.x += dt * 8;
+      const g = heightAt(sh.m.position.x, sh.m.position.z);
+      if (sh.m.position.y < g) {
+        sh.m.position.y = g;
+        sh.v.multiplyScalar(0.4);
+      }
+      if (sh.life <= 0) {
+        this.scene.remove(sh.m);
+        sh.m.geometry.dispose();
+        this.shards.splice(i, 1);
+      }
+    }
 
     // --- enemies
     for (const en of this.enemies) {
@@ -979,6 +1060,31 @@ export class OpenWorldStage implements Stage {
       this.prompt = best;
       this.cb.onPrompt(best, best ? this.promptLabel(best) : null);
     }
+  }
+
+  private updateAttract(dt: number, time: number) {
+    const a = time * 0.035 + 1.2;
+    const R = 175;
+    const target = new THREE.Vector3(0, 34, 0);
+    this.camera.position.set(Math.cos(a) * R, 70 + Math.sin(time * 0.05) * 8, Math.sin(a) * R);
+    this.camera.fov = 52;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(target);
+    this.hero.root.visible = false;
+    this.sky.position.copy(this.camera.position);
+    this.sky.tick(time);
+    this.sun.position.copy(target).add(tmp.set(40, 90, 25));
+    this.sun.target.position.copy(target);
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== 140) {
+      sc.left = sc.bottom = -140;
+      sc.right = sc.top = 140;
+      sc.updateProjectionMatrix();
+    }
+    for (const x of this.animated) if (x.mat.uniforms.time) x.mat.uniforms.time.value = time;
+    for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = time;
+    for (const en of this.enemies) en.g.visible = false;
+    void dt;
   }
 
   private isInteractive(e: WorldEntity) {

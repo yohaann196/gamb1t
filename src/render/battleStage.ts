@@ -67,7 +67,7 @@ export class BattleStage implements Stage {
   constructor(opts: BattleStageOptions) {
     this.opts = opts;
     this.matsW = toonUnique('#e6d9bf');
-    this.matsB = toonUnique('#3a3346');
+    this.matsB = toonUnique('#4a4159');
     this.ringW = toonUnique(opts.whiteColor, opts.whiteColor, 0.25);
     this.ringB = toonUnique(opts.blackColor, opts.blackColor, 0.25);
 
@@ -77,7 +77,7 @@ export class BattleStage implements Stage {
     this.scene.add(this.sky);
     this.scene.background = new THREE.Color(preset.horizon);
     this.scene.fog = new THREE.Fog(preset.horizon, opts.terrain === 'marsh' ? 14 : 30, opts.terrain === 'marsh' ? 45 : 90);
-    const hemi = new THREE.HemisphereLight(opts.night ? '#7c8cff' : '#d6ecff', '#5a4a3a', opts.night ? 0.8 : 1.2);
+    const hemi = new THREE.HemisphereLight(opts.night ? '#9aa8ff' : '#d6ecff', '#5a4a3a', opts.night ? 1.1 : 1.2);
     this.scene.add(hemi);
     this.sun.position.set(6, 14, 5);
     this.sun.castShadow = true;
@@ -90,7 +90,10 @@ export class BattleStage implements Stage {
     sc.far = 40;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
-    if (opts.night) this.sun.intensity = 1.2;
+    if (opts.night) {
+      this.sun.intensity = 1.6;
+      this.sun.color.set('#c7d2fe');
+    }
     this.scene.add(this.sun);
 
     this.buildBoard();

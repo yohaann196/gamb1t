@@ -458,7 +458,7 @@ async function onBattleEnd(r: SessionResult) {
   await playCutscene(battleEndCutscene(playerActor(s), foeActor(s, info), r.result, r.reason));
   if (info.kind === 'duel') {
     const p = player(s);
-    const opp = faction(s, info.defender)!;
+    const opp = faction(s, info.attacker === p.id ? info.defender : info.attacker)!;
     const score = r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0;
     const delta = updateRating(p, opp.rating, score, 32);
     updateRating(opp, p.rating, 1 - score, 16);
@@ -557,6 +557,11 @@ export function startDuel(fid: string) {
     seed: hashString(`duel-${s.turn}-${fid}`),
     notes: ['An honour duel: full armies, no land at stake. Win to earn their respect.'],
   };
+  // the attacker always plays White
+  if (info.playerColor === 'b') {
+    info.attacker = fid;
+    info.defender = p.id;
+  }
   ui().set({ modal: null, modalStack: [] });
   fightBattle(info);
 }

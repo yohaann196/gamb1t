@@ -67,7 +67,7 @@ async function playGame(eng, seen) {
   let prevEval = null; // eval (side to move) of current position before move
   for (let ply = 0; ply < 160 && !g.isGameOver(); ply++) {
     const fen = g.fen();
-    const lines = await eng.analyse(fen, { depth: 9, multipv: 4 });
+    const lines = await eng.analyse(fen, { depth: 8, multipv: 4 });
     if (!lines.length) break;
     const evalHere = scoreValue(lines[0]);
     let moveUci;
@@ -84,8 +84,10 @@ async function playGame(eng, seen) {
     const before = fen;
     const mv = g.move(uciToObj(moveUci));
     if (!mv) break;
-    // Puzzle check: the mover (opponent) was not already lost, now solver has a unique win.
-    if (evalHere > -250 && evalHere < 600 && !g.isGameOver()) {
+    // Puzzle check: the mover (opponent) was not already lost, and likely just blundered.
+    const chosen = lines.find((l) => l.move === moveUci);
+    const likelyBlunder = moveUci !== lines[0].move && (!chosen || scoreValue(lines[0]) - scoreValue(chosen) >= 150);
+    if (likelyBlunder && evalHere > -250 && evalHere < 600 && !g.isGameOver()) {
       const p = await tryExtract(eng, before, moveUci, -evalHere);
       if (p && !seen.has(p.fen + p.moves[0])) {
         seen.add(p.fen + p.moves[0]);

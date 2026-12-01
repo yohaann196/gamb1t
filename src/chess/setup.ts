@@ -30,6 +30,8 @@ export interface SetupInput {
 
 export interface BattleSetup {
   fen: string;
+  /** pieces absent from their home squares (wounded troops), for ghost rendering */
+  absent: { sq: string; type: PieceType; color: 'w' | 'b' }[];
   /** Map from board square → troop slot id, for each side; used to know which troop got captured. */
   squareToSlot: Record<string, string>;
   notes: string[];
@@ -165,7 +167,8 @@ export function buildBattle(input: SetupInput): BattleSetup {
 
   const squareToSlot: Record<string, string> = {};
   for (const [sq, p] of Object.entries(board)) squareToSlot[sq] = `${p.color}:${p.slot}`;
-  return { fen, squareToSlot, notes };
+  const absent = removed.map((r) => ({ sq: r.sq, type: r.piece.type, color: r.piece.color }));
+  return { fen, squareToSlot, notes, absent };
 }
 
 function isSafeStart(fen: string): boolean {

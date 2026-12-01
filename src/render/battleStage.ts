@@ -431,6 +431,47 @@ export class BattleStage implements Stage {
     if (opts.hover) this.disc(opts.hover, '#ffffff', 0.15);
   }
 
+  private ghosts: THREE.Group | null = null;
+
+  /** Translucent red "wounded" pieces on the home squares of absent troops. */
+  showGhosts(list: { sq: string; type: PieceType; color: 'w' | 'b' }[]) {
+    if (this.ghosts) this.scene.remove(this.ghosts);
+    this.ghosts = new THREE.Group();
+    for (const gh of list) {
+      const mat = new THREE.MeshBasicMaterial({ color: gh.color === 'w' ? '#ff8a9a' : '#c084fc', transparent: true, opacity: 0.28, depthWrite: false });
+      const m = new THREE.Mesh(pieceGeometry(gh.type), mat);
+      m.position.copy(squareToXZ(gh.sq));
+      if (gh.type === 'n') m.rotation.y = gh.color === 'w' ? Math.PI - 0.5 : 0.5;
+      m.layers.set(NO_INK_LAYER);
+      m.userData.sq = gh.sq;
+      this.ghosts.add(m);
+      // bandage cross
+      const cross = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false }));
+      cross.position.copy(squareToXZ(gh.sq)).setY(0.02);
+      cross.rotation.x = -Math.PI / 2;
+      const cross2 = cross.clone();
+      cross2.rotation.z = Math.PI / 2;
+      cross.layers.set(NO_INK_LAYER);
+      cross2.layers.set(NO_INK_LAYER);
+      this.ghosts.add(cross, cross2);
+    }
+    this.scene.add(this.ghosts);
+  }
+
+  /** Fade ghosts over the first moves of a battle. */
+  fadeGhosts(ply: number) {
+    if (!this.ghosts) return;
+    const op = Math.max(0, 0.28 - ply * 0.03);
+    this.ghosts.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (m && 'opacity' in m) m.opacity = Math.min(m.opacity, op * (m.color.getHex() === 0xffffff ? 2.5 : 1));
+    });
+    if (op <= 0) {
+      this.scene.remove(this.ghosts);
+      this.ghosts = null;
+    }
+  }
+
   /** Big glowing 3D arrow from → to (hints, threats). */
   arrow(from: string, to: string, color = '#52d18a') {
     const a = squareToXZ(from);

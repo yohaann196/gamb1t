@@ -404,11 +404,13 @@ export async function fightBattle(b: BattleInfo) {
   const session = new BattleSession(b, { ...persona }, aidsFor(s, b));
   battle = { session, stage, info: b };
   stage.setPosition(session.fen);
+  stage.showGhosts(session.setup.absent);
   session.onAnimate = (m) =>
     new Promise((res) => {
       sfx(m.captured ? 'capture' : 'move');
       stage.animateMove(m as any, () => {
         if (session.chess.inCheck()) sfx('check');
+        stage.fadeGhosts(session.sanHistory.length);
         res();
       });
     });

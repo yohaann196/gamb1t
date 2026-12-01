@@ -179,6 +179,7 @@ export class Pipeline {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.ndTarget.setSize(size.x, size.y);
     this.ink.uniforms.resolution.value.set(size.x, size.y);
+    this.ink.uniforms.thickness.value = Math.max(1, this.renderer.getPixelRatio() * 0.9);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }

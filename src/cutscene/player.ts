@@ -27,7 +27,7 @@ function panelSrc(p: Panel) {
 
 const CROPS = {
   bust: [0, 0, 200, 240],
-  face: [38, 34, 124, 146],
+  face: [30, 26, 140, 166],
   eyes: [44, 86, 112, 50],
   mouth: [66, 124, 68, 48],
 } as const;
@@ -124,7 +124,7 @@ export class CutscenePlayer {
 
   private frame = (now: number) => {
     if (this.done) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     this.t += dt;
     const s = this.shot;

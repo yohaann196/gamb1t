@@ -58,7 +58,7 @@ export class BattleStage implements Stage {
   // camera
   private camGoal = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   private camCur = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  private orbit = { yaw: 0, pitch: 0.95, dist: 12.5 };
+  private orbit = { yaw: 0, pitch: 0.88, dist: 14.2 };
   private cinematic: { mode: 'orbit' | 'dolly' | 'low' | 'top'; focus: THREE.Vector3; t: number; dur: number } | null = null;
   private shakeAmt = 0;
   private drag: { x: number; y: number; moved: boolean } | null = null;
@@ -137,7 +137,7 @@ export class BattleStage implements Stage {
     const trim = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.05, 8.4), trimMat);
     trim.position.y = -0.13;
     this.boardGroup.add(trim);
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.8, 0.6, 8), toon('#8c8577'));
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.8, 0.6, 8), toon('#8c8577'));
     plinth.position.y = -0.62;
     plinth.rotation.y = Math.PI / 8;
     plinth.receiveShadow = true;
@@ -237,18 +237,19 @@ export class BattleStage implements Stage {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const col = i < 2 === (this.opts.orientation === 'w') ? this.opts.whiteColor : this.opts.blackColor;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2), toon('#4a3a2a'));
-      pole.position.set(Math.cos(a) * 6.4, 0.7, Math.sin(a) * 6.4);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.4, 4, 4), toonUnique(col));
+      const R = 7.6;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.0), toon('#4a3a2a'));
+      pole.position.set(Math.cos(a) * R, 0.6, Math.sin(a) * R);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.0, 4, 4), toonUnique(col));
       (flag.material as THREE.Material).side = THREE.DoubleSide;
-      flag.position.set(Math.cos(a) * 6.4, 1.6, Math.sin(a) * 6.4 + 0.0);
-      flag.translateX(0.45);
+      flag.position.set(Math.cos(a) * R, 1.55, Math.sin(a) * R);
+      flag.translateX(0.3);
       flag.name = 'flag';
       flag.userData.phase = i;
       this.scene.add(pole, flag);
       // torch brazier glow
       const fire = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 6), new THREE.MeshBasicMaterial({ color: '#ffb347' }));
-      fire.position.set(Math.cos(a) * 6.4, 2.45, Math.sin(a) * 6.4);
+      fire.position.set(Math.cos(a) * 7.6, 2.25, Math.sin(a) * 7.6);
       fire.layers.set(NO_INK_LAYER);
       fire.name = 'fire';
       this.scene.add(fire);
@@ -277,7 +278,7 @@ export class BattleStage implements Stage {
     body.castShadow = true;
     body.receiveShadow = true;
     // knights face the enemy
-    if (p.type === 'n') body.rotation.y = p.color === 'w' ? Math.PI / 2 : -Math.PI / 2;
+    if (p.type === 'n') body.rotation.y = (p.color === 'w' ? Math.PI : 0) + (this.opts.orientation === 'w' ? 0 : Math.PI) + (p.color === 'w' ? -0.5 : 0.5);
     g.add(body);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 6, 24), p.color === 'w' ? this.ringW : this.ringB);
     ring.rotation.x = Math.PI / 2;
@@ -538,7 +539,7 @@ export class BattleStage implements Stage {
   }
 
   resetView() {
-    this.orbit = { yaw: this.opts.orientation === 'w' ? 0 : Math.PI, pitch: 0.95, dist: 12.5 };
+    this.orbit = { yaw: this.opts.orientation === 'w' ? 0 : Math.PI, pitch: 0.88, dist: 14.2 };
     this.computeCamGoal();
   }
 

@@ -18,6 +18,8 @@ class Runtime {
   tickers = new Set<(dt: number, t: number) => void>();
   /** when true, pointer events are not routed to the stage (UI modal open) */
   inputBlocked = false;
+  /** skip 3D rendering (e.g. while an opaque cutscene covers the screen) */
+  renderPaused = false;
 
   init(canvas: HTMLCanvasElement) {
     if (this.started) return;
@@ -59,7 +61,7 @@ class Runtime {
       const dt = raw * this.timeScale;
       this.time += dt;
       for (const t of this.tickers) t(dt, this.time);
-      if (this.stage) {
+      if (this.stage && !this.renderPaused) {
         this.stage.update(dt, this.time);
         this.pipeline.render(this.time);
       }

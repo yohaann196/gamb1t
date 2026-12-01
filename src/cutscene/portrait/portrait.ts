@@ -101,7 +101,7 @@ export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', op
   }
 
   const flip = opts.flip ? ' transform="translate(200 0) scale(-1 1)"' : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240"><g${flip}>${parts.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="480" viewBox="0 0 200 240"><g${flip}>${parts.join('')}</g></svg>`;
 }
 
 function outfit(spec: PortraitSpec, id: string) {

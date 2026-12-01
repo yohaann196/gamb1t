@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useUI } from './store';
 import { CutscenePlayer } from '../cutscene/player';
 import { cutsceneBoardShot, endCutscene } from '../app/flow';
+import { runtime } from '../app/runtime';
 
 export function CutsceneOverlay() {
   const script = useUI((s) => s.cutscene);
@@ -27,6 +28,7 @@ export function CutsceneOverlay() {
       const idx = (p as any).shotIdx as number;
       const isBoard = script.shots[idx]?.type === 'board';
       overlay.current.style.background = isBoard ? 'transparent' : '#000';
+      runtime.renderPaused = !isBoard && idx < script.shots.length;
     }, 30);
     p.start();
     const onKey = (e: KeyboardEvent) => {
@@ -35,6 +37,7 @@ export function CutsceneOverlay() {
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      runtime.renderPaused = false;
       clearInterval(checkBg);
       window.removeEventListener('keydown', onKey);
       p.finish();

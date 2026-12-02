@@ -3,7 +3,7 @@ import { migrateAdventure, newAdventure, SAVE_VERSION, updateRating } from './st
 import { COSMETICS, isUnlocked, unlockedBetween, BOARD_SKINS, PIECE_SKINS, OUTFITS, FONT_SKINS } from '../data/cosmetics';
 import { GLADIATORS, GUARDS, GRUDGES, grudgeLine } from './story';
 import { LEGEND_BY_ID } from '../data/legends';
-import { REGIONS } from './world';
+import { REGIONS, getWorld } from './world';
 import { computeQuests, trackedTarget } from './quests';
 import { portraitSVG } from '../cutscene/portrait/portrait';
 import { ALIEN, PASSANT } from './story';
@@ -91,5 +91,20 @@ describe('progression', () => {
     const c = chatBurst('en_passant', 6);
     expect(c.length).toBeGreaterThanOrEqual(6);
     expect(c.every((l) => l.includes(':') || l.startsWith('★'))).toBe(true);
+  });
+  it('lore merchants: portraits render and every good does something real', async () => {
+    const { PEDDLERS } = await import('./peddlers');
+    const { COSMETIC_BY_ID } = await import('../data/cosmetics');
+    expect(PEDDLERS.length).toBe(5);
+    for (const p of PEDDLERS) {
+      expect(portraitSVG(p.spec, 'smile')).toContain('<svg');
+      expect(p.goods.length).toBe(2);
+      for (const g of p.goods) {
+        expect(!!(g.item || g.unlock || g.instant)).toBe(true);
+        if (g.unlock) expect(COSMETIC_BY_ID[g.unlock], g.unlock).toBeTruthy();
+      }
+    }
+    const peds = getWorld().entities.filter((e) => e.kind === 'peddler');
+    expect(peds.length).toBe(5);
   });
 });

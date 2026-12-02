@@ -7,6 +7,7 @@ import type { CutsceneScript } from './types';
 import { GLADIATORS, GUARDS } from '../adventure/story';
 import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
+import { PEDDLERS } from '../adventure/peddlers';
 
 const hero: S.Actor = { name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as any };
 const actor = (id: string): S.Actor => ({ name: LEGEND_BY_ID[id].name, portrait: LEGEND_BY_ID[id].portrait, color: LEGEND_BY_ID[id].color, lines: LEGEND_BY_ID[id].lines });
@@ -109,6 +110,7 @@ describe('cutscene scripts', () => {
     valid(S.endingCutscene(hero, 'peacemaker', { spared: ['tahl'], absorbed: [], alien: true }));
     valid(S.alienGambitCutscene(hero));
     valid(S.wittyTwistCutscene(hero));
+    for (const p of PEDDLERS) valid(S.peddlerIntroCutscene(hero, p));
     for (let i = 0; i < 4; i++) {
       valid(S.ambushIntroCutscene(hero, i));
       valid(S.ambushOutroCutscene(hero, i, true));

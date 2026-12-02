@@ -10,6 +10,7 @@ export type Modal =
   | { kind: 'prefight'; battle: BattleInfo }
   | { kind: 'shrine'; shrineId: string }
   | { kind: 'merchant' }
+  | { kind: 'peddler'; id: string }
   | { kind: 'lore'; title: string; text: string }
   | { kind: 'reward'; title: string; lines: string[]; color?: string }
   | { kind: 'choice'; bossId: string }

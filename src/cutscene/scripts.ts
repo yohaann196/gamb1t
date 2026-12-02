@@ -9,6 +9,7 @@ import { ALIEN, AMBUSHES, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, ORBIT, PASSAN
 import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
 import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
+import type { Peddler } from '../adventure/peddlers';
 
 /**
  * Anime cutscene scripts. Every situation in the game has a directed sequence
@@ -1558,6 +1559,24 @@ export function checkersOutroCutscene(hero: Actor, result: 'win' | 'loss' | 'dra
       say(A, win ? 'shock' : 'smug', win ? ORBIT.checkersWin : result === 'draw' ? 'A draw? On my planet that means we both get a snack. No snack for you. Back to chess!' : ORBIT.checkersLoss, { bg: 'void', aura: A.color, duration: 3, chat: chatBurst('checkers', 5) }),
       { type: 'flash', color: A.color, duration: 0.3 },
       { type: 'board', mode: 'orbit', duration: 1.4, caption: 'Back to chess' },
+    ],
+  };
+}
+
+// ================================================================== wandering lore merchants
+
+export function peddlerIntroCutscene(hero: Actor, p: Peddler, entityId?: string): CutsceneScript {
+  const P: Actor = { name: p.name, portrait: p.spec, color: p.color };
+  return {
+    id: `peddler-${p.id}`,
+    accent: p.color,
+    shots: [
+      ...(entityId ? [{ type: 'world', focus: entityId, move: 'orbit', duration: 2.8, text: `${p.name}, ${p.title}`, speaker: 'A WANDERING MERCHANT', color: p.color, transition: 'iris' } as Shot] : []),
+      { type: 'silhouette', actor: a2(P, 'smirk'), text: p.name.toUpperCase(), sub: `${p.title} · Wandering Merchant`, duration: 2.4, transition: 'iris' },
+      say(P, 'smile', p.intro, { bg: 'sparkle', aura: p.color, move: 'pull', duration: 3.6, particles: 'motes', tint: p.color }),
+      talk(hero, 'shock', p.reply, 'left', P, 'smirk', 'tone'),
+      say(P, 'smug', p.pitch, { bg: 'aura', aura: p.color, duration: 2.8, tint: p.color }),
+      { type: 'flashback', text: p.lore, actor: a2(P, 'neutral'), duration: 4 },
     ],
   };
 }

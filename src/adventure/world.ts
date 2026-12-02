@@ -1,3 +1,4 @@
+import { PEDDLERS } from './peddlers';
 import { createNoise2D } from 'simplex-noise';
 import { Rng } from '../core/rng';
 import type { BattleTerrain } from '../core/types';
@@ -54,7 +55,7 @@ export const WANDERERS: { legend: string; region: BiomeId; offset: [number, numb
   { legend: 'yifang', region: 'sakura', offset: [40, -60] },
 ];
 
-export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate' | 'guard' | 'colosseum' | 'ufo';
+export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate' | 'guard' | 'colosseum' | 'ufo' | 'peddler';
 
 export interface WorldEntity {
   id: string;
@@ -477,6 +478,19 @@ function placeEntities(w: WorldData) {
       break;
     }
   });
+  // five wandering lore merchants (they walk a loop around this home point)
+  for (const pd of PEDDLERS) {
+    const reg = REGION_BY_ID[pd.region];
+    for (let t = 0; t < 300; t++) {
+      const a = rng.range(0, Math.PI * 2);
+      const rr = rng.range(20, reg.radius * 0.55);
+      const x = reg.center[0] + Math.cos(a) * rr;
+      const z = reg.center[1] + Math.sin(a) * rr;
+      if (!land(x, z) || !free(x, z, 16)) continue;
+      add('peddler', reg.id, x, z, pd.id, 0);
+      break;
+    }
+  }
   for (const e of ents) if (e.r > 0) w.colliders.push({ x: e.x, z: e.z, r: e.r });
 }
 

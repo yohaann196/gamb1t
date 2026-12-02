@@ -493,3 +493,193 @@ export function buildUFO(scale = 1, beam = true): THREE.Group {
   g.scale.setScalar(scale);
   return g;
 }
+
+// ================================================================== wandering lore merchants (3D)
+
+/** Shared bits: a little hanging sign with a shop icon colour, and a pack of goods. */
+function pack(color: string) {
+  const g = new THREE.Group();
+  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), toon('#8d6e4f'));
+  bag.scale.set(1, 0.9, 0.8);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.04, 6, 20), toon(color));
+  strap.rotation.y = Math.PI / 2;
+  g.add(bag, strap);
+  return g;
+}
+
+/** Each creature returns a group whose child named "body" bobs as it walks. */
+export function buildPeddler(id: string, color: string): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  body.name = 'body';
+  g.add(body);
+  const legs: THREE.Object3D[] = [];
+  const addLeg = (x: number, z: number, len: number, mat: THREE.Material, r = 0.12) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, len, z);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, len, 8), mat);
+    leg.position.y = -len / 2;
+    leg.castShadow = true;
+    pivot.add(leg);
+    g.add(pivot);
+    legs.push(pivot);
+  };
+  if (id === 'turk') {
+    // brass automaton on a wheeled cabinet
+    const wood = toon('#5a3820');
+    const brass = toon('#d4a373', { emissive: '#3a2400', emissiveIntensity: 0.25 });
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 1.1), wood);
+    cab.position.y = 0.85;
+    body.add(cab);
+    for (const x of [-0.45, 0.45]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.04), toon('#7a4a2a'));
+      door.position.set(x, 0.85, 0.57);
+      body.add(door);
+    }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.9), toon('#efe2c2'));
+    board.position.set(0, 1.43, 0);
+    body.add(board);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.9, 12), toon('#7b2d26'));
+    torso.position.set(0, 1.9, -0.35);
+    body.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), brass);
+    head.position.set(0, 2.55, -0.35);
+    body.add(head);
+    const turban = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.13, 10, 20), toon('#f4efe6'));
+    turban.rotation.x = Math.PI / 2;
+    turban.position.set(0, 2.78, -0.35);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), toon('#f4efe6'));
+    top.position.set(0, 2.9, -0.35);
+    const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: '#e63946' }));
+    jewel.position.set(0, 2.82, -0.07);
+    body.add(turban, top, jewel);
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.8, 8), brass);
+      arm.position.set(s * 0.45, 1.7, -0.05);
+      arm.rotation.x = -1.1;
+      body.add(arm);
+    }
+    for (const [x, z] of [[-0.7, 0.4], [0.7, 0.4], [-0.7, -0.4], [0.7, -0.4]]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 12), toon('#2b1a12'));
+      w.rotation.z = Math.PI / 2;
+      w.position.set(x, 0.16, z);
+      w.name = 'wheel';
+      g.add(w);
+    }
+  } else if (id === 'stockfish') {
+    // a big walking fish with a lantern
+    const sk = toon('#4cc9f0');
+    const fish = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 14), sk);
+    fish.scale.set(1.35, 1, 0.75);
+    fish.position.y = 1.9;
+    body.add(fish);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 12), toon('#c9f2ff'));
+    belly.scale.set(1.2, 0.7, 0.72);
+    belly.position.set(0, 1.62, 0.02);
+    body.add(belly);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.8, 4), toon('#3aa6d0'));
+    tail.rotation.z = Math.PI / 2;
+    tail.position.set(-1.5, 1.95, 0);
+    tail.scale.set(1, 1, 0.3);
+    body.add(tail);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.45, 0.06), toon('#ffffff'));
+    fin.position.set(0.1, 2.95, 0);
+    const finB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.065), toon('#1b1224'));
+    finB.position.set(0.1, 2.84, 0);
+    body.add(fin, finB);
+    for (const z of [-0.36, 0.36]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), toon('#ffffff'));
+      eye.position.set(0.9, 2.15, z);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toon('#06d6a0'));
+      pupil.position.set(1.04, 2.15, z * 1.15);
+      body.add(eye, pupil);
+    }
+    const lips = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.06, 8, 14), toon('#ff8fab'));
+    lips.rotation.y = Math.PI / 2;
+    lips.position.set(1.2, 1.8, 0);
+    body.add(lips);
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), toon('#1b1224'));
+    stalk.position.set(0.9, 3.0, 0);
+    stalk.rotation.z = -0.6;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+    lamp.position.set(1.2, 3.4, 0);
+    lamp.layers.set(NO_INK_LAYER);
+    lamp.name = 'fire';
+    body.add(stalk, lamp);
+    const legMat = toon('#ff9f1c');
+    addLeg(0.2, 0.25, 1.1, legMat, 0.09);
+    addLeg(0.2, -0.25, 1.1, legMat, 0.09);
+  } else if (id === 'hippo') {
+    const sk = toon('#9a8c98');
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), sk);
+    torso.scale.set(1.6, 1.05, 1.05);
+    torso.position.y = 1.45;
+    body.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.7, 18, 12), sk);
+    head.scale.set(1.15, 0.9, 1);
+    head.position.set(1.65, 1.75, 0);
+    body.add(head);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), toon('#b8a9b5'));
+    snout.scale.set(0.9, 0.75, 1.1);
+    snout.position.set(2.15, 1.55, 0);
+    body.add(snout);
+    for (const z of [-0.32, 0.32]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), toon('#e5989b'));
+      ear.position.set(1.4, 2.35, z);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), toon('#1b1224'));
+      eye.scale.set(1, 0.4, 1);
+      eye.position.set(1.95, 2.05, z * 0.9);
+      const nos = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), toon('#1b1224'));
+      nos.position.set(2.62, 1.75, z * 0.6);
+      body.add(ear, eye, nos);
+    }
+    // three little pawns standing on its back: the third rank
+    for (const x of [-0.5, 0, 0.5]) {
+      const pawn = new THREE.Mesh(pieceGeometry('p'), toon('#f4efe6'));
+      pawn.scale.setScalar(0.5);
+      pawn.position.set(x, 2.45, 0);
+      body.add(pawn);
+    }
+    for (const [x, z] of [[1, 0.5], [1, -0.5], [-1, 0.5], [-1, -0.5]]) addLeg(x, z, 0.75, sk, 0.24);
+  } else if (id === 'bongcloud') {
+    const puff = toon('#f8f7ff', { emissive: '#c8b6ff', emissiveIntensity: 0.25 });
+    for (const [x, y, z, r] of [[0, 1.6, 0, 0.9], [0.8, 1.45, 0.2, 0.65], [-0.8, 1.45, -0.1, 0.7], [0.2, 1.3, 0.7, 0.6], [-0.2, 1.35, -0.7, 0.6], [0.3, 2.1, -0.1, 0.6]]) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), puff);
+      s.position.set(x, y, z);
+      body.add(s);
+    }
+    const king = new THREE.Mesh(pieceGeometry('k'), toon('#f4efe6'));
+    king.scale.setScalar(0.85);
+    king.position.set(0.1, 2.55, 0);
+    body.add(king);
+    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.9), toon('#1b1224'));
+    shades.position.set(0.92, 1.75, 0);
+    body.add(shades);
+    g.userData.floats = true;
+  } else if (id === 'knook') {
+    const mat = toon('#ff70a6', { emissive: '#7a0040', emissiveIntensity: 0.2 });
+    const rook = new THREE.Mesh(pieceGeometry('r'), toon('#3a0ca3'));
+    rook.scale.setScalar(2.3);
+    body.add(rook);
+    const knight = new THREE.Mesh(pieceGeometry('n'), mat);
+    knight.scale.setScalar(2.1);
+    knight.position.y = 1.55;
+    knight.rotation.y = -Math.PI / 2;
+    body.add(knight);
+    g.userData.hops = true;
+  }
+  const p = pack(color);
+  p.position.set(-0.6, 1.3, -0.5);
+  if (id !== 'knook' && id !== 'bongcloud') body.add(p);
+  // a floating shop sign
+  const sign = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color }));
+  sign.position.y = 4;
+  sign.name = 'sign';
+  sign.layers.set(NO_INK_LAYER);
+  g.add(sign);
+  g.userData.legs = legs;
+  g.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  return g;
+}

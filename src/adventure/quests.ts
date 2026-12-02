@@ -5,6 +5,7 @@ import { RELICS } from '../data/relics';
 import { GLADIATORS, GUARDS, SIGHTINGS } from './story';
 import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
+import { PEDDLERS } from './peddlers';
 
 /**
  * The quest log: every activity in the game, computed from the save. One place
@@ -210,6 +211,20 @@ export function computeQuests(s: AdventureState): Quest[] {
     done: relicCount >= relicsTotal,
     icon: '◆',
     target: rNext ? { x: rNext.x, z: rNext.z, label: 'A relic chest' } : undefined,
+  });
+  const met = PEDDLERS.filter((p) => s.cutscenesSeen.includes(`peddler-${p.id}`));
+  const pNext = near(s, ents.filter((e) => e.kind === 'peddler' && !met.some((p) => p.id === e.data)));
+  q.push({
+    id: 'peddlers',
+    group: 'Side',
+    title: 'Legends of the Lore',
+    hook: 'Five creatures of chess history roam the realm as merchants, each selling something nobody else does.',
+    color: '#d4a373',
+    progress: [met.length, PEDDLERS.length],
+    done: met.length >= PEDDLERS.length,
+    icon: '⚖',
+    steps: PEDDLERS.map((p) => ({ text: met.includes(p) ? `${p.name}: ${p.title}` : `??? (somewhere in ${REGION_BY_ID[p.region].name})`, done: met.includes(p) })),
+    target: pNext ? { x: pNext.x, z: pNext.z, label: 'A wandering merchant' } : undefined,
   });
   const found = s.secrets ?? [];
   q.push({

@@ -5,6 +5,8 @@ import { NO_INK_LAYER, toon } from './toon';
 import { Character } from './character';
 import { HERO_LOOK, legendLook, lookFromPortrait } from './looks';
 import { GLADIATORS, GUARD_BY_ID } from '../adventure/story';
+import { PEDDLER_BY_ID } from '../adventure/peddlers';
+import { buildPeddler } from './adventureModels';
 import { OUTFITS } from '../data/cosmetics';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
 import {
@@ -510,6 +512,14 @@ export class OpenWorldStage implements Stage {
         case 'merchant':
           g = buildTent();
           break;
+        case 'peddler': {
+          const pd = PEDDLER_BY_ID[e.data];
+          g = buildPeddler(pd.id, pd.color);
+          g.scale.setScalar(1.3);
+          g.userData.home = { x: e.x, z: e.z, t: (e.x * 7.3 + e.z) % 6.28, dir: 1 };
+          g.add(beacon(pd.color, 8, 0.4));
+          break;
+        }
         case 'lore':
           g = buildLoreStone();
           break;
@@ -1324,13 +1334,14 @@ export class OpenWorldStage implements Stage {
           b.rotation.y = time * 0.5;
           // a guiding light from afar; it never washes over you up close
           const near = Math.hypot(g.position.x - this.pos.x, g.position.z - this.pos.z) < (e.kind === 'boss' || e.kind === 'colosseum' ? 30 : 8);
-          b.visible = (b.userData.on ?? true) && !near;
+          b.visible = (b.userData.on ?? true) && !near && !this.cine;
         }
         if (e.kind === 'ufo' && g.visible) {
           const u = g.children[0];
           u.position.y = 12 + Math.sin(time * 1.3) * 0.6;
           u.rotation.y = time * 0.6;
         }
+        if (e.kind === 'peddler') this.updatePeddler(e, g, dt, time);
         if (e.kind === 'shrine') {
           const wisp = g.getObjectByName('wisp');
           if (wisp?.visible) {
@@ -1358,6 +1369,45 @@ export class OpenWorldStage implements Stage {
     if (best !== this.prompt) {
       this.prompt = best;
       this.cb.onPrompt(best, best ? this.promptLabel(best) : null);
+    }
+  }
+
+  /** Lore merchants stroll a loop around their home, and stop to face you when you come close. */
+  private updatePeddler(e: WorldEntity, g: THREE.Group, dt: number, time: number) {
+    const h = g.userData.home as { x: number; z: number; t: number; dir: number };
+    const near = Math.hypot(g.position.x - this.pos.x, g.position.z - this.pos.z) < 7;
+    const R = 9;
+    let moving = false;
+    if (!near && !this.frozen) {
+      const nt = h.t + dt * 0.09 * h.dir;
+      const nx = h.x + Math.cos(nt) * R;
+      const nz = h.z + Math.sin(nt) * R;
+      if (heightAt(nx, nz) > WATER_LEVEL + 0.4) {
+        h.t = nt;
+        moving = true;
+      } else h.dir *= -1;
+    }
+    const x = h.x + Math.cos(h.t) * R;
+    const z = h.z + Math.sin(h.t) * R;
+    e.x = x;
+    e.z = z;
+    const floats = g.userData.floats;
+    const hops = g.userData.hops;
+    const bob = floats ? 0.5 + Math.sin(time * 1.6) * 0.25 : hops && moving ? Math.abs(Math.sin(time * 5)) * 0.6 : moving ? Math.abs(Math.sin(time * 6)) * 0.08 : 0;
+    g.position.set(x, heightAt(x, z) + bob, z);
+    // face the way we walk; face the hero when they come close
+    const dx = near ? this.pos.x - x : -Math.sin(h.t) * h.dir;
+    const dz = near ? this.pos.z - z : Math.cos(h.t) * h.dir;
+    // models are built facing +X: turn +X toward (dx, dz)
+    g.rotation.y = Math.atan2(-dz, dx);
+    for (const [i, leg] of ((g.userData.legs as THREE.Object3D[]) ?? []).entries()) leg.rotation.z = moving ? Math.sin(time * 6 + i * Math.PI) * 0.5 : 0;
+    g.traverse((o) => {
+      if (o.name === 'wheel' && moving) o.rotation.x += dt * 4;
+    });
+    const sign = g.getObjectByName('sign');
+    if (sign) {
+      sign.rotation.y = time * 1.5;
+      sign.position.y = 4 + Math.sin(time * 2) * 0.15;
     }
   }
 
@@ -1402,6 +1452,7 @@ export class OpenWorldStage implements Stage {
       case 'guard':
         return !s.guards?.includes(e.data);
       case 'colosseum':
+      case 'peddler':
         return true;
       case 'ufo': {
         const g = this.landmarks.get(e.id);
@@ -1418,6 +1469,8 @@ export class OpenWorldStage implements Stage {
         return this.state.shrines.includes(e.id) ? 'Rest at the Shrine' : 'Light the Shrine';
       case 'merchant':
         return 'Trade with the Merchant';
+      case 'peddler':
+        return `Trade with ${PEDDLER_BY_ID[e.data].name}`;
       case 'chest':
         return 'Open the chest';
       case 'lore':
@@ -1446,7 +1499,7 @@ export class OpenWorldStage implements Stage {
     }
   }
 
-  private cine: { target: THREE.Vector3; a0: number; t: number; dur: number; move: 'orbit' | 'push' | 'rise'; h: number } | null = null;
+  private cine: { target: THREE.Vector3; a0: number; t: number; dur: number; move: 'orbit' | 'push' | 'rise'; h: number; rs?: number } | null = null;
 
   /** In-engine cutscene camera: orbit / push in on a landmark's character (bosses on their thrones). */
   playCinematic(e: WorldEntity, move: 'orbit' | 'push' | 'rise', dur: number) {
@@ -1460,8 +1513,12 @@ export class OpenWorldStage implements Stage {
       h = 1.5 * npc.root.scale.y;
     } else target.copy(g.position).add(new THREE.Vector3(0, 2, 0));
     // start in front of the character (characters face their local +z, rotated by their group)
-    const yaw = g.rotation.y + (npc ? npc.root.rotation.y : 0);
-    this.cine = { target, a0: yaw, t: 0, dur, move, h };
+    const yaw = g.rotation.y + (npc ? npc.root.rotation.y : 0) + (e.kind === 'peddler' ? Math.PI / 2 : 0);
+    const big = e.kind === 'peddler';
+    if (big) h = 0.6;
+    this.cine = { target, a0: yaw, t: 0, dur, move, h, rs: big ? 1.5 : 1 };
+    const bc = g.getObjectByName('beacon');
+    if (bc) bc.visible = false;
     this.updateCinematic(0);
   }
 
@@ -1473,8 +1530,19 @@ export class OpenWorldStage implements Stage {
     const a = c.a0 + (c.move === 'orbit' ? -0.5 + e * 1.0 : 0.15 * Math.sin(e * 2));
     const r = c.move === 'push' ? 11 - e * 5 : c.move === 'rise' ? 7 : 8.5;
     const y = c.move === 'rise' ? 0.4 + e * 3.5 : 1.2 + e * 0.6;
-    const cam = new THREE.Vector3(c.target.x + Math.sin(a) * r, c.target.y + y, c.target.z + Math.cos(a) * r);
+    const rr = r * (c.rs ?? 1);
+    const cam = new THREE.Vector3(c.target.x + Math.sin(a) * rr, c.target.y + y, c.target.z + Math.cos(a) * rr);
     cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.8);
+    // keep the subject in sight: lift the camera over any hill between it and the target
+    const ly = c.target.y + c.h;
+    for (let i = 1; i < 8; i++) {
+      const f = i / 8;
+      const x = cam.x + (c.target.x - cam.x) * f;
+      const z = cam.z + (c.target.z - cam.z) * f;
+      const lineY = cam.y + (ly - cam.y) * f;
+      const ground = heightAt(x, z) + 0.6;
+      if (ground > lineY) cam.y += (ground - lineY) / Math.max(0.15, 1 - f);
+    }
     this.camera.position.copy(cam);
     this.camera.fov = 42;
     this.camera.updateProjectionMatrix();

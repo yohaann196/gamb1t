@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
+import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import {
-  bossChoice, buy, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
+  bossChoice, buy, buyGood, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
 } from '../app/flow';
 import { LEGEND_BY_ID, LEGENDS } from '../data/legends';
 import { RELICS } from '../data/relics';
@@ -51,6 +52,8 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <Shrine adv={adv!} shrineId={modal.shrineId} close={close} />;
     case 'merchant':
       return <Merchant adv={adv!} close={close} />;
+    case 'peddler':
+      return <PeddlerShop adv={adv!} id={modal.id} close={close} />;
     case 'lore':
       return (
         <div className="modal parchment" style={{ width: 560 }}>
@@ -257,6 +260,49 @@ function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
       </div>
       <div style={{ textAlign: 'right', marginTop: 12 }}>
         <button className="btn" onClick={close}>Farewell</button>
+      </div>
+    </div>
+  );
+}
+
+function PeddlerShop({ adv, id, close }: { adv: AdventureState; id: string; close: () => void }) {
+  const p = PEDDLER_BY_ID[id];
+  const [line] = useState(() => p.greet[Math.floor(Math.random() * p.greet.length)]);
+  return (
+    <div className="modal panel peddler" style={{ width: 620, borderColor: p.color }}>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+        <div className="pd-face" style={{ borderColor: p.color }}>
+          <Portrait spec={p.spec} expr="smile" size={110} />
+        </div>
+        <div style={{ flex: 1 }}>
+          <div className="pd-title" style={{ color: p.color }}>{p.title.toUpperCase()} · WANDERING MERCHANT</div>
+          <h2 style={{ margin: '2px 0 6px' }}>{p.name}</h2>
+          <div className="pd-line">"{line}"</div>
+          <div style={{ marginTop: 6, fontSize: 13 }}>
+            Your gold: <b className="gold-text">{adv.gold}</b>
+          </div>
+        </div>
+      </div>
+      <div className="pd-goods">
+        {p.goods.map((g) => {
+          const owned = g.unlock ? adv.rewards.includes(g.unlock) : false;
+          const have = g.item ? adv.items?.[g.item] ?? 0 : 0;
+          return (
+            <button key={g.id} className="pd-good" style={{ borderColor: p.color }} disabled={owned || adv.gold < g.price} onClick={() => buyGood(p.id, g.id)}>
+              <span className="pd-icon" style={{ color: p.color }}>{g.icon}</span>
+              <span style={{ flex: 1, textAlign: 'left' }}>
+                <b>{g.name}</b>
+                <span className="pd-desc">{g.desc}</span>
+                {g.item && <span className="pd-have">You have: {have}</span>}
+              </span>
+              <b className="pd-price">{owned ? 'OWNED' : `${g.price}g`}</b>
+            </button>
+          );
+        })}
+      </div>
+      <div className="pd-lore">{p.lore}</div>
+      <div style={{ textAlign: 'right', marginTop: 10 }}>
+        <button className="btn" onClick={() => { useUI.getState().toast(p.bye, 'info'); close(); }}>Farewell</button>
       </div>
     </div>
   );
@@ -603,7 +649,7 @@ function Collection({ adv }: { adv: AdventureState }) {
                 <button key={c.id} className={`cos-card ${on ? 'on' : ''}`} disabled={!open} onClick={() => open && !on && equip(slot, c.id)}>
                   <div className="cos-swatch" style={{ background: `linear-gradient(135deg, ${c.swatch[0]} 50%, ${c.swatch[1]} 50%)` }}>{!open && <span>🔒</span>}</div>
                   <div className="cos-name">{c.name} {on && <span className="tag">equipped</span>}</div>
-                  <div className="cos-desc">{open ? c.desc : c.arena ? 'Win it in the Colosseum.' : `Reach ${c.rating} rating.`}</div>
+                  <div className="cos-desc">{open ? c.desc : c.shop ? `Sold by ${c.shop}.` : c.arena ? 'Win it in the Colosseum.' : `Reach ${c.rating} rating.`}</div>
                 </button>
               );
             })}

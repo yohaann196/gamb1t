@@ -8,6 +8,7 @@ import { FORMATS, type FormatId } from '../chess/formats';
 import { wittyScript, isCaroKann } from '../chess/alien';
 import { SECRET_BY_ID, SECRETS, type SecretId } from '../chess/secrets';
 import { CheckersSession } from '../checkers/session';
+import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -24,7 +25,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -371,6 +372,14 @@ function interact(e: WorldEntity) {
       } else open();
       return;
     }
+    case 'peddler': {
+      const pd = PEDDLER_BY_ID[e.data];
+      const open = () => ui().openModal({ kind: 'peddler', id: pd.id });
+      alienQuip('chest');
+      if (firstTime(`peddler-${pd.id}`)) playCutscene(peddlerIntroCutscene(heroActor(), pd, e.id)).then(open);
+      else open();
+      return;
+    }
     case 'merchant':
       if (firstTime('merchant')) playCutscene(merchantCutscene(heroActor(), npcSpec(hashString(e.id)))).then(() => ui().openModal({ kind: 'merchant' }));
       else ui().openModal({ kind: 'merchant' });
@@ -603,7 +612,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     { ...persona },
     {
       warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1),
-      evalBar: f.evalBar > 0,
+      evalBar: f.evalBar > 0 || consumeItem('eval_rental') > 0,
       freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length + consumeItem('engine_line'),
       kiOnSac: f.energyOnSac,
       freeThreat: f.seeThreat,
@@ -613,7 +622,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       incBonus: f.incBonus,
       endgameHint: f.endgameHint,
     },
-    { ki: Math.min(100, s.hero.ki + f.energyStart), techniques: opts.noTechniques ? [] : techList() },
+    { ki: Math.min(100, s.hero.ki + f.energyStart + 30 * consumeItem('royal_escort')), techniques: opts.noTechniques ? [] : techList() },
   );
   session.isPaused = () => !!ui().cutscene || !!ui().modal || ui().holdClock;
   battle = { session, stage, info };
@@ -763,12 +772,13 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const delta = updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
     lines.push(`Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     const rng = new Rng(info.seed);
+    const teaResist = consumeItem('fortress_tea') ? 0.6 : 0;
     const wounded: string[] = [];
     for (const slot of lostMine) {
       const t = s.retinue.troops.find((x) => x.slot === slot);
       if (!t || t.type === 'k') continue;
       if (r.result === 'win' && rng.chance(0.6)) continue;
-      if (rng.chance(fx().injuryResist)) continue;
+      if (rng.chance(fx().injuryResist + teaResist)) continue;
       t.injured = r.result === 'loss' && rng.chance(0.15) ? -1 : rng.int(1, 3);
       wounded.push(t.name + (t.injured === -1 ? ' (fallen)' : ''));
     }
@@ -1540,6 +1550,39 @@ export function buy(item: 'elixir' | 'tonic' | 'revive') {
   else s.hero.ki = Math.min(100, s.hero.ki + 40);
   s.gold -= price;
   sfx('good');
+  bump();
+}
+
+/** Buy one of a lore merchant's goods. */
+export function buyGood(peddlerId: string, goodId: string) {
+  const s = A();
+  const pd = PEDDLER_BY_ID[peddlerId];
+  const g = pd?.goods.find((x) => x.id === goodId);
+  if (!g) return;
+  if (s.gold < g.price) {
+    ui().toast('Not enough gold.', 'bad');
+    sfx('error');
+    return;
+  }
+  if (g.unlock) {
+    if (s.rewards.includes(g.unlock)) return ui().toast('You already own that.', 'info');
+    s.rewards.push(g.unlock);
+    ui().toast(`Unlocked: ${COSMETIC_BY_ID[g.unlock]?.name ?? g.name}. Equip it in the Collection.`, 'relic');
+  } else if (g.item) {
+    const have = s.items[g.item] ?? 0;
+    if (g.max && have >= g.max) return ui().toast(`You can only carry ${g.max}.`, 'info');
+    s.items[g.item] = have + (g.item === 'eval_rental' || g.item === 'fortress_tea' ? 3 : 1);
+    ui().toast(`Bought: ${g.name}.`, 'good');
+  } else if (g.instant === 'heal_troops') {
+    const hurtT = s.retinue.troops.filter((t) => t.injured !== 0);
+    if (!hurtT.length) return ui().toast('Your Guard is already in perfect health.', 'info');
+    for (const t of hurtT) t.injured = 0;
+    ui().toast(`${hurtT.length} soldier${hurtT.length > 1 ? 's' : ''} healed. The hippo looks pleased. Probably.`, 'good');
+  }
+  s.gold -= g.price;
+  sfx('good');
+  chatReact('cosmetic', 2);
+  save();
   bump();
 }
 

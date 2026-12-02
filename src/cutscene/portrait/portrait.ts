@@ -40,6 +40,11 @@ export interface PortraitOpts {
 export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', opts: PortraitOpts = {}): string {
   if (spec.kind === 'spirit') return spiritSVG(spec, expr, opts);
   if (spec.kind === 'alien') return alienSVG(spec, expr, opts);
+  if (spec.kind === 'turk') return turkSVG(spec, expr, opts);
+  if (spec.kind === 'fish') return fishSVG(spec, expr, opts);
+  if (spec.kind === 'hippo') return hippoSVG(spec, expr, opts);
+  if (spec.kind === 'cloud') return cloudSVG(spec, expr, opts);
+  if (spec.kind === 'knook') return knookSVG(spec, expr, opts);
   const id = `p${uid++}`;
   const skinShadow = shade(spec.skin, -0.16);
   const hairShadow = shade(spec.hair, -0.35);
@@ -518,4 +523,131 @@ function alienSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
   }
   parts.push(cartoonMouth(expr, opts, 100, 132, 11));
   return wrapSVG(parts.join(''), opts);
+}
+
+// ================================================================== lore merchants (creature portraits)
+
+function eyesAt(expr: Expression, opts: PortraitOpts, lx: number, rx: number, y: number, r: number, iris = '#1b1224') {
+  return bigEyes(expr, opts, { lx, rx, y, rx0: r, ry0: r * 1.15, iris, sclera: '#ffffff', tilt: 6 });
+}
+
+/** The Mechanical Turk: brass automaton face, turban, moustache, a cabinet below. */
+function turkSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `t${uid++}`;
+  const brass = spec.skin || '#d4a373';
+  const p: string[] = [];
+  p.push(`<defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shade(brass, 0.35)}"/><stop offset="1" stop-color="${shade(brass, -0.3)}"/></linearGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // cabinet
+  p.push(`<rect x="22" y="182" width="156" height="70" rx="4" fill="#5a3820" stroke="${INK}" stroke-width="2.6"/><rect x="34" y="194" width="58" height="40" fill="#7a4a2a" stroke="${INK}" stroke-width="2"/><rect x="108" y="194" width="58" height="40" fill="#7a4a2a" stroke="${INK}" stroke-width="2"/><circle cx="88" cy="214" r="3" fill="#ffd166"/><circle cx="112" cy="214" r="3" fill="#ffd166"/>`);
+  // robe
+  p.push(`<path d="M40 186 C44 160 70 150 100 150 C130 150 156 160 160 186 Z" fill="${spec.outfit || '#7b2d26'}" stroke="${INK}" stroke-width="2.6"/><path d="M100 152 L100 186" stroke="${spec.trim || '#ffd166'}" stroke-width="4"/>`);
+  // head (riveted brass)
+  p.push(`<path d="M62 70 Q62 46 100 46 Q138 46 138 70 L136 118 Q132 148 100 150 Q68 148 64 118 Z" fill="url(#${id}b)" stroke="${INK}" stroke-width="2.8"/>`);
+  for (const [x, y] of [[68, 74], [132, 74], [70, 120], [130, 120]]) p.push(`<circle cx="${x}" cy="${y}" r="2.6" fill="${shade(brass, -0.4)}"/>`);
+  // turban with jewel and feather
+  p.push(`<path d="M52 66 C50 30 150 30 148 66 C140 56 60 56 52 66 Z" fill="#f4efe6" stroke="${INK}" stroke-width="2.6"/><path d="M58 56 C80 44 120 44 142 56 M56 46 C80 34 120 34 144 46" fill="none" stroke="#d6cfc2" stroke-width="3"/><circle cx="100" cy="50" r="7" fill="#e63946" stroke="${INK}" stroke-width="2"/><path d="M100 44 C96 24 112 14 118 8 C114 22 108 34 102 44" fill="#ffd166" stroke="${INK}" stroke-width="1.8"/>`);
+  p.push(eyesAt(expr, opts, 84, 116, 90, 9, '#2a9d8f'));
+  // grand moustache
+  p.push(`<path d="M100 116 C88 108 70 112 64 124 C76 120 88 122 100 120 C112 122 124 120 136 124 C130 112 112 108 100 116 Z" fill="#2b1a12" stroke="${INK}" stroke-width="1.8"/>`);
+  p.push(cartoonMouth(expr, opts, 100, 132, 9));
+  // a tiny human hand poking out of the cabinet
+  p.push(`<path d="M150 214 q10 -6 16 0 q-4 6 -12 6 z" fill="#f1c7a8" stroke="${INK}" stroke-width="1.6"/>`);
+  return wrapSVG(p.join(''), opts);
+}
+
+/** Stockfish: a big blue fish with a lantern, an eval bar for a fin. */
+function fishSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `f${uid++}`;
+  const sk = spec.skin || '#4cc9f0';
+  const p: string[] = [];
+  p.push(`<defs><radialGradient id="${id}g" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="${shade(sk, 0.4)}"/><stop offset="1" stop-color="${shade(sk, -0.35)}"/></radialGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // tail behind
+  p.push(`<path d="M160 120 L198 86 L194 156 Z" fill="${shade(sk, -0.15)}" stroke="${INK}" stroke-width="2.6"/>`);
+  // body
+  p.push(`<ellipse cx="96" cy="124" rx="74" ry="62" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // belly + scales
+  p.push(`<path d="M40 150 Q96 196 152 150 Q96 178 40 150 Z" fill="${shade(sk, 0.55)}" opacity="0.9"/>`);
+  for (let i = 0; i < 4; i++) p.push(`<path d="M${116 + i * 10} ${100 + (i % 2) * 14} q6 8 0 16" fill="none" stroke="${shade(sk, -0.4)}" stroke-width="2"/>`);
+  // eval-bar dorsal fin
+  p.push(`<rect x="82" y="44" width="16" height="26" fill="#ffffff" stroke="${INK}" stroke-width="2"/><rect x="82" y="58" width="16" height="12" fill="#1b1224"/><text x="90" y="40" text-anchor="middle" font-family="Impact, sans-serif" font-size="11" fill="${INK}">+0.3</text>`);
+  // lantern on a stalk
+  p.push(`<path d="M60 70 C50 40 30 30 20 34" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="20" cy="38" r="10" fill="#ffd166" stroke="${INK}" stroke-width="2.2"/><circle cx="20" cy="38" r="16" fill="#ffd166" opacity="0.25"/>`);
+  p.push(eyesAt(expr, opts, 66, 100, 108, 13, '#06d6a0'));
+  // fish lips
+  p.push(expr === 'shock' || expr === 'shout' ? `<ellipse cx="62" cy="146" rx="10" ry="12" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/>` : `<path d="M50 142 Q62 136 74 142 Q62 152 50 142 Z" fill="#ff8fab" stroke="${INK}" stroke-width="2.2"/>`);
+  // side fin
+  p.push(`<path d="M110 150 Q130 170 120 186 Q106 172 104 154 Z" fill="${shade(sk, -0.1)}" stroke="${INK}" stroke-width="2.2"/>`);
+  return wrapSVG(p.join(''), opts);
+}
+
+/** The Hippopotamus: huge, round, sleepy, utterly immovable. */
+function hippoSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `h${uid++}`;
+  const sk = spec.skin || '#9a8c98';
+  const p: string[] = [];
+  p.push(`<defs><radialGradient id="${id}g" cx="0.45" cy="0.3" r="0.8"><stop offset="0" stop-color="${shade(sk, 0.35)}"/><stop offset="1" stop-color="${shade(sk, -0.3)}"/></radialGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // shoulders
+  p.push(`<path d="M10 240 C14 190 50 168 100 168 C150 168 186 190 190 240 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // three pawns on its shoulder (the third rank)
+  for (const x of [28, 46, 64]) p.push(`<circle cx="${x}" cy="196" r="6" fill="#f4efe6" stroke="${INK}" stroke-width="1.8"/><path d="M${x - 7} 212 Q${x} 200 ${x + 7} 212 Z" fill="#f4efe6" stroke="${INK}" stroke-width="1.8"/>`);
+  // ears
+  p.push(`<ellipse cx="56" cy="44" rx="12" ry="14" fill="${shade(sk, -0.1)}" stroke="${INK}" stroke-width="2.4"/><ellipse cx="144" cy="44" rx="12" ry="14" fill="${shade(sk, -0.1)}" stroke="${INK}" stroke-width="2.4"/><ellipse cx="56" cy="46" rx="5" ry="7" fill="#e5989b"/><ellipse cx="144" cy="46" rx="5" ry="7" fill="#e5989b"/>`);
+  // head
+  p.push(`<path d="M50 70 Q50 34 100 34 Q150 34 150 70 L150 92 Q150 104 140 108 L60 108 Q50 104 50 92 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // huge muzzle
+  p.push(`<ellipse cx="100" cy="134" rx="66" ry="44" fill="${shade(sk, 0.15)}" stroke="${INK}" stroke-width="2.8"/><ellipse cx="78" cy="118" rx="7" ry="5" fill="${INK}"/><ellipse cx="122" cy="118" rx="7" ry="5" fill="${INK}"/>`);
+  // sleepy eyes (half lids always)
+  const lid = opts.blink || expr === 'neutral' || expr === 'smug' || expr === 'smirk';
+  if (lid) p.push(`<path d="M68 78 Q80 86 92 78 M108 78 Q120 86 132 78" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`);
+  else p.push(eyesAt(expr, opts, 80, 120, 76, 9));
+  p.push(expr === 'shock' || expr === 'shout' ? `<ellipse cx="100" cy="152" rx="26" ry="16" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/><rect x="80" y="138" width="8" height="12" fill="#fff" stroke="${INK}" stroke-width="1.4"/><rect x="112" y="138" width="8" height="12" fill="#fff" stroke="${INK}" stroke-width="1.4"/>` : `<path d="M64 150 Q100 ${expr === 'sad' ? 140 : 164} 136 150" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`);
+  return wrapSVG(p.join(''), opts);
+}
+
+/** The Bongcloud: a fluffy cloud with sunglasses, carrying a tiny king. */
+function cloudSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `c${uid++}`;
+  const sk = spec.skin || '#f8f7ff';
+  const tint = spec.outfit || '#c8b6ff';
+  const p: string[] = [];
+  p.push(`<defs><radialGradient id="${id}g" cx="0.45" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="${sk}"/><stop offset="1" stop-color="${tint}"/></radialGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // fluffy body: overlapping puffs
+  const puffs = [[60, 130, 42], [100, 108, 52], [146, 128, 40], [80, 160, 40], [126, 162, 40], [100, 176, 36]];
+  for (const [x, y, r] of puffs) p.push(`<circle cx="${x}" cy="${y}" r="${r + 2.6}" fill="${INK}"/>`);
+  for (const [x, y, r] of puffs) p.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}g)"/>`);
+  // the tiny king riding on top
+  p.push(`<path d="M94 58 L106 58 L108 46 L92 46 Z" fill="#f4efe6" stroke="${INK}" stroke-width="2"/><circle cx="100" cy="40" r="7" fill="#f4efe6" stroke="${INK}" stroke-width="2"/><path d="M100 26 V34 M96 30 H104" stroke="${INK}" stroke-width="2.4"/><ellipse cx="100" cy="60" rx="12" ry="3" fill="#f4efe6" stroke="${INK}" stroke-width="1.8"/>`);
+  // shades
+  if (opts.blink || expr !== 'shock') p.push(`<path d="M56 112 H96 Q96 132 78 132 Q58 132 56 112 Z M104 112 H144 Q142 132 122 132 Q104 132 104 112 Z" fill="#1b1224" stroke="${INK}" stroke-width="2"/><path d="M96 114 H104" stroke="${INK}" stroke-width="3"/><path d="M62 116 l10 0" stroke="#9ad1ff" stroke-width="3"/>`);
+  else p.push(eyesAt(expr, opts, 78, 122, 120, 12));
+  p.push(cartoonMouth(expr === 'neutral' ? 'smile' : expr, opts, 100, 148, 14));
+  // blush
+  p.push(`<ellipse cx="58" cy="146" rx="9" ry="5" fill="#ffafcc" opacity="0.8"/><ellipse cx="142" cy="146" rx="9" ry="5" fill="#ffafcc" opacity="0.8"/>`);
+  return wrapSVG(p.join(''), opts);
+}
+
+/** The Knook: a knight's head bolted onto a rook's tower. Holy hell. */
+function knookSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `k${uid++}`;
+  const sk = spec.skin || '#ff70a6';
+  const p: string[] = [];
+  p.push(`<defs><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shade(sk, 0.35)}"/><stop offset="1" stop-color="${shade(sk, -0.35)}"/></linearGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // rook tower body with crenellations
+  p.push(`<path d="M44 240 L52 150 L42 150 L42 126 L62 126 L62 138 L80 138 L80 126 L120 126 L120 138 L138 138 L138 126 L158 126 L158 150 L148 150 L156 240 Z" fill="${spec.outfit || '#3a0ca3'}" stroke="${INK}" stroke-width="2.8"/>`);
+  p.push(`<path d="M60 176 H140 M58 206 H142" stroke="${shade(spec.outfit || '#3a0ca3', 0.3)}" stroke-width="3"/>`);
+  p.push(`<text x="100" y="232" text-anchor="middle" font-family="Impact, sans-serif" font-size="14" fill="${spec.trim || '#ffd166'}">HOLY HELL</text>`);
+  // knight head (horse profile, facing left)
+  p.push(`<path d="M128 130 C140 96 136 58 114 36 L118 18 L102 30 L96 16 L88 34 C70 44 50 64 40 86 C34 98 40 110 52 110 C62 110 70 104 82 104 C78 116 72 124 70 132 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // mane
+  p.push(`<path d="M114 36 C130 54 138 86 128 130" fill="none" stroke="${spec.trim || '#ffd166'}" stroke-width="7" stroke-linecap="round"/>`);
+  // nostril + eye
+  p.push(`<ellipse cx="48" cy="96" rx="3.5" ry="2.5" fill="${INK}"/>`);
+  p.push(eyesAt(expr, opts, 86, 86, 62, 9));
+  p.push(cartoonMouth(expr, opts, 60, 104, 8));
+  return wrapSVG(p.join(''), opts);
 }

@@ -8,7 +8,7 @@ import { NO_INK_LAYER, toonGradient } from './toon';
 let charRamp: THREE.DataTexture | null = null;
 function characterRamp() {
   if (charRamp) return charRamp;
-  const d = new Uint8Array([120, 120, 120, 255, 178, 178, 178, 255, 228, 228, 228, 255, 255, 255, 255, 255]);
+  const d = new Uint8Array([158, 158, 158, 255, 200, 200, 200, 255, 236, 236, 236, 255, 255, 255, 255, 255]);
   charRamp = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
   charRamp.minFilter = charRamp.magFilter = THREE.NearestFilter;
   charRamp.generateMipmaps = false;
@@ -71,6 +71,30 @@ export interface Look {
   scarf?: string;
   /** emissive glow on Gold/Metal parts (bosses) */
   glow?: string;
+  /** shave the adventurer head's beard (Levy is clean-shaven) */
+  noBeard?: boolean;
+}
+
+/** The adventurer's hair mesh includes a beard; this copy keeps only the hair. */
+let shavenHair: THREE.BufferGeometry | null = null;
+function shaven(src: THREE.BufferGeometry) {
+  if (shavenHair) return shavenHair;
+  const g = src.clone();
+  const pos = g.attributes.position;
+  const idx = g.index;
+  if (!idx) return src;
+  const keep: number[] = [];
+  // mesh space: +z is up, -y is the face side; the beard sits below the nose on the face side
+  for (let i = 0; i < idx.count; i += 3) {
+    const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+    const beard = cz < 0.02 && cy < 0.05;
+    if (!beard) keep.push(a, b, c);
+  }
+  g.setIndex(keep);
+  shavenHair = g;
+  return g;
 }
 
 export type Anim = 'idle' | 'calm' | 'walk' | 'run' | 'sprint' | 'roll' | 'jump' | 'fall' | 'strike' | 'rest' | 'hit' | 'wave' | 'death' | 'punch' | 'interact';
@@ -147,6 +171,11 @@ export class Character {
     const col = this.look.colors?.[name];
     const m = new THREE.MeshToonMaterial({ color: col ? new THREE.Color(col) : s.color.clone(), gradientMap: characterRamp() });
     m.name = name;
+    // a touch of self-light keeps faces readable when the sun is behind them
+    if (name === 'Skin') {
+      m.emissive = m.color.clone();
+      m.emissiveIntensity = 0.12;
+    }
     if (this.look.glow && (name === 'Gold' || name === 'Metal')) {
       m.emissive = new THREE.Color(this.look.glow);
       m.emissiveIntensity = name === 'Gold' ? 0.5 : 0.15;
@@ -222,6 +251,10 @@ export class Character {
         this.hasSword = true;
       }
     }
+    if (L.noBeard)
+      host.traverse((o) => {
+        if (o.name === 'Adventurer_Head_4' && (o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry = shaven((o as THREE.Mesh).geometry);
+      });
     // toon materials, shadows
     host.traverse((o) => {
       const m = o as THREE.Mesh;

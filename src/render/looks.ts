@@ -23,9 +23,10 @@ export const HERO_LOOK: Look = {
   legs: 'adventurer',
   feet: 'adventurer',
   sword: true,
+  noBeard: true,
   colors: {
-    Skin: '#f1c9a5',
-    Hair: '#2a1d17',
+    Skin: '#f7dcc6',
+    Hair: '#3a2a22',
     Eyebrows: '#1e1511',
     Green: '#262a44',
     LightGreen: '#c42e4c',

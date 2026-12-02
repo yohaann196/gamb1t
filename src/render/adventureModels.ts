@@ -385,6 +385,16 @@ export function grassTuftGeometry() {
   return mergeColored(parts);
 }
 
+/** A tiny wildflower: stem and a bloom in one of a few colours. */
+export function flowerGeometry(variant: number) {
+  const bloom = ['#fff4d6', '#ffd166', '#ff8fb8', '#c9a7ff', '#ffffff'][variant % 5];
+  return mergeColored([
+    [new THREE.CylinderGeometry(0.018, 0.022, 0.4, 3).translate(0, 0.2, 0), '#4f9a3c'],
+    [new THREE.OctahedronGeometry(0.15, 0).scale(1, 0.55, 1).translate(0, 0.44, 0), bloom],
+    [new THREE.OctahedronGeometry(0.055, 0).translate(0, 0.48, 0), '#ffcf4a'],
+  ]);
+}
+
 export function lavaRockGeometry() {
   return mergeColored([[new THREE.DodecahedronGeometry(1, 0).scale(1, 0.6, 1), '#2a2226'], [new THREE.DodecahedronGeometry(0.4, 0).translate(0.3, 0.45, 0.2), '#ff6b2b']]);
 }

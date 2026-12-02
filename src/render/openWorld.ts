@@ -12,7 +12,7 @@ import { OUTFITS } from '../data/cosmetics';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
 import {
   beacon, buildArena, buildBarrier, buildColosseum, buildPassantWisp, buildUFO, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
-  darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
+  darkTreeGeometry, flowerGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
 } from './adventureModels';
 import { biomeOf, getWorld, GRID, HALF, heightAt, MESH_STEP, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
 import type { AdventureState } from '../adventure/state';
@@ -29,7 +29,7 @@ export interface OpenWorldCallbacks {
 }
 
 const BIOME_COL: Record<string, string> = {
-  meadow: '#6fc24a', sakura: '#8fd46e', forest: '#2f5e34', snow: '#e8f0fa', volcano: '#3d3034', marsh: '#5f7d4c', desert: '#eec172', citadel: '#8f88a8',
+  meadow: '#78bf55', sakura: '#90cf72', forest: '#2f5e34', snow: '#e8f0fa', volcano: '#3d3034', marsh: '#5f7d4c', desert: '#eec172', citadel: '#8f88a8',
 };
 
 const tmp = new THREE.Vector3();
@@ -230,8 +230,16 @@ export class OpenWorldStage implements Stage {
       }
       if (h < 1.6 && h > -2) c.lerp(b === 'marsh' ? new THREE.Color('#5b6f4a') : sand, Math.min(0.75, (1.6 - h) * 0.6));
       if (w.road[idx]) c.lerp(roadC, 0.85);
-      // subtle painterly variation
-      const v = 0.93 + rng.next() * 0.12;
+      // painterly variation: broad patches of sun-bleached and deep grass, darker hollows, brighter crests
+      const green = b === 'meadow' || b === 'sakura' || b === 'forest' || b === 'marsh';
+      if (green && !w.road[idx] && h > 1.6) {
+        const patch = vc(x * 0.55 + 300, z * 0.55);
+        if (patch > 0.6) c.lerp(new THREE.Color(b === 'forest' ? '#3f6b2e' : '#b5cf63'), Math.min(0.55, (patch - 0.6) * 1.6));
+        else if (patch < 0.25) c.lerp(new THREE.Color(b === 'forest' ? '#1f4628' : '#3f8a46'), Math.min(0.5, (0.25 - patch) * 2));
+      }
+      const hx = (heightAt(x + 6, z) + heightAt(x - 6, z) + heightAt(x, z + 6) + heightAt(x, z - 6)) / 4;
+      const curv = Math.max(-1, Math.min(1, (h - hx) / 3));
+      const v = (0.95 + rng.next() * 0.07) * (1 + curv * 0.08);
       colors[vi * 3] = c.r * v;
       colors[vi * 3 + 1] = c.g * v;
       colors[vi * 3 + 2] = c.b * v;
@@ -735,6 +743,74 @@ export class OpenWorldStage implements Stage {
   private companion: THREE.Group | null = null;
 
   /** Witty Alien's little saucer, following GothamChess around. */
+  // ------------------------------------------------------------ lush ground near the hero
+  private patch: { grass: THREE.InstancedMesh; flowers: THREE.InstancedMesh[]; cx: number; cz: number } | null = null;
+
+  /** A dense field of grass and wildflowers that follows the hero (cheap, and the near ground never looks bare). */
+  private updateGrassPatch() {
+    const CELL = 1.5;
+    const R = 30;
+    const cx = Math.round(this.pos.x / 8) * 8;
+    const cz = Math.round(this.pos.z / 8) * 8;
+    if (this.patch && this.patch.cx === cx && this.patch.cz === cz) return;
+    const max = Math.ceil(((2 * R) / CELL) ** 2);
+    if (!this.patch) {
+      const mat = windMaterial(0.35);
+      this.windMats.push(mat);
+      const grass = new THREE.InstancedMesh(grassTuftGeometry(), mat, max);
+      const fmat = windMaterial(0.25);
+      this.windMats.push(fmat);
+      const flowers = [0, 2, 1].map((v) => new THREE.InstancedMesh(flowerGeometry(v), fmat, Math.ceil(max / 6)));
+      for (const im of [grass, ...flowers]) {
+        im.layers.set(NO_INK_LAYER);
+        im.receiveShadow = true;
+        im.frustumCulled = false;
+        this.scene.add(im);
+      }
+      this.patch = { grass, flowers, cx, cz };
+    }
+    this.patch.cx = cx;
+    this.patch.cz = cz;
+    const w = getWorld();
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const hash = (i: number, j: number, k: number) => {
+      const x = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    let ng = 0;
+    const nf = [0, 0, 0];
+    const i0 = Math.floor((cx - R) / CELL);
+    const j0 = Math.floor((cz - R) / CELL);
+    for (let i = i0; i < i0 + (2 * R) / CELL; i++)
+      for (let j = j0; j < j0 + (2 * R) / CELL; j++) {
+        const x = (i + hash(i, j, 1)) * CELL;
+        const z = (j + hash(i, j, 2)) * CELL;
+        if (Math.hypot(x - cx, z - cz) > R) continue;
+        const h = heightAt(x, z);
+        if (h < 1.2) continue;
+        const gi = Math.round((x + HALF) / w.cell);
+        const gj = Math.round((z + HALF) / w.cell);
+        const b = biomeOf(w.biome[gj * GRID + gi]);
+        if (b !== 'meadow' && b !== 'sakura' && b !== 'forest') continue;
+        if (w.road[gj * GRID + gi] || slopeAt(x, z) > 0.9) continue;
+        if (this.colliders.near(x, z).some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.3)) continue;
+        const s = 0.55 + hash(i, j, 3) * 0.55;
+        q.setFromAxisAngle(up, hash(i, j, 4) * 6.28);
+        m.compose(new THREE.Vector3(x, h - 0.04, z), q, new THREE.Vector3(s, s * (0.8 + hash(i, j, 5) * 0.5), s));
+        const fl = Math.floor(hash(i, j, 7) * 3);
+        if (b !== 'forest' && hash(i, j, 6) < 0.16 && nf[fl] < Math.ceil(max / 6)) this.patch.flowers[fl].setMatrixAt(nf[fl]++, m);
+        else if (ng < max) this.patch.grass.setMatrixAt(ng++, m);
+      }
+    this.patch.grass.count = ng;
+    this.patch.grass.instanceMatrix.needsUpdate = true;
+    this.patch.flowers.forEach((f, k) => {
+      f.count = nf[k];
+      f.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   private trainingMarker: THREE.Group | null = null;
   private puzzleStone: THREE.Group | null = null;
 
@@ -1277,6 +1353,7 @@ export class OpenWorldStage implements Stage {
     this.camera.lookAt(look);
     this.updateCompanion(dt, time);
     this.updateTraining(time);
+    this.updateGrassPatch();
     if (this.cine) this.updateCinematic(dt);
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);

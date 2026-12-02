@@ -64,7 +64,7 @@ const InkShader = {
       nEdge += 1.0 - dot(n0, nrm(vUv + vec2(px.x, 0.0)));
       nEdge += 1.0 - dot(n0, nrm(vUv + vec2(0.0, px.y)));
       nEdge += 1.0 - dot(n0, nrm(vUv - vec2(0.0, px.y)));
-      float normalLine = smoothstep(0.35, 0.8, nEdge);
+      float normalLine = smoothstep(0.7, 1.3, nEdge);
       float fade = 1.0 - smoothstep(60.0, 140.0, d0);
       float line = clamp(max(depthLine, normalLine) * strength * fade, 0.0, 1.0);
       // skip sky (depth at far plane)

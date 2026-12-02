@@ -110,6 +110,13 @@ describe('cutscene scripts', () => {
     valid(S.endingCutscene(hero, 'peacemaker', { spared: ['tahl'], absorbed: [], alien: true }));
     valid(S.alienGambitCutscene(hero));
     valid(S.wittyTwistCutscene(hero));
+    valid(S.trainingIntroCutscene(hero));
+    valid(S.trainingStepCutscene(hero, 0, 'Find Your Feet', 'Walk.'));
+    valid(S.wittyCameoCutscene(hero));
+    valid(S.wittyCameoOutroCutscene(hero, true));
+    valid(S.wittyCameoOutroCutscene(hero, false));
+    valid(S.thronesLessonCutscene(hero));
+    valid(S.graduationCutscene(hero));
     for (const p of PEDDLERS) valid(S.peddlerIntroCutscene(hero, p));
     for (let i = 0; i < 4; i++) {
       valid(S.ambushIntroCutscene(hero, i));

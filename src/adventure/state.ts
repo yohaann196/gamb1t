@@ -133,6 +133,8 @@ export interface AdventureState {
   cosmetics: Record<CosmeticSlot, string>;
   /** Witty Alien questline: sightings won (0-3), 4 = mothership beaten, he's your companion */
   alien: number;
+  /** training ground step (index into TRAINING); undefined or -1 when finished or skipped */
+  training?: number;
   /** the post-Mugnus twist has happened (Witty Alien stole the Crown) */
   twist?: boolean;
   /** how the true final battle ended for Witty */

@@ -1580,3 +1580,95 @@ export function peddlerIntroCutscene(hero: Actor, p: Peddler, entityId?: string)
     ],
   };
 }
+
+// ================================================================== the training ground: Ashes of the Academy
+
+export function trainingIntroCutscene(hero: Actor): CutsceneScript {
+  const P = passantA();
+  return {
+    id: 'training-intro',
+    accent: PASSANT.color,
+    shots: [
+      { type: 'scene', bg: 'sunset', title: 'ASHES OF THE ACADEMY', caption: 'Once, every child of the Sixty-Four learned chess here. The Seven burned it down.', piece: 'p', pieceColor: 'w', duration: 3.4, particles: 'ash', tint: '#ffb347', transition: 'iris' },
+      { type: 'flash', color: PASSANT.color, duration: 0.3 },
+      say(P, 'smug', 'Holy hell, a student! Do not be alarmed. I am a ghost. A pawn ghost. The ghost of en passant, to be precise.', { bg: 'aura', aura: PASSANT.color, move: 'push', duration: 3.4, particles: 'motes', tint: PASSANT.color }),
+      talk(hero, 'shock', 'A ghost pawn. Okay. Sure. Day one and I already need a therapist.', 'left', P, 'smug', 'tone'),
+      talk(P, 'smile', 'I taught here, before the Seven outlawed me. If you want their thrones, you need lessons first. Short ones. I promise. Pawns are not known for long speeches.', 'right', hero, 'neutral', 'aura'),
+      { type: 'title', text: 'TRAINING GROUND', sub: 'Six short lessons. Skip any time from the Quest log.', color: PASSANT.color, bg: 'void', duration: 2.6 },
+    ],
+  };
+}
+
+/** Passant introduces a lesson. */
+export function trainingStepCutscene(hero: Actor, n: number, title: string, line: string): CutsceneScript {
+  const P = passantA();
+  return {
+    id: `training-${n}`,
+    accent: PASSANT.color,
+    shots: [
+      { type: 'title', text: `LESSON ${n + 1}`, sub: title.toUpperCase(), color: PASSANT.color, bg: 'void', duration: 1.6, transition: 'wipe' },
+      say(P, 'smile', line, { bg: 'aura', aura: PASSANT.color, duration: 3.2, tint: PASSANT.color }),
+    ],
+  };
+}
+
+export function wittyCameoCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  const P = passantA();
+  return {
+    id: 'witty-cameo',
+    accent: A.color,
+    shots: [
+      say(P, 'smile', 'For your bullet test, I have arranged a perfectly normal, perfectly human training part—', { bg: 'aura', aura: PASSANT.color, duration: 2.4 }),
+      { type: 'flash', color: A.color, duration: 0.3 },
+      { type: 'impact', text: '???', sub: 'A GREEN LIGHT FALLS FROM THE SKY', duration: 1.1 },
+      { type: 'silhouette', actor: a2(A, 'smirk'), text: '???', sub: 'Visitor from the Ninth Dimension', duration: 2.2 },
+      say(A, 'smug', 'Greetings! I am just a regular Earth chess coach. Very normal. Two eyes. Bullet game? One minute. Loser explains en passant to the winner.', { bg: 'void', aura: A.color, move: 'pull', duration: 3.6, particles: 'sparkles', tint: A.color, chat: chatBurst('alien', 6) }),
+      talk(hero, 'shock', 'Is that... are you green?', 'left', A, 'smirk', 'tone'),
+      talk(P, 'grit', 'That is NOT the training partner I booked.', 'right', A, 'smug', 'aura'),
+      { type: 'clash', left: a2(hero, 'shout'), right: a2(A, 'shout'), text: '1+0', duration: 1.5 },
+    ],
+  };
+}
+
+export function wittyCameoOutroCutscene(hero: Actor, won: boolean): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'witty-cameo-out',
+    accent: A.color,
+    shots: [
+      say(A, won ? 'shock' : 'smug', won ? 'You flagged... no, you BEAT me? Interesting. Very interesting. I will be watching you, streamer.' : 'Too slow, Earthling! But your potential is... noted. I will be watching you, streamer.', { bg: 'void', aura: A.color, duration: 3, chat: chatBurst(won ? 'win' : 'loss', 4) }),
+      { type: 'scene', bg: 'storm', title: 'THE LIGHT VANISHES', caption: 'Somewhere above the clouds, something writes your name on a very long list.', duration: 2.6, particles: 'sparkles', tint: A.color, transition: 'iris' },
+    ],
+  };
+}
+
+export function thronesLessonCutscene(hero: Actor): CutsceneScript {
+  const P = passantA();
+  return {
+    id: 'training-thrones',
+    accent: PASSANT.color,
+    shots: [
+      { type: 'lineup', actors: BOSS_ORDER.map((id) => L2(id, 'smirk')), title: 'THE SEVEN', caption: 'Six legends hold six realms. The seventh, King Mugnus, rules from the Citadel.', duration: 3.6, particles: 'embers', transition: 'iris' },
+      say(P, 'neutral', 'Each throne is sealed. Beat its two guards first: blitz, three minutes each.', { bg: 'aura', aura: PASSANT.color, duration: 3 }),
+      say(P, 'grit', 'Then the legend. Three minutes plus two seconds a move, and three phases. At 70% and 40% of their army, they change the rules. Read the panel under their name. Always read the panel.', { bg: 'blood', aura: PASSANT.color, duration: 4.2, shake: 4 }),
+      say(P, 'sad', 'When one falls, you choose: spare them and learn their technique, or absorb their power. Your choices shape how this ends.', { bg: 'tone', duration: 3.6 }),
+      say(P, 'smile', 'Relics you find are listed on the left in every battle, with what they do. If something is helping you, you will see it. No translucent rectangles.', { bg: 'aura', aura: PASSANT.color, duration: 3.6 }),
+      talk(hero, 'smirk', 'Guards, phases, choices, relics. Got it. Can I go fight a grandmaster now?', 'left', P, 'smile', 'gold'),
+    ],
+  };
+}
+
+export function graduationCutscene(hero: Actor): CutsceneScript {
+  const P = passantA();
+  return {
+    id: 'training-graduation',
+    accent: '#ffd166',
+    shots: [
+      { type: 'shout', text: '卒業', sub: 'TRAINING COMPLETE · +60 GOLD', actor: a2(hero, 'smile'), bg: 'gold', duration: 2, particles: 'sparkles', tint: '#ffd166' },
+      say(P, 'smile', "You are ready. Well. Ready enough. The first throne is east, in the Shogun's realm. And if anyone tells you en passant is illegal...", { bg: 'sunset', aura: PASSANT.color, duration: 3.6, particles: 'petals' }),
+      say(hero, 'smirk', '...I tell them to google it.', { bg: 'gold', duration: 2 }),
+      { type: 'title', text: "CAÏSSA'S MEADOW", sub: 'Your journey begins.', color: '#ffd166', bg: 'sunset', duration: 2.8, particles: 'petals', transition: 'iris' },
+    ],
+  };
+}

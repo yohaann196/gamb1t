@@ -9,6 +9,7 @@ import { wittyScript, isCaroKann } from '../chess/alien';
 import { SECRET_BY_ID, SECRETS, type SecretId } from '../chess/secrets';
 import { CheckersSession } from '../checkers/session';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
+import { TRAINING, trainingTarget } from '../adventure/training';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -25,7 +26,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -171,7 +172,7 @@ function firstTime(key: string) {
 async function passantAtShrine() {
   const s = A();
   if (firstTime('passant-backstory')) {
-    await playCutscene(passantBackstoryCutscene(heroActor(), s.cutscenesSeen.includes('passant-first')));
+    await playCutscene(passantBackstoryCutscene(heroActor(), s.cutscenesSeen.includes('passant-first') || s.cutscenesSeen.includes('passant-tutorial')));
     return;
   }
   const fallen = Object.keys(s.bosses).filter((id) => id !== 'mugnus');
@@ -226,7 +227,7 @@ function applyFont(id?: string) {
 
 // ---------------------------------------------------------------- lifecycle
 
-export async function startNewGame(opt: { rating: number; difficulty: string }) {
+export async function startNewGame(opt: { rating: number; difficulty: string; skipTraining?: boolean }) {
   ui().set({ busy: 'Forging the realm...' });
   await new Promise((r) => setTimeout(r, 40));
   await preloadCharacters();
@@ -237,8 +238,137 @@ export async function startNewGame(opt: { rating: number; difficulty: string }) 
   enterWorld(true);
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
   await playCutscene(prologueCutscene(heroActor()));
-  ui().toast('WASD move · Shift sprint · Space jump · Q dodge · Tab opens your Quests', 'info');
-  A().tracked = 'colosseum';
+  A().tracked = 'throne-nakamora';
+  if (opt.skipTraining) {
+    ui().toast('WASD move · Shift sprint · Space jump · Q dodge · Tab opens your Quests', 'info');
+    return;
+  }
+  await startTraining();
+}
+
+// ---------------------------------------------------------------- training ground (Ashes of the Academy)
+
+let trainingTimer: number | null = null;
+let trainingBusy = false;
+let questsOpened = false;
+
+export async function startTraining() {
+  const s = A();
+  s.training = 0;
+  s.cutscenesSeen.push('passant-tutorial');
+  await playCutscene(trainingIntroCutscene(heroActor()));
+  await beginLesson();
+  if (trainingTimer === null) trainingTimer = window.setInterval(trainingTick, 400);
+}
+
+export function skipTraining() {
+  const s = A();
+  s.training = -1;
+  ui().toast('Training skipped. Replay it any time from Settings.', 'info');
+  save();
+  bump();
+}
+
+async function beginLesson() {
+  const s = A();
+  const n = s.training ?? -1;
+  const step = TRAINING[n];
+  if (!step) return graduate();
+  bump();
+  if (step.id === 'bullet') {
+    await playCutscene(trainingStepCutscene(heroActor(), n, step.title, step.passant));
+    await playCutscene(wittyCameoCutscene(heroActor()));
+    const info = baseInfo('duel', 'plains', 'training-witty', Math.max(300, s.rating - 250), ALIEN.name, null);
+    info.playerColor = 'b';
+    info.whiteMissing = [];
+    info.opponentPortrait = ALIEN.spec;
+    info.opponentColor = ALIEN.color;
+    setFormat(info, 'bullet');
+    info.notes.push('!Training game: unrated, and nobody gets hurt. Capture and check to fill your Energy, then press 1 to use a technique.');
+    fight(info, {
+      alien: true,
+      practice: true,
+      onWin: async () => {
+        await playCutscene(wittyCameoOutroCutscene(heroActor(), true));
+        await nextLesson();
+      },
+      onLoss: async () => {
+        await playCutscene(wittyCameoOutroCutscene(heroActor(), false));
+        await nextLesson();
+      },
+    });
+    return;
+  }
+  if (step.id === 'thrones') {
+    await playCutscene(thronesLessonCutscene(heroActor()));
+    return nextLesson();
+  }
+  questsOpened = false;
+  await playCutscene(trainingStepCutscene(heroActor(), n, step.title, step.passant));
+  freezeWorld(false);
+}
+
+async function nextLesson() {
+  const s = A();
+  sfx('good');
+  s.training = (s.training ?? 0) + 1;
+  save();
+  await beginLesson();
+}
+
+async function graduate() {
+  const s = A();
+  s.training = -1;
+  if (trainingTimer !== null) clearInterval(trainingTimer);
+  trainingTimer = null;
+  addGold(60);
+  chatReact('win', 4);
+  await playCutscene(graduationCutscene(heroActor()));
+  ui().toast('Training complete! Your Quest log (Tab) shows everything the realm has to offer.', 'relic');
+  save();
+  bump();
+  freezeWorld(false);
+}
+
+/** Watches the current lesson's objective. */
+async function trainingTick() {
+  const s = ui().adv;
+  if (!s || (s.training ?? -1) < 0) {
+    if (trainingTimer !== null) clearInterval(trainingTimer);
+    trainingTimer = null;
+    return;
+  }
+  const st = ui();
+  const step = TRAINING[s.training!];
+  if (!step || trainingBusy) return;
+  if (step.id === 'quests') {
+    if (st.modal?.kind === 'menu') questsOpened = true;
+    else if (questsOpened && !st.modal && !st.cutscene) {
+      trainingBusy = true;
+      await nextLesson();
+      trainingBusy = false;
+    }
+    return;
+  }
+  if (st.screen !== 'world' || st.modal || st.cutscene) return;
+  const t = trainingTarget(s);
+  const near = t && world ? Math.hypot(world.pos.x - t.x, world.pos.z - t.z) < 4.5 : false;
+  trainingBusy = true;
+  try {
+    if (step.id === 'move' && near) await nextLesson();
+    else if (step.id === 'puzzle' && near) {
+      freezeWorld(true);
+      openPuzzle({
+        target: Math.max(400, s.rating - 300),
+        title: 'Lesson 3: The Puzzle Stone',
+        subtitle: 'Find the winning move. One try is enough here.',
+        retries: 2,
+        onDone: () => void nextLesson(),
+      });
+    } else if (step.id === 'shrine' && s.shrines.length > 0) await nextLesson();
+  } finally {
+    trainingBusy = false;
+  }
 }
 
 export function continueGame(slot = 'auto'): boolean {
@@ -248,6 +378,11 @@ export function continueGame(slot = 'auto'): boolean {
   loadPuzzles();
   enterWorld(true);
   applyFont(s.cosmetics?.font);
+  if ((s.training ?? -1) >= 0) {
+    if (TRAINING[s.training!]?.id === 'bullet') s.training = s.training! + 1;
+    if (trainingTimer === null) trainingTimer = window.setInterval(trainingTick, 400);
+    setTimeout(() => void beginLesson(), 1200);
+  }
   return true;
 }
 
@@ -516,7 +651,8 @@ async function heroFalls(foe: Actor | null) {
   const s = A();
   s.stats.deaths++;
   chatReact('death');
-  await playCutscene(firstTime('passant-first') ? passantFirstDeathCutscene(heroActor(), foe) : passantReviveCutscene(heroActor(), foe));
+  const firstFall = firstTime('passant-first') && !s.cutscenesSeen.includes('passant-tutorial');
+  await playCutscene(firstFall ? passantFirstDeathCutscene(heroActor(), foe) : passantReviveCutscene(heroActor(), foe));
   const lostGold = Math.floor(s.gold * 0.3);
   s.gold -= lostGold;
   const shrine = getWorld().entities.find((e) => e.id === s.lastShrine) ?? getWorld().entities.find((e) => e.kind === 'shrine' && e.region === 'meadow')!;
@@ -580,7 +716,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; alien?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; alien?: boolean; practice?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -769,12 +905,12 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const lines: string[] = [];
     const ratingBefore = s.rating;
     const peakBefore = s.peakRating ?? s.rating;
-    const delta = updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
-    lines.push(`Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
+    const delta = opts.practice ? 0 : updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
+    lines.push(opts.practice ? 'Practice game: unrated, no injuries' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     const rng = new Rng(info.seed);
     const teaResist = consumeItem('fortress_tea') ? 0.6 : 0;
     const wounded: string[] = [];
-    for (const slot of lostMine) {
+    for (const slot of opts.practice ? [] : lostMine) {
       const t = s.retinue.troops.find((x) => x.slot === slot);
       if (!t || t.type === 'k') continue;
       if (r.result === 'win' && rng.chance(0.6)) continue;
@@ -1594,3 +1730,4 @@ export { useUI, RELIC_BY_ID };
 
 /** test hook: run the end-of-story sequence */
 export const __finale = () => finale();
+export { trainingTarget as __trainingTarget } from '../adventure/training';

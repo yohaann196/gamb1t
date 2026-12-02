@@ -1,9 +1,10 @@
+import { TRAINING } from '../adventure/training';
 import { RELIC_BY_ID } from '../data/relics';
 import { TECH_BY_ID } from '../adventure/state';
 import { trackedTarget } from '../adventure/quests';
 import { useEffect, useRef, useState } from 'react';
 import { useUI } from './store';
-import { getDungeon, getWorldStage, useElixir } from '../app/flow';
+import { getDungeon, getWorldStage, skipTraining, useElixir } from '../app/flow';
 import { getWorld, REGION_BY_ID } from '../adventure/world';
 import { LEGEND_BY_ID } from '../data/legends';
 import { HERO } from '../adventure/state';
@@ -100,6 +101,21 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       </div>
       {!dungeon && <div ref={compassRef} className="compass" />}
       {!dungeon && <div id="quest-tracker" className="quest-tracker" style={{ display: 'none' }} />}
+      {!dungeon && (adv.training ?? -1) >= 0 && TRAINING[adv.training!] && (
+        <div className="training-panel">
+          <div className="tp-head">
+            <span className="tp-ep">e.p.</span> TRAINING · LESSON {adv.training! + 1}/{TRAINING.length}
+          </div>
+          <div className="tp-title">{TRAINING[adv.training!].title}</div>
+          <div className="tp-goal">{TRAINING[adv.training!].goal}</div>
+          <div className="tp-pips">
+            {TRAINING.map((_, i) => (
+              <span key={i} className={i < adv.training! ? 'done' : i === adv.training ? 'now' : ''} />
+            ))}
+          </div>
+          <button className="tp-skip interactive" onClick={() => skipTraining()}>Skip training</button>
+        </div>
+      )}
       {!dungeon && regionName && <div className="region-name">{regionName}</div>}
       {prompt && !modal && !inCutscene && (
         <div className="prompt">

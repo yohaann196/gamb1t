@@ -6,6 +6,7 @@ import { GLADIATORS, GUARDS, SIGHTINGS } from './story';
 import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
 import { PEDDLERS } from './peddlers';
+import { TRAINING, trainingTarget } from './training';
 
 /**
  * The quest log: every activity in the game, computed from the save. One place
@@ -255,6 +256,8 @@ export function computeQuests(s: AdventureState): Quest[] {
 
 /** The tracked quest's next target, if any. */
 export function trackedTarget(s: AdventureState) {
+  const tr = trainingTarget(s);
+  if (tr) return { ...tr, title: `Training: ${TRAINING[s.training!].title}`, color: '#2bd9ff' };
   if (!s.tracked) return null;
   const q = computeQuests(s).find((x) => x.id === s.tracked);
   if (!q || q.done || !q.target) return null;

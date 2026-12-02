@@ -11,6 +11,7 @@ export function NewGame() {
   const set = useUI((s) => s.set);
   const [diff, setDiff] = useState<string>('knight');
   const [rating, setRating] = useState<number>(1000);
+  const [skip, setSkip] = useState(false);
   const pickDiff = (id: string) => {
     setDiff(id);
     setRating(DIFFICULTIES.find((d) => d.id === id)!.rating);
@@ -61,7 +62,10 @@ export function NewGame() {
             <div className="title-font" style={{ fontSize: 24, width: 70, textAlign: 'right' }}>{rating}</div>
           </div>
           <div className="muted" style={{ fontSize: 11.5 }}>Your rating sets how strong the legends, warriors and puzzles are. It rises and falls as you fight.</div>
-          <button className="btn gold big" style={{ width: '100%', marginTop: 18 }} onClick={() => startNewGame({ rating, difficulty: diff })}>
+          <label className="ng-skip">
+            <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} /> Skip the training ground (for returning players)
+          </label>
+          <button className="btn gold big" style={{ width: '100%', marginTop: 12 }} onClick={() => startNewGame({ rating, difficulty: diff, skipTraining: skip })}>
             Begin the Journey
           </button>
         </div>

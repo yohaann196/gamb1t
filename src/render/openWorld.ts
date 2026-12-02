@@ -6,6 +6,7 @@ import { Character } from './character';
 import { HERO_LOOK, legendLook, lookFromPortrait } from './looks';
 import { GLADIATORS, GUARD_BY_ID } from '../adventure/story';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
+import { TRAINING, trainingTarget } from '../adventure/training';
 import { buildPeddler } from './adventureModels';
 import { OUTFITS } from '../data/cosmetics';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
@@ -733,6 +734,36 @@ export class OpenWorldStage implements Stage {
   private companion: THREE.Group | null = null;
 
   /** Witty Alien's little saucer, following GothamChess around. */
+  private trainingMarker: THREE.Group | null = null;
+  private puzzleStone: THREE.Group | null = null;
+
+  /** Passant's guiding light (and the Puzzle Stone) during the training ground. */
+  private updateTraining(time: number) {
+    const t = trainingTarget(this.state);
+    if (!t) {
+      if (this.trainingMarker) this.trainingMarker.visible = false;
+      if (this.puzzleStone) this.puzzleStone.visible = false;
+      return;
+    }
+    if (!this.trainingMarker) {
+      this.trainingMarker = new THREE.Group();
+      const wisp = buildPassantWisp();
+      wisp.scale.setScalar(1.6);
+      this.trainingMarker.add(wisp, beacon('#2bd9ff', 12, 0.45));
+      this.scene.add(this.trainingMarker);
+      this.puzzleStone = buildLoreStone();
+      this.scene.add(this.puzzleStone);
+    }
+    const isPuzzle = TRAINING[this.state.training ?? -1]?.id === 'puzzle';
+    this.trainingMarker.visible = true;
+    this.trainingMarker.position.set(t.x, heightAt(t.x, t.z) + (isPuzzle ? 2.6 : 1.2) + Math.sin(time * 2) * 0.2, t.z);
+    this.trainingMarker.rotation.y = time * 0.8;
+    const b = this.trainingMarker.getObjectByName('beacon');
+    if (b) b.visible = Math.hypot(t.x - this.pos.x, t.z - this.pos.z) > 8;
+    this.puzzleStone!.visible = isPuzzle;
+    if (isPuzzle) this.puzzleStone!.position.set(t.x, heightAt(t.x, t.z), t.z);
+  }
+
   private updateCompanion(dt: number, time: number) {
     const on = (this.state.alien ?? 0) >= 4 && (!this.state.twist || this.state.wittyFate === 'redeemed');
     if (on && !this.companion) {
@@ -1196,6 +1227,7 @@ export class OpenWorldStage implements Stage {
     }
     this.camera.lookAt(look);
     this.updateCompanion(dt, time);
+    this.updateTraining(time);
     if (this.cine) this.updateCinematic(dt);
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);

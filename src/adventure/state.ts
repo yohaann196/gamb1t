@@ -200,6 +200,8 @@ export function migrateAdventure(raw: any): AdventureState | null {
   s.alien ??= 0;
   s.items ??= {};
   s.secrets ??= [];
+  // injuries were removed from the game: everyone is back on their feet
+  for (const t of s.retinue?.troops ?? []) t.injured = 0;
   s.version = SAVE_VERSION;
   return s;
 }

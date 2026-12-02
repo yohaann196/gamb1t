@@ -12,7 +12,6 @@ export interface RelicEffect {
   /** fraction more Energy from every source (0.2 = +20%) */
   energyBoost?: number;
   /** fraction of wounds avoided after battles */
-  injuryResist?: number;
   /** extra tries on every puzzle */
   retry?: number;
   /** show the evaluation bar in battles */
@@ -60,10 +59,10 @@ export const RELICS: Relic[] = [
   { id: 'opera_glass', name: 'Morphey\'s Opera Glass', icon: 'glass', color: '#e9c46a', lore: 'Through its lens the enemy\'s intentions appear in gold leaf.', effect: { seeThreat: 1 }, effectText: '1 free Threat Sight per battle' },
   { id: 'burning_knight', name: 'Tahl\'s Burning Knight', icon: 'knight', color: '#c77dff', lore: 'It is always on fire. It has never burned anything except opponents\' certainty.', effect: { energyOnSac: 15 }, effectText: 'Sacrifices give +15 extra Energy' },
   { id: 'clockwork_heart', name: 'Capablanqua\'s Clockwork Heart', icon: 'heart', color: '#f1faee', lore: 'Ticks at exactly the tempo of a perfect endgame.', effect: { endgameHint: 1, incBonus: 1 }, effectText: "Endgames grant a free Oracle's Eye · +1s increment" },
-  { id: 'iron_pawn', name: 'Steinitz\'s Iron Pawn', icon: 'pawn', color: '#adb5bd', lore: 'The first champion\'s pawn. It never moves backward, and never forgets.', effect: { injuryResist: 0.3 }, effectText: '30% fewer troops wounded after battles' },
+  { id: 'iron_pawn', name: 'Steinitz\'s Iron Pawn', icon: 'pawn', color: '#adb5bd', lore: 'The first champion\'s pawn. It never moves backward, and never forgets.', effect: { energyStart: 10 }, effectText: '+10 Energy at the start of every battle' },
   { id: 'laskers_cup', name: 'Laskar\'s Philosopher Cup', icon: 'cup', color: '#d4a373', lore: 'Drink, and see the human behind every move.', effect: { enemyHandicap: 80 }, effectText: 'Enemies play 80 rating weaker' },
   { id: 'botvinnik_notes', name: 'Botvinnar\'s Notebooks', icon: 'book', color: '#6c757d', lore: 'Seven hundred pages of preparation, cross-referenced and annotated in red.', effect: { xp: 0.3 }, effectText: 'Troops learn 30% faster' },
-  { id: 'nimzo_scroll', name: 'Nimzowitsch\'s Blockade Scroll', icon: 'scroll', color: '#bc6c25', lore: '"My System." The scroll is sealed with a knight standing on a blockading square.', effect: { injuryResist: 0.2, maxHp: 10 }, effectText: '20% fewer wounded · +10 max health' },
+  { id: 'nimzo_scroll', name: 'Nimzowitsch\'s Blockade Scroll', icon: 'scroll', color: '#bc6c25', lore: '"My System." The scroll is sealed with a knight standing on a blockading square.', effect: { energyStart: 5, maxHp: 10 }, effectText: '+5 starting Energy · +10 max health' },
   { id: 'polgar_circlet', name: 'Polgara\'s Siege Circlet', icon: 'crown', color: '#e76f51', lore: 'Worn by the youngest sister on the day she toppled the oldest king.', effect: { energyBoost: 0.2 }, effectText: '+20% Energy from every source' },
   { id: 'fischer_clock', name: 'Fyscher\'s Increment Clock', icon: 'clock', color: '#2a9d8f', lore: 'Every move you make, it gives you a moment back.', effect: { timeBonus: 15, retry: 1 }, effectText: '+15s in timed games · one retry on every puzzle' },
   { id: 'tiger_fang', name: 'Fang of the Madras Tiger', icon: 'gem', color: '#ff9f1c', lore: 'Light as lightning, sharp as a novelty on move 25.', effect: { timeBonus: 30 }, effectText: '+30s on your clock in every timed game' },
@@ -80,14 +79,14 @@ export const RELICS: Relic[] = [
   { id: 'en_passant_ring', name: 'The Ring of En Passant', icon: 'gem', color: '#ff006e', lore: 'Holy hell. It actually exists.', effect: { energyBoost: 0.15, seeThreat: 1 }, effectText: 'Holy hell: +15% Energy and 1 free Threat Sight' },
   { id: 'kings_gambit_horn', name: 'Horn of the King\'s Gambit', icon: 'king', color: '#d00000', lore: 'Sounded once, in a romantic age, before everyone charged.', effect: { hints: 1, energyOnSac: 5 }, effectText: "+1 free Oracle's Eye · sacrifices +5 Energy" },
   { id: 'sicilian_dagger', name: 'The Sicilian Dagger', icon: 'knight', color: '#9d0208', lore: 'Asymmetry, sharpened.', effect: { enemyHandicap: 40, energyOnSac: 6 }, effectText: 'Enemies 40 rating weaker · sacrifices +6 Energy' },
-  { id: 'berlin_wall_brick', name: 'Brick of the Berlin Wall', icon: 'rook', color: '#9a8c98', lore: 'Nobody has ever broken through. Nobody.', effect: { injuryResist: 0.4 }, effectText: '40% fewer troops wounded after battles' },
+  { id: 'berlin_wall_brick', name: 'Brick of the Berlin Wall', icon: 'rook', color: '#9a8c98', lore: 'Nobody has ever broken through. Nobody.', effect: { timeBonus: 20, maxHp: 5 }, effectText: '+20s on timed games · +5 max health' },
 ];
 
 export const RELIC_BY_ID: Record<string, Relic> = Object.fromEntries(RELICS.map((r) => [r.id, r]));
 
 export function relicEffects(ids: string[]): Required<RelicEffect> {
   const out: Required<RelicEffect> = {
-    hints: 0, seeThreat: 0, rally: 0, energyStart: 0, energyOnSac: 0, energyBoost: 0, injuryResist: 0, retry: 0, evalBar: 0,
+    hints: 0, seeThreat: 0, rally: 0, energyStart: 0, energyOnSac: 0, energyBoost: 0, retry: 0, evalBar: 0,
     enemyHandicap: 0, timeBonus: 0, incBonus: 0, goldBonus: 0, maxHp: 0, endgameHint: 0, xp: 0,
   };
   for (const id of ids) {
@@ -95,6 +94,5 @@ export function relicEffects(ids: string[]): Required<RelicEffect> {
     if (!r) continue;
     for (const [k, v] of Object.entries(r.effect)) (out as any)[k] += v;
   }
-  out.injuryResist = Math.min(0.8, out.injuryResist);
   return out;
 }

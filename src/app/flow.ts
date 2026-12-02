@@ -25,7 +25,7 @@ import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
   lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
-  loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
+  loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, 
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
   sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, famousGameCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
@@ -35,7 +35,7 @@ import { npcSpec } from '../cutscene/portrait/portrait';
 import { loadPuzzles, pickPuzzle, studyPuzzle, type Puzzle } from '../puzzles/puzzles';
 import { PuzzleSession } from '../puzzles/puzzleSession';
 import { PuzzleRace } from '../puzzles/puzzleRace';
-import { addXp, PIECE_NAMES, trainType, typeRanks, missingSlots } from '../army/troops';
+import { addXp, PIECE_NAMES, trainType, typeRanks } from '../army/troops';
 import { playMusic, sfx } from '../audio/audio';
 import { hashString, Rng } from '../core/rng';
 import { engine } from '../chess/engine';
@@ -559,12 +559,11 @@ function interact(e: WorldEntity) {
   freezeWorld(false);
 }
 
-/** Rest: heal, tend the wounded, respawn enemies, save. */
+/** Rest: heal, respawn enemies, save. */
 export function rest(shrineId: string) {
   const s = A();
   s.lastShrine = shrineId;
   s.hero.hp = s.hero.maxHp;
-  for (const t of s.retinue.troops) if (t.injured > 0) t.injured = 0;
   s.defeated = [];
   world?.refresh(s);
   world?.setRest(true);
@@ -633,21 +632,6 @@ function hurt(amount: number, why: string) {
   bump();
 }
 
-/** Wound random healthy troops of the retinue. */
-function woundTroops(n: number, severe = false) {
-  const s = A();
-  const rng = new Rng(Date.now() & 0xffff);
-  const healthy = s.retinue.troops.filter((t) => t.injured === 0 && t.type !== 'k');
-  const names: string[] = [];
-  for (const t of rng.shuffle(healthy).slice(0, n)) {
-    const resist = fx().injuryResist;
-    if (rng.chance(resist)) continue;
-    t.injured = severe && rng.chance(0.15) ? -1 : rng.int(1, 3);
-    names.push(t.name);
-  }
-  return names;
-}
-
 async function checkDeath(foe: Actor | null) {
   const s = A();
   if (s.hero.hp > 0) return false;
@@ -707,8 +691,6 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
         s.stats.losses++;
         s.defeated.push(e.id);
         hurt(enemy.piece === 'p' ? 15 : 25, `The ${enemy.name} strikes you!`);
-        const w = woundTroops(1);
-        if (w.length) ui().toast(`${w[0]} is wounded`, 'bad');
         if (await checkDeath(null)) return;
       }
       world?.refresh(s);
@@ -766,7 +748,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       incBonus: f.incBonus,
       endgameHint: f.endgameHint,
     },
-    { ki: Math.min(100, s.hero.ki + f.energyStart + 30 * consumeItem('royal_escort')), techniques: opts.noTechniques ? [] : techList() },
+    { ki: Math.min(100, s.hero.ki + f.energyStart + 30 * consumeItem('royal_escort') + 15 * consumeItem('fortress_tea')), techniques: opts.noTechniques ? [] : techList() },
   );
   session.isPaused = () => !!ui().cutscene || !!ui().modal || ui().holdClock;
   battle = { session, stage, info };
@@ -915,29 +897,15 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const ratingBefore = s.rating;
     const peakBefore = s.peakRating ?? s.rating;
     const delta = opts.practice ? 0 : updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
-    lines.push(opts.practice ? 'Practice game: unrated, no injuries' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
-    const rng = new Rng(info.seed);
-    const teaResist = consumeItem('fortress_tea') ? 0.6 : 0;
-    const wounded: string[] = [];
-    for (const slot of opts.practice ? [] : lostMine) {
-      const t = s.retinue.troops.find((x) => x.slot === slot);
-      if (!t || t.type === 'k') continue;
-      if (r.result === 'win' && rng.chance(0.6)) continue;
-      if (rng.chance(fx().injuryResist + teaResist)) continue;
-      t.injured = r.result === 'loss' && rng.chance(0.15) ? -1 : rng.int(1, 3);
-      wounded.push(t.name + (t.injured === -1 ? ' (fallen)' : ''));
-    }
+    lines.push(opts.practice ? 'Practice game: unrated' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];
-    for (const t of s.retinue.troops) if (t.injured === 0 && addXp(t, Math.round((r.result === 'win' ? 35 : 15) * (1 + fx().xp)))) promoted.push(t);
+    for (const t of s.retinue.troops) if (addXp(t, Math.round((r.result === 'win' ? 35 : 15) * (1 + fx().xp)))) promoted.push(t);
     if (promoted.length) {
       lines.push(`Promoted: ${promoted.map((t) => t.name).join(', ')}`);
       sfx('promote');
       await playCutscene(promotionCutscene(heroActor(), promoted[0].name, promoted[0].type, RANK_NAMES[promoted[0].rank] ?? 'Veteran'));
     }
-    if (wounded.length) lines.push(`Wounded: ${wounded.join(', ')}`);
-    const fallen = lostMine.map((slot) => s.retinue.troops.find((x) => x.slot === slot)).find((t) => t && t.injured === -1);
-    if (fallen) await playCutscene(fallenTroopCutscene(heroActor(), fallen.name, fallen.type));
     s.stats.fights++;
     if (r.result === 'win') s.stats.wins++;
     else if (r.result === 'loss') s.stats.losses++;
@@ -1019,7 +987,7 @@ function baseInfo(kind: BattleInfo['kind'], terrain: BattleTerrain, ref: string,
     opponentRating: Math.round(rating),
     opponentName: name,
     opponentLegend: legend,
-    whiteMissing: missingSlots(s.retinue),
+    whiteMissing: [],
     blackMissing: [],
     seed: hashString(`${ref}-${s.stats.fights}-${s.seed}`),
     notes: [],
@@ -1696,14 +1664,7 @@ export function buy(item: 'elixir' | 'tonic' | 'revive') {
     sfx('error');
     return;
   }
-  if (item === 'revive') {
-    const fallen = s.retinue.troops.find((t) => t.injured === -1);
-    if (!fallen) return ui().toast('No fallen troops to revive.', 'info');
-    fallen.injured = 0;
-    fallen.rank = 0;
-    fallen.xp = 0;
-    ui().toast(`${fallen.name} rejoins the Guard.`, 'good');
-  } else if (item === 'elixir') s.elixirs++;
+  if (item === 'elixir') s.elixirs++;
   else s.hero.ki = Math.min(100, s.hero.ki + 40);
   s.gold -= price;
   sfx('good');
@@ -1730,11 +1691,10 @@ export function buyGood(peddlerId: string, goodId: string) {
     if (g.max && have >= g.max) return ui().toast(`You can only carry ${g.max}.`, 'info');
     s.items[g.item] = have + (g.item === 'eval_rental' || g.item === 'fortress_tea' ? 3 : 1);
     ui().toast(`Bought: ${g.name}.`, 'good');
-  } else if (g.instant === 'heal_troops') {
-    const hurtT = s.retinue.troops.filter((t) => t.injured !== 0);
-    if (!hurtT.length) return ui().toast('Your Guard is already in perfect health.', 'info');
-    for (const t of hurtT) t.injured = 0;
-    ui().toast(`${hurtT.length} soldier${hurtT.length > 1 ? 's' : ''} healed. The hippo looks pleased. Probably.`, 'good');
+  } else if (g.instant === 'heal_hero') {
+    if (s.hero.hp >= s.hero.maxHp) return ui().toast('You are already at full health.', 'info');
+    s.hero.hp = s.hero.maxHp;
+    ui().toast('Fully healed. The hippo looks pleased. Probably.', 'good');
   }
   s.gold -= g.price;
   sfx('good');

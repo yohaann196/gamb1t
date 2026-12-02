@@ -30,13 +30,13 @@ describe('standard formats', () => {
     for (const e of all) expect(describeEffect(e).length).toBeGreaterThan(8);
   });
 
-  it('badges always lead with the format, and list phases, wounds and relics', () => {
+  it('badges always lead with the format, and list phases, missing pieces and relics', () => {
     const b = battleBadges(info({ phases: BOSS_PHASES.tahl, whiteMissing: ['b1'], terrain: 'forest' }), { relics: [{ name: 'Opera Glass', text: 'x', color: '#fff' }] });
     expect(b[0].title).toBe('BLITZ 3+2');
     const titles = b.map((x) => x.title).join('|');
     expect(titles).toMatch(/3 PHASES/);
     expect(titles).toMatch(/CHESS960/);
-    expect(titles).toMatch(/WOUNDED/);
+    expect(titles).toMatch(/PIECES MISSING/);
     expect(titles).toMatch(/OPERA GLASS/);
   });
 });

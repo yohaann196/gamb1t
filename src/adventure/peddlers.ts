@@ -19,7 +19,7 @@ export interface Good {
   /** a cosmetic granted forever */
   unlock?: string;
   /** an instant effect handled by the shop */
-  instant?: 'heal_troops';
+  instant?: 'heal_hero';
   /** max you can hold (consumables) */
   max?: number;
 }
@@ -94,8 +94,8 @@ export const PEDDLERS: Peddler[] = [
     greet: ['...', '*the hippo blinks. Very slowly.*', '*a pawn on the third rank. A pawn on the third rank. A pawn on the third rank.*'],
     bye: '*the hippo returns to waiting. It is very good at waiting.*',
     goods: [
-      { id: 'hippo-hide', name: 'Hippo Hide Poultice', desc: 'Heals every wounded and fallen soldier right now.', price: 85, icon: '🩹', instant: 'heal_troops' },
-      { id: 'hippo-tea', name: 'Fortress Tea', desc: 'Your soldiers shrug off injuries for your next 3 battles.', price: 70, icon: '🍵', item: 'fortress_tea', max: 9 },
+      { id: 'hippo-hide', name: 'Hippo Hide Poultice', desc: 'Restores all of your health right now. Thick skin, thicker hide.', price: 60, icon: '🩹', instant: 'heal_hero' },
+      { id: 'hippo-tea', name: 'Fortress Tea', desc: 'Start each of your next 3 battles with +15 Energy.', price: 70, icon: '🍵', item: 'fortress_tea', max: 9 },
     ],
   },
   {

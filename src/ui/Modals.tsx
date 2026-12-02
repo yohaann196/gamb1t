@@ -153,7 +153,6 @@ function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close
             {b.phases.map((p, i) => (
               <div key={i} style={{ color: '#ff9aa8' }}>Phase {i + 2}: <b>{p.name}</b></div>
             ))}
-            <MissingRow label="Your wounded (absent)" slots={b.whiteMissing} color={b.playerColor} />
             {boss && <div className="muted">Lose and you fall: Passant drags you back to your last shrine.</div>}
           </details>
         )}
@@ -178,7 +177,7 @@ function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: strin
       <button className="btn small close" onClick={() => { getWorldStage()?.setRest(false); close(); }}>✕</button>
       <div className="shrine-kanji">祠</div>
       <h2>Shrine of Passant</h2>
-      <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, the wounded tended, foes return.</div>
+      <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, foes return.</div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {(['travel', 'techniques'] as const).map((t) => (
           <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t === 'travel' ? 'Fast Travel' : 'Techniques'}</button>
@@ -235,16 +234,14 @@ const RUY_LINES = [
   'Gold for goods, challenger. No refunds on blunders.',
   'My family has sold elixirs since the Spanish Game was young. Five hundred years. Same prices, almost.',
   'Bishop to b5, they used to call me. Pressure on the knight. Pressure on the wallet.',
-  'The surgeon is in the back. He has stitched up more knights than a Fried Liver.',
+  'Elixirs, fresh from the cauldron. Fewer side effects than a Fried Liver.',
   'You fought the Shogun? Buy two elixirs. Trust me.',
   'Rumour says a fish in the marsh sells engine lines. Never trust a fish. Except that one.',
 ];
 
 function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
-  const fallen = adv.retinue.troops.filter((t) => t.injured === -1).length;
   const items: { id: 'elixir' | 'tonic' | 'revive'; name: string; desc: string; price: number; icon: string; disabled?: boolean }[] = [
     { id: 'elixir', name: 'Elixir of Caissa', desc: 'Restores 50 HP (press R).', price: 40, icon: '⚗' },
-    { id: 'revive', name: 'Field Surgeon', desc: `Revive a fallen soldier (${fallen} fallen).`, price: 30, icon: '✚', disabled: fallen === 0 },
   ];
   return (
     <div className="modal parchment" style={{ width: 560 }}>
@@ -491,23 +488,20 @@ function Retinue({ adv }: { adv: AdventureState }) {
     <div>
       <h3 style={{ marginTop: 0 }}>{adv.retinue.name}</h3>
       <div className="troop-sum">
-        <span className="ts-ok">♟ {adv.retinue.troops.filter((t) => t.injured === 0).length} ready</span>
-        <span className="ts-hurt">🩹 {adv.retinue.troops.filter((t) => t.injured > 0).length} wounded <i>(rest at a shrine)</i></span>
-        <span className="ts-dead">✝ {adv.retinue.troops.filter((t) => t.injured === -1).length} fallen <i>(merchant's surgeon or Hippo Hide)</i></span>
+        <span className="ts-ok">♟ {adv.retinue.troops.length} soldiers</span>
+        <span className="ts-hurt">★ {adv.retinue.troops.filter((t) => t.rank > 0).length} promoted</span>
       </div>
-      <p className="muted" style={{ fontSize: 13 }}>Your sixteen soldiers fight beside you in every full battle. Wounded troops sit out the next battles. Survivors earn experience and promotions.</p>
+      <p className="muted" style={{ fontSize: 13 }}>Your sixteen soldiers fight beside you in every full battle. Every battle earns them experience; promoted pieces unlock perks like hanging-piece warnings and free Oracle's Eyes.</p>
       <div className="retinue-grid">
         {order.map((sl) => {
           const t = adv.retinue.troops.find((x) => x.slot === sl)!;
           const next = RANK_XP[t.rank + 1];
           return (
-            <div key={sl} className={`retinue-card ${t.injured > 0 ? 'injured' : ''} ${t.injured === -1 ? 'dead' : ''}`}>
+            <div key={sl} className="retinue-card">
               <div style={{ fontSize: 30 }}>{pieceUnicode(t.type, 'w')}</div>
               <div style={{ fontWeight: 700, fontSize: 12 }}>{t.name}</div>
               <div className="gold-text" style={{ fontSize: 11 }}>{'★'.repeat(t.rank)} {RANK_LABEL[t.rank]}</div>
               {next && <div className="xpbar"><div style={{ width: `${Math.min(100, (t.xp / next) * 100)}%` }} /></div>}
-              {t.injured > 0 && <div className="bad" style={{ fontSize: 11 }}>wounded</div>}
-              {t.injured === -1 && <div className="bad" style={{ fontSize: 11 }}>fallen</div>}
             </div>
           );
         })}
@@ -528,7 +522,6 @@ function relicSummary(ids: string[]): string[] {
   if (f.energyStart) out.push(`+${f.energyStart} Energy at the start`);
   if (f.energyOnSac) out.push(`+${f.energyOnSac} Energy per sacrifice`);
   if (f.energyBoost) out.push(`+${Math.round(f.energyBoost * 100)}% Energy gained`);
-  if (f.injuryResist) out.push(`${Math.round(f.injuryResist * 100)}% injury resistance`);
   if (f.retry) out.push(`+${f.retry} puzzle retries`);
   if (f.evalBar) out.push('Evaluation bar in battle');
   if (f.enemyHandicap) out.push(`Enemies play ${f.enemyHandicap} rating weaker`);
@@ -545,7 +538,7 @@ const ITEM_INFO: Record<string, { name: string; icon: string; desc: string }> = 
   clockwork_time: { name: 'Clockwork Time', icon: '⏱', desc: '+30s in your next timed battle' },
   engine_line: { name: 'Engine Line', icon: '👁', desc: "A free Oracle's Eye next battle" },
   eval_rental: { name: 'Eval Bar Rental', icon: '📊', desc: 'Eval bar for the next battles' },
-  fortress_tea: { name: 'Fortress Tea', icon: '🍵', desc: 'Troops resist injuries' },
+  fortress_tea: { name: 'Fortress Tea', icon: '🍵', desc: '+15 Energy at the start of a battle' },
   royal_escort: { name: 'Royal Escort', icon: '♚', desc: '+30 Energy next battle' },
   illegal_move: { name: 'Illegal Move', icon: '↺', desc: 'A free Rally next battle' },
 };

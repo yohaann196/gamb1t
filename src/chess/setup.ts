@@ -161,7 +161,7 @@ export function buildBattle(input: SetupInput): BattleSetup {
     const back = removed.shift();
     if (!back) break;
     board[back.sq] = back.piece;
-    notes.push('A wounded soldier limps back to shield the king.');
+    notes.push('A missing soldier rushes back to shield the king.');
     fen = toFen();
   }
 

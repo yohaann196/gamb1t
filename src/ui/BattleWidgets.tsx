@@ -192,7 +192,6 @@ export function Loadout({ session, adv, info, targetMode }: { session: BattleSes
           </div>
         </div>
       )}
-      {info.whiteMissing.length > 0 && <div className="lo-sec lo-wound">🩹 {info.whiteMissing.length} wounded troop{info.whiteMissing.length > 1 ? 's' : ''} sitting out</div>}
     </div>
   );
 }

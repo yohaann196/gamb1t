@@ -108,3 +108,15 @@ describe('progression', () => {
     expect(peds.length).toBe(5);
   });
 });
+
+describe('no injuries', () => {
+  it('old saves come back with every troop healthy, and relics no longer mention wounds', async () => {
+    const { RELICS } = await import('../data/relics');
+    const s: any = newAdventure({ rating: 1200, difficulty: 'lord', seed: 5 });
+    s.retinue.troops[2].injured = 2;
+    s.retinue.troops[5].injured = -1;
+    const m = migrateAdventure(JSON.parse(JSON.stringify(s)))!;
+    expect(m.retinue.troops.every((t) => t.injured === 0)).toBe(true);
+    for (const r of RELICS) expect(r.effectText.toLowerCase()).not.toMatch(/wound|injur/);
+  });
+});

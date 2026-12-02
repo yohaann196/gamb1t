@@ -90,7 +90,7 @@ export function battleBadges(info: BattleInfo, extras: { relics: { name: string;
     const x = t[info.terrain];
     if (x) out.push({ icon: x[0], title: x[1], text: x[2], color: '#9ad1ff' });
   }
-  if (info.whiteMissing.length) out.push({ icon: '🩹', title: `${info.whiteMissing.length} WOUNDED`, text: 'Your wounded troops sit this battle out. Rest at a shrine to heal them.', color: '#ff5d73' });
+  if (info.whiteMissing.length) out.push({ icon: '⚑', title: `${info.whiteMissing.length} PIECES MISSING`, text: 'You start this battle without some of your pieces.', color: '#ff5d73' });
   if (info.blackMissing.length) out.push({ icon: '⚑', title: 'THINNED SQUAD', text: `They start without ${info.blackMissing.length} pieces.`, color: '#06d6a0' });
   if (extras.techniquesJammed) out.push({ icon: '⊘', title: 'TECHNIQUES JAMMED', text: 'Pure chess this time: no techniques.', color: '#adb5bd' });
   if (extras.timeBonus) out.push({ icon: '⏱', title: `+${extras.timeBonus}s`, text: 'Bonus time from your relics or items.', color: '#ffd166' });

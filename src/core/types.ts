@@ -58,4 +58,10 @@ export interface BattleInfo {
   /** what this fight is attached to in the world (boss id, enemy id, legend id) */
   ref: string;
   skyPreset?: string;
+  /** portrait for non-legend opponents (guards, gladiators) */
+  opponentPortrait?: import('../data/legends').PortraitSpec;
+  /** accent colour for non-legend opponents */
+  opponentColor?: string;
+  /** real chess clock: seconds per side + increment per move */
+  clock?: { base: number; inc: number };
 }

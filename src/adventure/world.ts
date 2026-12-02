@@ -33,14 +33,14 @@ export const HALF = WORLD_SIZE / 2;
 const ring = (deg: number, r = 310): [number, number] => [Math.round(Math.cos((deg * Math.PI) / 180) * r), Math.round(Math.sin((deg * Math.PI) / 180) * r)];
 
 export const REGIONS: RegionDef[] = [
-  { id: 'meadow', name: "Caissa's Meadow", chapter: 'Prologue', kanji: '始', center: ring(90), radius: 150, boss: null, terrain: 'plains', sky: 'day', fog: '#cfe7ff', color: '#8fd16a', music: 'world', blurb: 'Where every journey begins with a single pawn move.' },
-  { id: 'sakura', name: 'The Sakura Isles', chapter: 'Chapter I', kanji: '桜', center: ring(141.4), radius: 135, boss: 'nakamora', terrain: 'plains', sky: 'dawn', fog: '#ffd9e8', color: '#f7b2cc', music: 'world', blurb: 'Islands of falling petals, ruled by a Shogun who never stops moving.' },
-  { id: 'forest', name: 'The Dark Forest of Riga', chapter: 'Chapter II', kanji: '森', center: ring(192.8), radius: 140, boss: 'tahl', terrain: 'forest', sky: 'storm', fog: '#3b3552', color: '#3e5a3a', music: 'tense', blurb: 'Two plus two equals five beneath these trees.' },
-  { id: 'snow', name: 'Frostfang Reach', chapter: 'Chapter III', kanji: '氷', center: ring(244.2), radius: 140, boss: 'fyscher', terrain: 'snow', sky: 'snow', fog: '#e6eef8', color: '#eef4fb', music: 'tense', blurb: 'He walked into the snow and was never fully seen again.' },
-  { id: 'volcano', name: 'The Ember Peaks', chapter: 'Chapter IV', kanji: '炎', center: ring(295.6), radius: 140, boss: 'kasparoth', terrain: 'mountain', sky: 'blood', fog: '#4a2420', color: '#4a3a3a', music: 'battle', blurb: 'The Beast of Baku forged his initiative in these fires.' },
-  { id: 'marsh', name: 'The Coiling Marsh', chapter: 'Chapter V', kanji: '沼', center: ring(347), radius: 140, boss: 'karpoff', terrain: 'marsh', sky: 'storm', fog: '#7d8f78', color: '#6c8a5c', music: 'tense', blurb: 'Each step, a little less air.' },
-  { id: 'desert', name: 'The Sunscorch Dunes', chapter: 'Chapter VI', kanji: '砂', center: ring(38.6), radius: 140, boss: 'anandar', terrain: 'desert', sky: 'dusk', fog: '#f3d9a4', color: '#f0cf86', music: 'world', blurb: 'The Tiger of Madras strikes like lightning across the sand.' },
-  { id: 'citadel', name: 'The Shattered Citadel', chapter: 'Final Chapter', kanji: '王', center: [0, 0], radius: 95, boss: 'mugnus', terrain: 'plains', sky: 'night', fog: '#2b2f5a', color: '#b8b0c8', music: 'tense', blurb: 'The reigning King of the Sixty-Four awaits on his throne.' },
+  { id: 'meadow', name: "Caissa's Meadow", chapter: 'First Steps', kanji: '始', center: ring(90), radius: 150, boss: null, terrain: 'plains', sky: 'day', fog: '#cfe7ff', color: '#8fd16a', music: 'world', blurb: 'Where every journey begins with a single pawn move.' },
+  { id: 'sakura', name: 'The Sakura Isles', chapter: 'Realm of the Shogun', kanji: '桜', center: ring(141.4), radius: 135, boss: 'nakamora', terrain: 'plains', sky: 'dawn', fog: '#ffd9e8', color: '#f7b2cc', music: 'world', blurb: 'Islands of falling petals, ruled by a Shogun who never stops moving.' },
+  { id: 'forest', name: 'The Dark Forest of Riga', chapter: 'Realm of the Magician', kanji: '森', center: ring(192.8), radius: 140, boss: 'tahl', terrain: 'forest', sky: 'storm', fog: '#3b3552', color: '#3e5a3a', music: 'tense', blurb: 'Two plus two equals five beneath these trees.' },
+  { id: 'snow', name: 'Frostfang Reach', chapter: 'Realm of the Prodigy', kanji: '氷', center: ring(244.2), radius: 140, boss: 'fyscher', terrain: 'snow', sky: 'snow', fog: '#e6eef8', color: '#eef4fb', music: 'tense', blurb: 'He walked into the snow and was never fully seen again.' },
+  { id: 'volcano', name: 'The Ember Peaks', chapter: 'Realm of the Beast', kanji: '炎', center: ring(295.6), radius: 140, boss: 'kasparoth', terrain: 'mountain', sky: 'blood', fog: '#4a2420', color: '#4a3a3a', music: 'battle', blurb: 'The Beast of Baku forged his initiative in these fires.' },
+  { id: 'marsh', name: 'The Coiling Marsh', chapter: 'Realm of the Boa', kanji: '沼', center: ring(347), radius: 140, boss: 'karpoff', terrain: 'marsh', sky: 'storm', fog: '#7d8f78', color: '#6c8a5c', music: 'tense', blurb: 'Each step, a little less air.' },
+  { id: 'desert', name: 'The Sunscorch Dunes', chapter: 'Realm of the Tiger', kanji: '砂', center: ring(38.6), radius: 140, boss: 'anandar', terrain: 'desert', sky: 'dusk', fog: '#f3d9a4', color: '#f0cf86', music: 'world', blurb: 'The Tiger of Madras strikes like lightning across the sand.' },
+  { id: 'citadel', name: 'The Shattered Citadel', chapter: 'The Last Throne', kanji: '王', center: [0, 0], radius: 95, boss: 'mugnus', terrain: 'plains', sky: 'night', fog: '#2b2f5a', color: '#b8b0c8', music: 'tense', blurb: 'The reigning King of the Sixty-Four awaits on his throne.' },
 ];
 
 export const REGION_BY_ID = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<BiomeId, RegionDef>;
@@ -54,7 +54,7 @@ export const WANDERERS: { legend: string; region: BiomeId; offset: [number, numb
   { legend: 'yifang', region: 'sakura', offset: [40, -60] },
 ];
 
-export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate';
+export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate' | 'guard' | 'colosseum';
 
 export interface WorldEntity {
   id: string;
@@ -434,6 +434,34 @@ function placeEntities(w: WorldData) {
     flatten(w, x, z, 5);
     add('wanderer', wd.region, x, z, wd.legend, 1.5);
   }
+  // ---- appended later (keep the ids above stable for old saves)
+  // two guards on the approach to every throne
+  for (const b of ents.filter((e) => e.kind === 'boss')) {
+    const reg = REGION_BY_ID[b.region];
+    const dx = b.region === 'citadel' ? 0 : reg.center[0] - b.x;
+    const dz = b.region === 'citadel' ? 1 : reg.center[1] - b.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const fx = dx / d;
+    const fz = dz / d;
+    const back = b.region === 'citadel' ? 34 : 31;
+    for (const side of [-1, 1]) {
+      const gx = b.x + fx * back - fz * side * 5.5;
+      const gz = b.z + fz * back + fx * side * 5.5;
+      flatten(w, gx, gz, 5, Math.max(1.5, heightAt(gx, gz)));
+      add('guard', b.region, gx, gz, `${b.data}:${side < 0 ? 0 : 1}`, 0.9);
+    }
+  }
+  // the Colosseum, beside the road from the meadow to the citadel
+  colosseum: for (const rr of [150, 140, 165, 175, 130])
+    for (const off of [0.45, -0.45, 0.6, -0.6, 0.8, -0.8, 1.0, -1.0]) {
+      const a = Math.PI / 2 + off;
+      const x = Math.cos(a) * rr;
+      const z = Math.sin(a) * rr;
+      if (!land(x, z) || !free(x, z, 36)) continue;
+      flatten(w, x, z, 20, Math.max(2, heightAt(x, z)));
+      add('colosseum', regionAt(x, z).id, x, z, 'colosseum', 0);
+      break colosseum;
+    }
   for (const e of ents) if (e.r > 0) w.colliders.push({ x: e.x, z: e.z, r: e.r });
 }
 

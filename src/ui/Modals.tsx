@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
 import {
-  bossChoice, buy, closeModalAndResume, confirmFight, continueGame, quitToTitle, startDrill, travelTo, DRILL_COST, getWorldStage,
+  bossChoice, buy, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
 } from '../app/flow';
 import { LEGEND_BY_ID, LEGENDS } from '../data/legends';
 import { RELICS } from '../data/relics';
@@ -16,6 +16,7 @@ import { hashString } from '../core/rng';
 import { setVolumes, sfx } from '../audio/audio';
 import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
+import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
 import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
 import { getWorld, GRID, HALF, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
 
@@ -52,7 +53,6 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
         <div className="modal parchment" style={{ width: 560 }}>
           <h2 style={{ color: '#1b1224' }}>{modal.title}</h2>
           <p style={{ fontSize: 16, lineHeight: 1.7, fontStyle: 'italic' }}>{modal.text}</p>
-          <div style={{ fontSize: 12, color: '#6b4f2a' }}>+3 insight</div>
           <div style={{ textAlign: 'right' }}>
             <button className="btn" onClick={close}>Continue</button>
           </div>
@@ -73,8 +73,6 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <Choice bossId={modal.bossId} />;
     case 'menu':
       return <Menu adv={adv!} tab={modal.tab ?? 'map'} close={close} />;
-    case 'drill':
-      return <Drill adv={adv!} close={close} />;
     case 'saves':
       return <SavesModal adv={adv} close={close} />;
     case 'settings':
@@ -112,7 +110,7 @@ function MissingRow({ label, slots, color }: { label: string; slots: string[]; c
 
 function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close: () => void }) {
   const opp = b.opponentLegend ? LEGEND_BY_ID[b.opponentLegend] : null;
-  const spec = opp ? opp.portrait : npcSpec(hashString(b.opponentName));
+  const spec = opp ? opp.portrait : b.opponentPortrait ?? npcSpec(hashString(b.opponentName));
   const rule = TERRAIN_RULES[b.terrain];
   const odds = Math.round(eloExpected(adv.rating - b.whiteMissing.length * 40, b.opponentRating) * 100);
   const boss = b.kind === 'boss' || b.kind === 'final';
@@ -163,7 +161,7 @@ function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close
 // ---------------------------------------------------------------- shrine
 
 function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: string; close: () => void }) {
-  const [tab, setTab] = useState<'rest' | 'travel' | 'techniques'>('rest');
+  const [tab, setTab] = useState<'travel' | 'techniques'>('travel');
   const ents = getWorld().entities;
   const here = ents.find((e) => e.id === shrineId)!;
   const shrines = ents.filter((e) => e.kind === 'shrine' && adv.shrines.includes(e.id) && e.id !== shrineId);
@@ -174,11 +172,10 @@ function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: strin
       <h2>Shrine of Caissa</h2>
       <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, the wounded tended, foes return.</div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-        {(['rest', 'travel', 'techniques'] as const).map((t) => (
-          <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t === 'rest' ? 'Meditate' : t === 'travel' ? 'Travel' : 'Techniques'}</button>
+        {(['travel', 'techniques'] as const).map((t) => (
+          <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t === 'travel' ? 'Fast Travel' : 'Techniques'}</button>
         ))}
       </div>
-      {tab === 'rest' && <DrillBody adv={adv} />}
       {tab === 'travel' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {shrines.length === 0 && <div className="muted">Light more shrines to travel between them.</div>}
@@ -191,27 +188,6 @@ function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: strin
       )}
       {tab === 'techniques' && <TechniquesBody adv={adv} />}
     </div>
-  );
-}
-
-function DrillBody({ adv }: { adv: AdventureState }) {
-  const ranks = typeRanks(adv.retinue);
-  return (
-    <>
-      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        Meditate on a position solved by one piece type to train every soldier of that type. Costs {DRILL_COST} insight (you have <b style={{ color: '#9ad1ff' }}>{adv.insight}</b>).
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
-        {(['p', 'n', 'b', 'r', 'q'] as PieceType[]).map((t) => (
-          <button key={t} className="btn" style={{ padding: 12 }} disabled={adv.insight < DRILL_COST} onClick={() => startDrill(t)}>
-            <div style={{ fontSize: 40 }}>{pieceUnicode(t, 'w')}</div>
-            <div style={{ fontWeight: 800 }}>{PIECE_NAMES[t]}s</div>
-            <div style={{ fontSize: 11 }} className="gold-text">{RANK_LABEL[ranks[t]]}</div>
-          </button>
-        ))}
-      </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Veteran: hanging-piece warnings · Elite: a free Oracle's Eye per battle · Legend troops never panic.</p>
-    </>
   );
 }
 
@@ -241,16 +217,6 @@ function TechniquesBody({ adv }: { adv: AdventureState }) {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-function Drill({ adv, close }: { adv: AdventureState; close: () => void }) {
-  return (
-    <div className="modal panel" style={{ width: 640 }}>
-      <button className="btn small close" onClick={close}>✕</button>
-      <h2>Meditation</h2>
-      <DrillBody adv={adv} />
     </div>
   );
 }
@@ -312,7 +278,7 @@ function Choice({ bossId }: { bossId: string }) {
         <button className="choice-card spare" onClick={() => bossChoice(bossId, 'spared')}>
           <div className="choice-kanji">赦</div>
           <b>Spare them</b>
-          <div style={{ fontSize: 12.5 }}>They teach you <b>{tech?.name}</b> as an ally. +80 gold, +20 insight.</div>
+          <div style={{ fontSize: 12.5 }}>They teach you <b>{tech?.name}</b> as an ally. +150 gold.</div>
         </button>
         <button className="choice-card absorb" onClick={() => bossChoice(bossId, 'absorbed')}>
           <div className="choice-kanji">吸</div>
@@ -329,7 +295,7 @@ function Choice({ bossId }: { bossId: string }) {
 
 function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; close: () => void }) {
   const [tab, setTab] = useState(initial);
-  const tabs = ['map', 'retinue', 'techniques', 'relics', 'moments', 'codex', 'settings'];
+  const tabs = ['map', 'powers', 'collection', 'codex', 'settings'];
   return (
     <div className="modal panel menu" style={{ width: 980, maxWidth: '96vw' }}>
       <button className="btn small close" onClick={close}>✕</button>
@@ -341,11 +307,24 @@ function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; 
         <button className="btn small" onClick={() => useUI.getState().openModal({ kind: 'saves' })}>Save / Quit</button>
       </div>
       {tab === 'map' && <MapView adv={adv} />}
-      {tab === 'retinue' && <Retinue adv={adv} />}
-      {tab === 'techniques' && <TechniquesBody adv={adv} />}
-      {tab === 'relics' && <Relics adv={adv} />}
-      {tab === 'moments' && <Moments adv={adv} />}
-      {tab === 'codex' && <Legends />}
+      {tab === 'powers' && (
+        <div className="scroll-col">
+          <h3 className="sec">Techniques</h3>
+          <TechniquesBody adv={adv} />
+          <h3 className="sec">Relics</h3>
+          <Relics adv={adv} />
+          <h3 className="sec">The Gotham Guard</h3>
+          <Retinue adv={adv} />
+        </div>
+      )}
+      {tab === 'collection' && <Collection adv={adv} />}
+      {tab === 'codex' && (
+        <div className="scroll-col">
+          <Legends />
+          <h3 className="sec">Moments</h3>
+          <Moments adv={adv} />
+        </div>
+      )}
       {tab === 'settings' && <SettingsBody />}
     </div>
   );
@@ -595,4 +574,44 @@ export function useInterval(fn: () => void, ms: number) {
     const id = setInterval(() => ref.current(), ms);
     return () => clearInterval(id);
   }, [ms]);
+}
+
+// ---------------------------------------------------------------- collection (cosmetics)
+
+const SLOT_LABEL: Record<CosmeticSlot, string> = { board: 'Boards', pieces: 'Pieces', view: 'Board View', font: 'Fonts', outfit: 'Outfits' };
+
+function Collection({ adv }: { adv: AdventureState }) {
+  const equip = (slot: CosmeticSlot, id: string) => {
+    const s = useUI.getState().adv!;
+    s.cosmetics = { ...s.cosmetics, [slot]: id };
+    sfx('good');
+    refreshLook();
+    useUI.getState().bump();
+  };
+  const peak = adv.peakRating ?? adv.rating;
+  return (
+    <div className="scroll-col">
+      <p className="muted" style={{ marginTop: 0 }}>
+        Peak rating <b className="gold-text">{peak}</b>. Climb the ladder and win in the Colosseum to unlock more. Colosseum rank: <b>{adv.arenaRank ?? 0}/8</b>.
+      </p>
+      {(Object.keys(SLOT_LABEL) as CosmeticSlot[]).map((slot) => (
+        <div key={slot}>
+          <h3 className="sec">{SLOT_LABEL[slot]}</h3>
+          <div className="cos-grid">
+            {COSMETICS.filter((c) => c.slot === slot).map((c) => {
+              const open = isUnlocked(c, peak, adv.rewards ?? []);
+              const on = adv.cosmetics?.[slot] === c.id;
+              return (
+                <button key={c.id} className={`cos-card ${on ? 'on' : ''}`} disabled={!open} onClick={() => open && !on && equip(slot, c.id)}>
+                  <div className="cos-swatch" style={{ background: `linear-gradient(135deg, ${c.swatch[0]} 50%, ${c.swatch[1]} 50%)` }}>{!open && <span>🔒</span>}</div>
+                  <div className="cos-name">{c.name} {on && <span className="tag">equipped</span>}</div>
+                  <div className="cos-desc">{open ? c.desc : c.arena ? 'Win it in the Colosseum.' : `Reach ${c.rating} rating.`}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }

@@ -55,6 +55,7 @@ type Rect = { x: number; y: number; w: number; h: number; poly?: [number, number
 
 export interface PlayerHooks {
   onBoardShot?(shot: Extract<Shot, { type: 'board' }>): void;
+  onWorldShot?(shot: Extract<Shot, { type: 'world' }>): void;
   onEnd(): void;
 }
 
@@ -156,7 +157,7 @@ export class CutscenePlayer {
 
   private duration(s: Shot) {
     if (s.type === 'dialogue') return s.duration ?? Math.max(2.6, 1.3 + s.text.length * 0.05);
-    if (s.type === 'closeup' && s.text) return Math.max(s.duration, 1.2 + s.text.length * 0.045);
+    if ((s.type === 'closeup' || s.type === 'world') && s.text) return Math.max(s.duration, 1.2 + s.text.length * 0.045);
     return s.duration;
   }
 
@@ -212,6 +213,9 @@ export class CutscenePlayer {
       case 'board':
         this.hooks.onBoardShot?.(s);
         break;
+      case 'world':
+        this.hooks.onWorldShot?.(s);
+        break;
       case 'silhouette':
         sfx('sting');
         break;
@@ -230,7 +234,7 @@ export class CutscenePlayer {
   advance() {
     const s = this.shot;
     if (!s) return;
-    const textLen = s.type === 'dialogue' ? s.text.length : s.type === 'closeup' && s.text ? s.text.length : 0;
+    const textLen = s.type === 'dialogue' ? s.text.length : (s.type === 'closeup' || s.type === 'world') && s.text ? s.text.length : 0;
     if (textLen && this.typed < textLen) {
       this.typed = textLen;
       return;
@@ -259,7 +263,7 @@ export class CutscenePlayer {
     this.transT += dt;
     const s = this.shot;
     if (!s) return this.finish();
-    if (s.type === 'dialogue' || (s.type === 'closeup' && s.text)) {
+    if (s.type === 'dialogue' || ((s.type === 'closeup' || s.type === 'world') && s.text)) {
       const text = s.type === 'dialogue' ? s.text : s.text!;
       const ch = text[Math.floor(this.typed)] ?? '';
       this.typed = Math.min(text.length, this.typed + dt * (/[.,!?—]/.test(ch) ? 12 : 42));
@@ -319,6 +323,11 @@ export class CutscenePlayer {
       case 'board':
         this.drawLetterbox(W, H, s.caption, k);
         break;
+      case 'world': {
+        const bar = this.letterbox(W, H, 0.12);
+        if (s.text) this.subtitle(s.speaker, s.text.slice(0, Math.floor(this.typed)), W, H, s.color, bar);
+        break;
+      }
       case 'closeup':
         this.drawCloseup(s, W, H, k);
         break;
@@ -448,18 +457,7 @@ export class CutscenePlayer {
       }
       ctx.clip('evenodd');
       ctx.drawImage(this.prev, 0, 0, pw, ph, 0, 0, W, H);
-      if (tr === 'wipe') {
-        // brush edge
-        ctx.restore();
-        ctx.save();
-        const x = -W * 0.3 + e * W * 1.6;
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x - W * 0.3, H);
-        ctx.stroke();
-      }
+
     }
     ctx.restore();
   }
@@ -1240,21 +1238,17 @@ export class CutscenePlayer {
     };
     half('l');
     half('r');
-    // collision seam: lightning
+    // collision: a soft burst of light where the two meet
     if (approach >= 0.98) {
       ctx.save();
-      ctx.strokeStyle = '#fff';
-      ctx.shadowColor = this.script.accent ?? '#ffd166';
-      ctx.shadowBlur = 30;
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      let y = 0;
-      ctx.moveTo(mid + W * 0.06, 0);
-      while (y < H) {
-        y += H / 12;
-        ctx.lineTo(mid + W * 0.06 - (y / H) * W * 0.12 + (Math.random() - 0.5) * 30, y);
-      }
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      const burst = ctx.createRadialGradient(mid, H / 2, 0, mid, H / 2, H * 0.55);
+      burst.addColorStop(0, 'rgba(255,255,255,0.85)');
+      burst.addColorStop(0.25, this.script.accent ?? '#ffd166');
+      burst.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = after ? Math.max(0, 0.9 - (kk - hit) * 2) : 0.6;
+      ctx.fillStyle = burst;
+      ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
     if (after && kk < hit + 0.06) {

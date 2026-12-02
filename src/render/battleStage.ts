@@ -3,6 +3,7 @@ import type { Stage } from './stage';
 import type { BattleTerrain, PieceType } from '../core/types';
 import { pieceGeometry, PIECE_HEIGHT } from './pieces';
 import { NO_INK_LAYER, toon, toonUnique } from './toon';
+import { BOARD_SKINS, PIECE_SKINS } from '../data/cosmetics';
 import { buildSky, SKY_PRESETS } from './sky';
 import { cactusGeometry, peakGeometry, reedGeometry, rockGeometry, treeGeometry } from './models';
 import { darkTreeGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry } from './adventureModels';
@@ -26,6 +27,9 @@ export interface BattleStageOptions {
   showcase?: boolean;
   /** open-world realm the fight takes place in (dresses the arena) */
   theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel';
+  /** cosmetic skins (Collection) */
+  boardSkin?: string;
+  pieceSkin?: string;
 }
 
 const FILES = 'abcdefgh';
@@ -72,8 +76,21 @@ export class BattleStage implements Stage {
 
   constructor(opts: BattleStageOptions) {
     this.opts = opts;
-    this.matsW = toonUnique('#e6d9bf');
-    this.matsB = toonUnique('#4a4159');
+    const ps = PIECE_SKINS[opts.pieceSkin ?? ''];
+    this.matsW = toonUnique(ps?.white ?? '#e6d9bf');
+    this.matsB = toonUnique(ps?.black ?? '#4a4159');
+    if (ps?.glass)
+      for (const m of [this.matsW, this.matsB]) {
+        m.transparent = true;
+        m.opacity = 0.78;
+        m.emissive = new THREE.Color('#9fd8ff');
+        m.emissiveIntensity = 0.12;
+      }
+    if (ps?.metal)
+      for (const m of [this.matsW, this.matsB]) {
+        m.emissive = new THREE.Color(m === this.matsW ? '#7a5a00' : '#3a4250');
+        m.emissiveIntensity = 0.3;
+      }
     this.ringW = toonUnique(opts.whiteColor, opts.whiteColor, 0.25);
     this.ringB = toonUnique(opts.blackColor, opts.blackColor, 0.25);
 
@@ -121,13 +138,14 @@ export class BattleStage implements Stage {
   // ---------------------------------------------------------------- construction
 
   private buildBoard() {
-    const light = new THREE.Color('#efe2c2');
-    const dark = new THREE.Color(this.opts.terrain === 'snow' ? '#7d93b2' : this.opts.terrain === 'desert' ? '#b4723f' : this.opts.terrain === 'marsh' ? '#5d7a5a' : '#8a5a3c');
+    const skin = this.opts.boardSkin && this.opts.boardSkin !== 'board-classic' ? BOARD_SKINS[this.opts.boardSkin] : undefined;
+    const light = new THREE.Color(skin?.light ?? '#efe2c2');
+    const dark = new THREE.Color(skin?.dark ?? (this.opts.terrain === 'snow' ? '#7d93b2' : this.opts.terrain === 'desert' ? '#b4723f' : this.opts.terrain === 'marsh' ? '#5d7a5a' : '#8a5a3c'));
     const geo = new THREE.BoxGeometry(0.98, 0.16, 0.98);
     for (let r = 0; r < 8; r++) {
       for (let f = 0; f < 8; f++) {
         const isLight = (r + f) % 2 === 1;
-        const m = new THREE.Mesh(geo, toon(isLight ? light : dark));
+        const m = new THREE.Mesh(geo, toon(isLight ? light : dark, skin?.emissive ? { emissive: skin.emissive, emissiveIntensity: isLight ? 0.05 : 0.18 } : {}));
         m.position.set(f - 3.5, -0.08, 3.5 - r);
         m.receiveShadow = true;
         m.userData.square = `${FILES[f]}${r + 1}`;
@@ -136,7 +154,7 @@ export class BattleStage implements Stage {
       }
     }
     // frame
-    const frameMat = toon('#4a2f22');
+    const frameMat = toon(skin?.frame ?? '#4a2f22', skin?.emissive ? { emissive: skin.emissive, emissiveIntensity: 0.35 } : {});
     const trimMat = toon('#c9a227', { emissive: '#3a2a00', emissiveIntensity: 0.2 });
     const frame = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.3, 8.9), frameMat);
     frame.position.y = -0.2;

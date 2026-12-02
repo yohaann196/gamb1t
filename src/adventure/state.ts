@@ -1,10 +1,11 @@
+import { DEFAULT_COSMETICS, type CosmeticSlot } from '../data/cosmetics';
 import type { Army, BossPhase, PieceType } from '../core/types';
 import { Rng } from '../core/rng';
 import { makeTroops } from '../army/troops';
 import type { PortraitSpec, Legend } from '../data/legends';
 import { START_POS, type BiomeId } from './world';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** The hero: a lone challenger out to dethrone the seven crowned legends. */
 export const HERO: Pick<Legend, 'name' | 'title' | 'portrait' | 'lines' | 'color'> & { short: string } = {
@@ -78,7 +79,8 @@ export const BOSS_PHASES: Record<string, BossPhase[]> = {
 };
 
 /** Base rating offsets for each boss relative to the player's starting rating. */
-export const BOSS_OFFSET: Record<string, number> = { nakamora: 60, tahl: 100, fyscher: 140, kasparoth: 180, karpoff: 140, anandar: 120, mugnus: 320 };
+/** No boss is 'the first one': every throne starts equal and grows with each throne you take. */
+export const BOSS_OFFSET: Record<string, number> = { nakamora: 120, tahl: 120, fyscher: 120, kasparoth: 120, karpoff: 120, anandar: 120, mugnus: 320 };
 
 export interface AdventureState {
   version: number;
@@ -107,6 +109,16 @@ export interface AdventureState {
   cutscenesSeen: string[];
   stats: { fights: number; wins: number; losses: number; puzzles: number; sacrifices: number; deaths: number; playMinutes: number };
   ending?: string;
+  /** throne guards beaten, e.g. 'tahl:0' */
+  guards: string[];
+  /** gladiators beaten in the Colosseum (ladder position) */
+  arenaRank: number;
+  /** best rating ever reached (cosmetics never re-lock) */
+  peakRating: number;
+  /** cosmetics earned in the Colosseum */
+  rewards: string[];
+  /** equipped cosmetics by slot */
+  cosmetics: Record<CosmeticSlot, string>;
 }
 
 export function newAdventure(opt: { rating: number; difficulty: string; seed?: number }): AdventureState {
@@ -136,7 +148,26 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     seenPuzzles: [],
     cutscenesSeen: [],
     stats: { fights: 0, wins: 0, losses: 0, puzzles: 0, sacrifices: 0, deaths: 0, playMinutes: 0 },
+    guards: [],
+    arenaRank: 0,
+    peakRating: opt.rating,
+    rewards: [],
+    cosmetics: { ...DEFAULT_COSMETICS },
   };
+}
+
+/** Bring an older save up to date (fills new fields instead of discarding it). */
+export function migrateAdventure(raw: any): AdventureState | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.version !== 'number') return null;
+  if (raw.version < 5 || raw.version > SAVE_VERSION) return null;
+  const s = raw as AdventureState;
+  s.guards ??= [];
+  s.arenaRank ??= 0;
+  s.peakRating ??= Math.max(s.rating ?? 0, s.startRating ?? 0);
+  s.rewards ??= [];
+  s.cosmetics = { ...DEFAULT_COSMETICS, ...(s.cosmetics ?? {}) };
+  s.version = SAVE_VERSION;
+  return s;
 }
 
 export const DIFFICULTIES = [
@@ -154,6 +185,7 @@ export function eloExpected(a: number, b: number) {
 export function updateRating(s: AdventureState, opp: number, score: number, k = 24) {
   const d = Math.round(k * (score - eloExpected(s.rating, opp)));
   s.rating = Math.max(100, s.rating + d);
+  s.peakRating = Math.max(s.peakRating ?? s.rating, s.rating);
   return d;
 }
 
@@ -170,9 +202,9 @@ export function techCost(s: AdventureState, id: string) {
 }
 
 export const PIECE_ENEMY: Record<string, { name: string; title: string; ratingOffset: number; gold: number; piece: PieceType }> = {
-  p: { name: 'Pawn Footsoldier', title: 'A conscript of the crowned legends', ratingOffset: -250, gold: 8, piece: 'p' },
-  n: { name: 'Knight Rider', title: 'Leaps where you least expect', ratingOffset: -100, gold: 14, piece: 'n' },
-  b: { name: 'Bishop Zealot', title: 'Strikes along the long diagonal', ratingOffset: -60, gold: 14, piece: 'b' },
-  r: { name: 'Rook Golem', title: 'Elite: a living siege tower', ratingOffset: -150, gold: 40, piece: 'r' },
-  q: { name: 'Queen Witch', title: 'Elite: mistress of every line', ratingOffset: -80, gold: 55, piece: 'q' },
+  p: { name: 'Pawn Footsoldier', title: '"The Seven pay me to break your fingers."', ratingOffset: -250, gold: 8, piece: 'p' },
+  n: { name: 'Knight Rider', title: '"Look left. Wrong. I am already behind you."', ratingOffset: -100, gold: 14, piece: 'n' },
+  b: { name: 'Bishop Zealot', title: '"The long diagonal ends at your throat."', ratingOffset: -60, gold: 14, piece: 'b' },
+  r: { name: 'Rook Golem', title: 'Elite: "I flatten clubs. I will flatten you."', ratingOffset: -150, gold: 40, piece: 'r' },
+  q: { name: 'Queen Witch', title: 'Elite: "Every line is mine. Every escape is closed."', ratingOffset: -80, gold: 55, piece: 'q' },
 };

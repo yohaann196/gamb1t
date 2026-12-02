@@ -3,10 +3,12 @@ import type { Stage } from './stage';
 import { buildSky, SKY_PRESETS } from './sky';
 import { NO_INK_LAYER, toon } from './toon';
 import { Character } from './character';
-import { HERO_LOOK, legendLook } from './looks';
+import { HERO_LOOK, legendLook, lookFromPortrait } from './looks';
+import { GLADIATORS, GUARD_BY_ID } from '../adventure/story';
+import { OUTFITS } from '../data/cosmetics';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
 import {
-  beacon, buildArena, buildBarrier, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
+  beacon, buildArena, buildBarrier, buildColosseum, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
   darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
 } from './adventureModels';
 import { biomeOf, getWorld, GRID, HALF, heightAt, MESH_STEP, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
@@ -75,6 +77,8 @@ export class OpenWorldStage implements Stage {
   private sun = new THREE.DirectionalLight('#fff1d6', 1.9);
   private hemi = new THREE.HemisphereLight('#d8ecff', '#4a3f35', 0.9);
   private hero: Character;
+  private outfit = 'outfit-default';
+  private gladiatorShown = -1;
   private colliders = new Colliders();
   private enemies: EnemyInst[] = [];
   private landmarks = new Map<string, THREE.Group>();
@@ -150,7 +154,8 @@ export class OpenWorldStage implements Stage {
     this.animated.push({ mat: this.barrier.material as THREE.ShaderMaterial });
     this.buildParticles();
 
-    this.hero = new Character(HERO_LOOK);
+    this.hero = new Character(this.heroLook(state));
+    this.outfit = state.cosmetics?.outfit ?? 'outfit-default';
     this.hero.attach(this.scene);
     this.attract = !!opts?.attract;
     if (this.attract) {
@@ -453,6 +458,37 @@ export class OpenWorldStage implements Stage {
           const L = LEGEND_BY_ID[e.data];
           const piece = e.data === 'mugnus' ? 'k' : e.data === 'tahl' ? 'n' : e.data === 'karpoff' ? 'b' : e.data === 'kasparoth' ? 'q' : e.data === 'fyscher' ? 'r' : e.data === 'nakamora' ? 'n' : 'b';
           g = buildArena(L.color, piece);
+          const boss = new Character(legendLook(L.id, L.portrait));
+          boss.root.position.set(0, 1.85, 3.2 * 2.6);
+          boss.root.rotation.y = Math.PI;
+          boss.root.scale.setScalar(1.5);
+          boss.play('calm');
+          g.add(boss.root);
+          g.userData.npc = boss;
+          g.userData.fixed = true;
+          break;
+        }
+        case 'guard': {
+          const gd = GUARD_BY_ID[e.data];
+          if (!gd) continue;
+          g = new THREE.Group();
+          const npc = new Character(lookFromPortrait(gd.spec, { style: gd.armoured ? 'armour' : 'rogue', sword: true }));
+          npc.play('idle');
+          g.add(npc.root);
+          g.userData.npc = npc;
+          g.add(beacon(LEGEND_BY_ID[gd.boss].color, 6, 0.3));
+          break;
+        }
+        case 'colosseum': {
+          const c = buildColosseum();
+          g = c.group;
+          // pillars collide; the gate stays open
+          const rot = Math.atan2(-e.x, -e.z) + Math.PI;
+          for (const [px, pz] of c.pillars) {
+            const wx = e.x + px * Math.cos(rot) + pz * Math.sin(rot);
+            const wz = e.z - px * Math.sin(rot) + pz * Math.cos(rot);
+            this.colliders.add({ x: wx, z: wz, r: 1.3 });
+          }
           break;
         }
         case 'dungeon':
@@ -490,6 +526,13 @@ export class OpenWorldStage implements Stage {
       g.position.set(e.x, heightAt(e.x, e.z), e.z);
       // face the nearest road / centre
       g.rotation.y = Math.atan2(-e.x, -e.z) + (e.kind === 'dungeon' ? 0 : Math.PI);
+      if (e.kind === 'guard') {
+        // guards face away from their throne, toward whoever approaches
+        const boss = w.entities.find((b) => b.kind === 'boss' && b.data === e.data.split(':')[0])!;
+        g.rotation.y = Math.atan2(e.x - boss.x, e.z - boss.z);
+        g.userData.fixed = true;
+      }
+      if (e.kind === 'colosseum') g.userData.fixed = true;
       g.traverse((o) => {
         if ((o as THREE.Mesh).isMesh && !o.layers.isEnabled(NO_INK_LAYER)) {
           o.castShadow = true;
@@ -538,6 +581,16 @@ export class OpenWorldStage implements Stage {
   /** Apply adventure state: defeated enemies, active shrines, cleared items, barrier. */
   refresh(state: AdventureState) {
     this.state = state;
+    const outfit = state.cosmetics?.outfit ?? 'outfit-default';
+    if (this.hero && outfit !== this.outfit) {
+      this.outfit = outfit;
+      const fresh = new Character(this.heroLook(state));
+      fresh.root.position.copy(this.hero.root.position);
+      fresh.root.rotation.copy(this.hero.root.rotation);
+      this.hero.dispose();
+      this.hero = fresh;
+      this.hero.attach(this.scene);
+    }
     const w = getWorld();
     // enemies
     for (const en of this.enemies) this.scene.remove(en.g);
@@ -559,23 +612,54 @@ export class OpenWorldStage implements Stage {
       if (e.kind === 'chest' || e.kind === 'lore') {
         const done = state.cleared.includes(e.id);
         const b = g.getObjectByName('beacon');
-        if (b) b.visible = !done;
+        if (b) b.userData.on = !done;
         const lid = g.getObjectByName('lid');
         if (lid && done) lid.rotation.x = -1.9;
       }
+      if (e.kind === 'guard') {
+        const beaten = state.guards?.includes(e.data);
+        const npc = g.userData.npc as Character | undefined;
+        if (beaten && g.visible && !g.userData.dying) {
+          g.userData.dying = true;
+          npc?.play('death');
+          setTimeout(() => (g.visible = false), 2400);
+        } else if (!beaten) {
+          g.visible = true;
+          g.userData.dying = false;
+        }
+      }
+      if (e.kind === 'colosseum' && this.gladiatorShown !== (state.arenaRank ?? 0)) {
+        this.gladiatorShown = state.arenaRank ?? 0;
+        const old = g.userData.npc as Character | undefined;
+        old?.detach();
+        g.userData.npc = undefined;
+        const gl = GLADIATORS[this.gladiatorShown];
+        if (gl) {
+          const npc = new Character(lookFromPortrait(gl.spec, { style: this.gladiatorShown >= 6 ? 'armour' : 'rogue', sword: true }));
+          npc.root.rotation.y = 0;
+          npc.play('idle');
+          g.add(npc.root);
+          g.userData.npc = npc;
+        }
+      }
       if (e.kind === 'boss') {
         const beaten = !!state.bosses[e.data];
+        const bossNpc = g.userData.npc as Character | undefined;
+        if (bossNpc) {
+          bossNpc.root.visible = state.bosses[e.data] !== 'absorbed';
+          bossNpc.play(beaten ? 'calm' : 'idle');
+        }
         const st = g.getObjectByName('statue');
         if (st) {
           st.rotation.z = beaten ? Math.PI / 2 : 0;
           st.position.y = beaten ? 2.5 : 0.5;
         }
         const b = g.getObjectByName('beacon');
-        if (b) b.visible = !beaten;
+        if (b) b.userData.on = !beaten;
       }
       if (e.kind === 'dungeon' || e.kind === 'wanderer') {
         const b = g.getObjectByName('beacon');
-        if (b) b.visible = !state.cleared.includes(e.id);
+        if (b) b.userData.on = !state.cleared.includes(e.id);
       }
     }
     this.barrier.visible = state.shards.length < 6;
@@ -608,6 +692,11 @@ export class OpenWorldStage implements Stage {
     this.camera.fov = 60;
     this.refresh(state);
     this.teleport(state.hero.x, state.hero.z, state.hero.yaw);
+  }
+
+  private heroLook(state: AdventureState) {
+    const o = OUTFITS[state.cosmetics?.outfit ?? 'outfit-default'] ?? {};
+    return { ...HERO_LOOK, colors: { ...HERO_LOOK.colors, ...o } };
   }
 
   teleport(x: number, z: number, yaw?: number) {
@@ -1047,6 +1136,7 @@ export class OpenWorldStage implements Stage {
       this.shake *= Math.pow(0.01, dt);
     }
     this.camera.lookAt(look);
+    if (this.cine) this.updateCinematic(dt);
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);
     this.sun.position.copy(this.pos).add(tmp.set(40, 70, 25));
@@ -1180,18 +1270,23 @@ export class OpenWorldStage implements Stage {
       const g = this.landmarks.get(e.id);
       if (g) {
         const b = g.getObjectByName('beacon');
-        if (b) b.rotation.y = time * 0.5;
+        if (b) {
+          b.rotation.y = time * 0.5;
+          // a guiding light from afar; it never washes over you up close
+          const near = Math.hypot(g.position.x - this.pos.x, g.position.z - this.pos.z) < (e.kind === 'boss' || e.kind === 'colosseum' ? 30 : 8);
+          b.visible = (b.userData.on ?? true) && !near;
+        }
         const npc = g.userData.npc as Character | undefined;
-        if (npc) {
+        if (npc && g.visible && Math.abs(g.position.x - this.pos.x) + Math.abs(g.position.z - this.pos.z) < 220) {
           npc.update(dt, 0, this.scene);
-          g.rotation.y = Math.atan2(this.pos.x - g.position.x, this.pos.z - g.position.z);
+          if (!g.userData.fixed) g.rotation.y = Math.atan2(this.pos.x - g.position.x, this.pos.z - g.position.z);
         }
         if (e.kind === 'boss') {
           const st = g.getObjectByName('statue');
           if (st && !s.bosses[e.data]) st.rotation.y = time * 0.3;
         }
       }
-      const range = e.kind === 'boss' ? 16 : e.kind === 'dungeon' ? 6 : 4.2;
+      const range = e.kind === 'boss' ? 16 : e.kind === 'colosseum' ? 16 : e.kind === 'dungeon' ? 6 : e.kind === 'guard' ? 4.8 : 4.2;
       const d = Math.hypot(e.x - this.pos.x, e.z - this.pos.z);
       if (d < range && d < bd && this.isInteractive(e)) {
         bd = d;
@@ -1242,6 +1337,10 @@ export class OpenWorldStage implements Stage {
         return !s.cleared.includes(e.id);
       case 'boss':
         return !s.bosses[e.data];
+      case 'guard':
+        return !s.guards?.includes(e.data);
+      case 'colosseum':
+        return true;
       default:
         return false;
     }
@@ -1261,10 +1360,59 @@ export class OpenWorldStage implements Stage {
         return 'Enter the Trial';
       case 'wanderer':
         return `Challenge ${LEGEND_BY_ID[e.data].name}`;
-      case 'boss':
-        return `Challenge ${LEGEND_BY_ID[e.data].name} for the throne`;
+      case 'boss': {
+        const n = (this.state.guards ?? []).filter((x) => x.startsWith(e.data + ':')).length;
+        return n < 2 ? `The throne is sealed: defeat its guards (${n}/2)` : `Challenge ${LEGEND_BY_ID[e.data].name} for the throne`;
+      }
+      case 'guard': {
+        const gd = GUARD_BY_ID[e.data];
+        return gd ? `Challenge ${gd.name}, ${gd.title}` : '';
+      }
+      case 'colosseum': {
+        const r = this.state.arenaRank ?? 0;
+        return r >= GLADIATORS.length ? 'Enter the Colosseum (Champion)' : `Enter the Colosseum: face ${GLADIATORS[r].name} (${r + 1}/${GLADIATORS.length})`;
+      }
       default:
         return '';
+    }
+  }
+
+  private cine: { target: THREE.Vector3; a0: number; t: number; dur: number; move: 'orbit' | 'push' | 'rise'; h: number } | null = null;
+
+  /** In-engine cutscene camera: orbit / push in on a landmark's character (bosses on their thrones). */
+  playCinematic(e: WorldEntity, move: 'orbit' | 'push' | 'rise', dur: number) {
+    const g = this.landmarks.get(e.id);
+    if (!g) return;
+    const npc = g.userData.npc as Character | undefined;
+    const target = new THREE.Vector3();
+    let h = 1.6;
+    if (npc) {
+      npc.root.getWorldPosition(target);
+      h = 1.5 * npc.root.scale.y;
+    } else target.copy(g.position).add(new THREE.Vector3(0, 2, 0));
+    // start in front of the character (characters face their local +z, rotated by their group)
+    const yaw = g.rotation.y + (npc ? npc.root.rotation.y : 0);
+    this.cine = { target, a0: yaw, t: 0, dur, move, h };
+    this.updateCinematic(0);
+  }
+
+  private updateCinematic(dt: number) {
+    const c = this.cine!;
+    c.t += dt;
+    const k = Math.min(1, c.t / c.dur);
+    const e = k * k * (3 - 2 * k);
+    const a = c.a0 + (c.move === 'orbit' ? -0.5 + e * 1.0 : 0.15 * Math.sin(e * 2));
+    const r = c.move === 'push' ? 11 - e * 5 : c.move === 'rise' ? 7 : 8.5;
+    const y = c.move === 'rise' ? 0.4 + e * 3.5 : 1.2 + e * 0.6;
+    const cam = new THREE.Vector3(c.target.x + Math.sin(a) * r, c.target.y + y, c.target.z + Math.cos(a) * r);
+    cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 0.8);
+    this.camera.position.copy(cam);
+    this.camera.fov = 42;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(c.target.x, c.target.y + c.h, c.target.z);
+    if (c.t >= c.dur + 0.4) {
+      this.cine = null;
+      this.camera.fov = 60;
     }
   }
 

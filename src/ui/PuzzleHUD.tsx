@@ -7,6 +7,7 @@ import { sfx } from '../audio/audio';
 import { useUI } from './store';
 import { Portrait } from './Portrait';
 import { HERO } from '../adventure/state';
+import { Board2D } from './Board2D';
 
 /** Skirmishes, meditations and trial studies: a puzzle framed as a fight. */
 export function PuzzleHUD() {
@@ -84,6 +85,9 @@ export function PuzzleHUD() {
   const themes = session.puzzle.themes.filter((t) => THEME_LABEL[t] && !['oneMove', 'short', 'long', 'veryLong', 'opening', 'middlegame'].includes(t));
   return (
     <>
+      {adv.cosmetics?.view === 'view-2d' && (
+        <Board2D chess={session.chess} orientation={session.solver} selected={selected} targets={targets} lastMove={session.lastMove} boardSkin={adv.cosmetics.board} pieceSkin={adv.cosmetics.pieces} onClick={(sq) => pz!.stage.onSquareClick?.(sq)} />
+      )}
       <div className="fg-header">
         <div className="fighter active">
           <div className="fighter-portrait" style={{ borderColor: HERO.color }}>

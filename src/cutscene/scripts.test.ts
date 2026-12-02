@@ -4,6 +4,8 @@ import { LEGEND_BY_ID } from '../data/legends';
 import { HERO } from '../adventure/state';
 import { REGIONS, WANDERERS } from '../adventure/world';
 import type { CutsceneScript } from './types';
+import { GLADIATORS, GUARDS } from '../adventure/story';
+import { COSMETICS } from '../data/cosmetics';
 
 const hero: S.Actor = { name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as any };
 const actor = (id: string): S.Actor => ({ name: LEGEND_BY_ID[id].name, portrait: LEGEND_BY_ID[id].portrait, color: LEGEND_BY_ID[id].color, lines: LEGEND_BY_ID[id].lines });
@@ -68,5 +70,20 @@ describe('cutscene scripts', () => {
     valid(S.promotionCutscene(hero, 'Sir Galen', 'n', 'Elite'));
     valid(S.milestoneCutscene(hero, 1500));
     valid(S.fallenTroopCutscene(hero, 'Sir Galen', 'n'));
+    for (const pair of Object.values(GUARDS))
+      for (const g of pair) {
+        valid(S.guardIntroCutscene(hero, g, true));
+        valid(S.guardIntroCutscene(hero, g, false));
+        valid(S.guardOutroCutscene(hero, g, true, 0));
+        valid(S.guardOutroCutscene(hero, g, false, 2));
+      }
+    for (const id of S.BOSS_ORDER) for (const f of S.BOSS_ORDER) if (f !== id) valid(S.mourningCutscene(id, f, 'absorbed'));
+    valid(S.colosseumCutscene(hero));
+    GLADIATORS.forEach((g, i) => {
+      valid(S.gladiatorIntroCutscene(hero, g, i, GLADIATORS.length));
+      valid(S.gladiatorOutroCutscene(hero, g, true, i === GLADIATORS.length - 1));
+    });
+    valid(S.unlockCutscene(hero, [COSMETICS[1], COSMETICS[2]]));
+    valid(S.bossIntroCutscene(hero, LEGEND_BY_ID.tahl, 'Forest', false, false, 3));
   });
 });

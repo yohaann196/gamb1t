@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useUI } from './store';
 import { CutscenePlayer } from '../cutscene/player';
-import { cutsceneBoardShot, endCutscene } from '../app/flow';
+import { cutsceneBoardShot, cutsceneWorldShot, endCutscene } from '../app/flow';
 import { runtime } from '../app/runtime';
 
 export function CutsceneOverlay() {
@@ -19,6 +19,10 @@ export function CutsceneOverlay() {
         if (overlay.current) overlay.current.style.background = 'transparent';
         cutsceneBoardShot(s.mode, s.focus, s.duration);
       },
+      onWorldShot: (s) => {
+        if (overlay.current) overlay.current.style.background = 'transparent';
+        cutsceneWorldShot(s.focus, s.move ?? 'orbit', s.duration);
+      },
       onEnd: () => endCutscene(),
     });
     player.current = p;
@@ -26,7 +30,7 @@ export function CutsceneOverlay() {
     const checkBg = setInterval(() => {
       if (!overlay.current) return;
       const idx = (p as any).shotIdx as number;
-      const isBoard = script.shots[idx]?.type === 'board';
+      const isBoard = script.shots[idx]?.type === 'board' || script.shots[idx]?.type === 'world';
       overlay.current.style.background = isBoard ? 'transparent' : '#000';
       runtime.renderPaused = !isBoard && idx < script.shots.length;
     }, 30);

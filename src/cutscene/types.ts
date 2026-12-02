@@ -54,6 +54,8 @@ export type Shot = ShotBase &
     | { type: 'dialogue'; speaker: string; portrait: PortraitSpec; expr?: Expression; text: string; side?: 'left' | 'right'; bg?: PanelBg; duration?: number; other?: { portrait: PortraitSpec; expr?: Expression } }
     | { type: 'flash'; color?: string; duration: number }
     | { type: 'board'; focus?: string; mode: 'orbit' | 'dolly' | 'low' | 'top'; duration: number; slowmo?: number; caption?: string }
+    /** live 3D shot of the open world: the camera orbits a character in place (bosses on their thrones) */
+    | { type: 'world'; focus: string; move?: 'orbit' | 'push' | 'rise'; duration: number; text?: string; speaker?: string; color?: string }
     /** cinematic close-up of one character with camera move, talking mouth, aura */
     | { type: 'closeup'; actor: Actor2; crop?: 'bust' | 'face' | 'eyes'; move?: 'push' | 'pull' | 'panUp' | 'panDown' | 'drift'; bg?: PanelBg; text?: string; aura?: string; glow?: string; duration: number; shake?: number; flip?: boolean }
     /** black silhouette with glowing eyes on a radiant background */

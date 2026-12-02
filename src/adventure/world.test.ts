@@ -24,6 +24,18 @@ describe('open world', () => {
     for (const e of w.entities.filter((x) => x.kind === 'boss' || x.kind === 'shrine')) expect(slopeAt(e.x, e.z), e.id).toBeLessThan(0.6);
   });
 
+  it('every throne has two guards on its approach, and there is one Colosseum near the centre', () => {
+    for (const b of w.entities.filter((e) => e.kind === 'boss')) {
+      const guards = w.entities.filter((e) => e.kind === 'guard' && e.data.startsWith(b.data + ':'));
+      expect(guards.length, b.data).toBe(2);
+      for (const g of guards) expect(Math.hypot(g.x - b.x, g.z - b.z)).toBeLessThan(45);
+    }
+    const col = w.entities.filter((e) => e.kind === 'colosseum');
+    expect(col.length).toBe(1);
+    expect(Math.hypot(col[0].x, col[0].z)).toBeLessThan(200);
+    expect(Math.hypot(col[0].x, col[0].z)).toBeGreaterThan(110);
+  });
+
   it('starts the hero on land in the meadow', () => {
     expect(heightAt(START_POS[0], START_POS[1])).toBeGreaterThan(1);
     expect(regionAt(START_POS[0], START_POS[1]).id).toBe('meadow');

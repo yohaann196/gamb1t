@@ -84,12 +84,25 @@ export function buildArena(color: string, piece: PieceType): THREE.Group {
   m.receiveShadow = true;
   m.castShadow = true;
   g.add(m);
+  // the legend's monument rises behind the throne dais
   const statue = new THREE.Mesh(pieceGeometry(piece), toonUnique(color, color, 0.25));
-  statue.scale.setScalar(7);
-  statue.position.y = 0.5;
+  statue.scale.setScalar(5);
+  statue.position.set(0, 0.5, S * 5.6);
   statue.castShadow = true;
   statue.name = 'statue';
   g.add(statue);
+  const dais = new THREE.Mesh(
+    mergeColored([
+      [new THREE.CylinderGeometry(3.4, 3.8, 0.9, 10).translate(0, 0.95, S * 2.6), '#6f6458'],
+      [new THREE.CylinderGeometry(2.6, 3.0, 0.5, 10).translate(0, 1.6, S * 2.6), '#8f8679'],
+      [new THREE.BoxGeometry(2.4, 3.6, 0.6).translate(0, 3.6, S * 2.6 + 1.6), '#4a3a30'],
+      [new THREE.BoxGeometry(2.8, 0.35, 0.8).translate(0, 5.5, S * 2.6 + 1.6), color],
+    ]),
+    vc(),
+  );
+  dais.castShadow = true;
+  dais.receiveShadow = true;
+  g.add(dais);
   const ring = new THREE.Mesh(new THREE.RingGeometry(S * 5.4, S * 5.8, 64), glowMat(color, 0.5));
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.55;
@@ -97,6 +110,51 @@ export function buildArena(color: string, piece: PieceType): THREE.Group {
   g.add(ring);
   g.add(beacon(color, 60, 2.5));
   return g;
+}
+
+/** The Colosseum: a ring of arches around a sand floor, open toward the road. */
+export function buildColosseum(): { group: THREE.Group; pillars: [number, number][] } {
+  const g = new THREE.Group();
+  const parts: [THREE.BufferGeometry, string][] = [];
+  const R = 19;
+  const N = 22;
+  const pillars: [number, number][] = [];
+  parts.push([new THREE.CylinderGeometry(R + 3, R + 3.5, 0.5, 48).translate(0, 0.1, 0), '#8f8679']);
+  parts.push([new THREE.CylinderGeometry(R - 2.5, R - 2.5, 0.3, 48).translate(0, 0.35, 0), '#e6cf9a']);
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * Math.PI * 2;
+    // leave a gate open on the -z side (toward the road)
+    if (Math.abs(Math.atan2(Math.sin(a + Math.PI / 2), Math.cos(a + Math.PI / 2))) < 0.3) continue;
+    const x = Math.cos(a) * R;
+    const z = Math.sin(a) * R;
+    pillars.push([x, z]);
+    parts.push([new THREE.CylinderGeometry(0.85, 1.05, 10, 8).translate(x, 5, z), '#d8ccb4']);
+    parts.push([new THREE.BoxGeometry(2.2, 0.8, 2.2).translate(x, 10.4, z), '#b8ae9c']);
+    // lintel to the next pillar
+    const a2 = ((k + 1) / N) * Math.PI * 2;
+    if (Math.abs(Math.atan2(Math.sin(a2 + Math.PI / 2), Math.cos(a2 + Math.PI / 2))) < 0.3) continue;
+    const mx = (x + Math.cos(a2) * R) / 2;
+    const mz = (z + Math.sin(a2) * R) / 2;
+    const len = Math.hypot(Math.cos(a2) * R - x, Math.sin(a2) * R - z);
+    parts.push([new THREE.BoxGeometry(len + 1.2, 1.1, 1.6).rotateY(-Math.atan2(Math.sin(a2) * R - z, Math.cos(a2) * R - x)).translate(mx, 11.3, mz), '#c9bea8']);
+    // tiered seats behind every other arch
+    if (k % 2 === 0) parts.push([new THREE.BoxGeometry(3.2, 2.2, 2.6).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * (R + 2.6), 1.1, Math.sin(a) * (R + 2.6)), '#a39a8c']);
+  }
+  const m = new THREE.Mesh(mergeColored(parts), vc());
+  m.castShadow = true;
+  m.receiveShadow = true;
+  g.add(m);
+  // banners
+  const cols = ['#ff4d6d', '#ffd166', '#06d6a0', '#118ab2'];
+  pillars.forEach(([x, z], i) => {
+    if (i % 3) return;
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4.2), toon(cols[i % 4], { side: THREE.DoubleSide }));
+    b.position.set(x * 0.94, 7.6, z * 0.94);
+    b.lookAt(0, 7.6, 0);
+    g.add(b);
+  });
+  g.add(beacon('#ffd166', 40, 1.6));
+  return { group: g, pillars };
 }
 
 /** Trial gate: a stone arch with a swirling portal. */

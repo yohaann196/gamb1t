@@ -14,6 +14,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
   const card = useUI((s) => s.titleCard);
   const regionName = useUI((s) => s.regionName);
   const modal = useUI((s) => s.modal);
+  const inCutscene = useUI((s) => !!s.cutscene);
   const [stamina, setStamina] = useState(100);
   const [locked, setLocked] = useState(false);
   const compassRef = useRef<HTMLDivElement>(null);
@@ -79,10 +80,6 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           <span style={{ fontSize: 18, color: '#ffd166' }}>●</span>
           <b>{adv.gold}</b>
         </div>
-        <div className="qslot" title="Insight (spent on meditation)">
-          <span style={{ fontSize: 18, color: '#9ad1ff' }}>✦</span>
-          <b>{adv.insight}</b>
-        </div>
         <div className="qslot" title="Crown shards">
           <span style={{ fontSize: 18, color: '#ffd166' }}>♛</span>
           <b>{adv.shards.length}/6</b>
@@ -90,7 +87,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       </div>
       {!dungeon && <div ref={compassRef} className="compass" />}
       {!dungeon && regionName && <div className="region-name">{regionName}</div>}
-      {prompt && !modal && (
+      {prompt && !modal && !inCutscene && (
         <div className="prompt">
           {!dungeon && <span className="hint-key big">E</span>} {prompt}
         </div>

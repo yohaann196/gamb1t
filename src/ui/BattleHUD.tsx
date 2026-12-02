@@ -10,6 +10,7 @@ import { pieceUnicode } from '../chess/util';
 import { TERRAIN_RULES } from '../chess/setup';
 import { sfx } from '../audio/audio';
 import { HERO, TECH_BY_ID } from '../adventure/state';
+import { Board2D } from './Board2D';
 
 export function BattleHUD() {
   const adv = useUI((s) => s.adv)!;
@@ -140,7 +141,7 @@ export function BattleHUD() {
   if (!b) return null;
   const { session, info } = b;
   const opp = info.opponentLegend ? LEGEND_BY_ID[info.opponentLegend] : null;
-  const oppSpec = opp ? opp.portrait : npcSpec(hashString(info.opponentName));
+  const oppSpec = opp ? opp.portrait : info.opponentPortrait ?? npcSpec(hashString(info.opponentName));
   const me = session.player;
   const them = session.enemy;
   const thinking = session.status === 'thinking';
@@ -153,6 +154,9 @@ export function BattleHUD() {
 
   return (
     <>
+      {adv.cosmetics?.view === 'view-2d' && (
+        <Board2D chess={session.chess} orientation={session.player} selected={selected} targets={targets} lastMove={session.lastMove} boardSkin={adv.cosmetics.board} pieceSkin={adv.cosmetics.pieces} onClick={(sq) => b!.stage.onSquareClick?.(sq)} />
+      )}
       {/* fighting-game header */}
       <div className="fg-header">
         <Fighter spec={HERO.portrait} name={HERO.short} sub={`${adv.rating}`} hp={session.hp(me)} color={HERO.color} captured={session.capturedPieces[them]} capColor={them} active={session.turn === me && session.status !== 'over'} expr={session.evalCp !== null && session.evalCp < -300 ? 'grit' : 'determined'} />
@@ -161,6 +165,13 @@ export function BattleHUD() {
             <div className={`fg-clock ${session.clockLeft < 5 ? 'danger' : ''}`}>{session.clockLeft.toFixed(1)}</div>
           ) : (
             <div className="fg-turn">{session.status === 'player' ? 'YOUR MOVE' : thinking ? '…' : session.status === 'over' ? '' : ''}</div>
+          )}
+          {session.bank && (
+            <div className="game-clocks">
+              <span className={`gc ${session.turn === me && session.status !== 'over' ? 'on' : ''} ${session.bank[me] < 20 ? 'low' : ''}`}>{fmtClock(session.bank[me])}</span>
+              <span className="gc-sep">{info.clock ? `${Math.round(info.clock.base / 60)}+${info.clock.inc}` : ''}</span>
+              <span className={`gc ${session.turn === them && session.status !== 'over' ? 'on' : ''} ${session.bank[them] < 20 ? 'low' : ''}`}>{fmtClock(session.bank[them])}</span>
+            </div>
           )}
           <div className="fg-terrain">{TERRAIN_RULES[info.terrain].name}</div>
           {session.extraMoves > 0 && <div className="fg-buff">時 TIME STOP READY</div>}
@@ -297,4 +308,11 @@ function Fighter(p: { spec: any; name: string; sub: string; hp: number; color: s
       </div>
     </div>
   );
+}
+
+function fmtClock(t: number) {
+  if (t < 20) return t.toFixed(1);
+  const m = Math.floor(t / 60);
+  const sec = Math.floor(t % 60);
+  return `${m}:${sec.toString().padStart(2, '0')}`;
 }

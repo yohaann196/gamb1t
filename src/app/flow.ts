@@ -3,6 +3,8 @@ import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
 import { OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
+import { GLADIATORS, GUARD_BY_ID, GUARDS, RIVALRIES } from '../adventure/story';
+import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { DungeonStage } from '../render/dungeonStage';
 import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
@@ -15,6 +17,7 @@ import {
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
   lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
+  guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -98,6 +101,15 @@ export function cutsceneBoardShot(mode: 'orbit' | 'dolly' | 'low' | 'top', focus
   battle?.stage.playCinematic(mode, focus, dur);
 }
 
+/** Live 3D shot in the open world: orbit / push in on an entity (by entity id or boss legend id). */
+export function cutsceneWorldShot(focus: string, move: 'orbit' | 'push' | 'rise', dur: number) {
+  if (!world || runtime.stage !== world) return;
+  const ents = getWorld().entities;
+  const e = ents.find((x) => x.id === focus) ?? ents.find((x) => x.kind === 'boss' && x.data === focus);
+  if (!e) return;
+  world.playCinematic(e, move, dur);
+}
+
 /** Pulse the impact-frame shader (manga inversion) for a few frames. */
 export function impactFrame(strength = 1) {
   const g = runtime.pipeline?.grade;
@@ -115,9 +127,14 @@ function firstTime(key: string) {
   return true;
 }
 
-/** Celebrate crossing a rating milestone. */
-async function checkMilestone(before: number) {
+/** Celebrate crossing a rating milestone, and hand out any cosmetics it unlocks. */
+async function checkMilestone(before: number, peakBefore = before) {
   const s = A();
+  const fresh = unlockedBetween(peakBefore, s.peakRating ?? s.rating);
+  if (fresh.length) {
+    await playCutscene(unlockCutscene(heroActor(), fresh));
+    ui().toast(`Unlocked: ${fresh.map((c) => c.name).join(', ')} · equip it in your Collection`, 'relic');
+  }
   for (const m of RATING_MILESTONES) {
     if (before < m && s.rating >= m && firstTime(`rating-${m}`)) {
       await playCutscene(milestoneCutscene(heroActor(), m));
@@ -127,6 +144,23 @@ async function checkMilestone(before: number) {
 }
 
 const npcActor = (name: string): Actor => ({ name, portrait: npcSpec(hashString(name)), color: '#9ca3af' });
+/** The opponent of a battle as a cutscene actor. */
+const foeActor = (info: BattleInfo): Actor =>
+  info.opponentLegend ? legendActor(LEGEND_BY_ID[info.opponentLegend]) : { name: info.opponentName, portrait: info.opponentPortrait ?? npcSpec(hashString(info.opponentName)), color: info.opponentColor ?? '#9ca3af' };
+
+/** Apply equipped cosmetics that live outside battles (hero outfit, interface font). */
+export function refreshLook() {
+  const s = ui().adv;
+  if (!s) return;
+  world?.refresh(s);
+  applyFont(s.cosmetics?.font);
+}
+
+function applyFont(id?: string) {
+  const f = FONT_SKINS[id ?? 'font-default'] ?? FONT_SKINS['font-default'];
+  document.documentElement.style.setProperty('--cosmetic-font', f);
+  document.body.classList.toggle('cosmetic-font', !!id && id !== 'font-default');
+}
 
 // ---------------------------------------------------------------- lifecycle
 
@@ -150,6 +184,7 @@ export function continueGame(slot = 'auto'): boolean {
   ui().set({ adv: s });
   loadPuzzles();
   enterWorld(true);
+  applyFont(s.cosmetics?.font);
   return true;
 }
 
@@ -264,7 +299,6 @@ function interact(e: WorldEntity) {
       return;
     case 'lore': {
       s.cleared.push(e.id);
-      s.insight += 3;
       world?.refresh(s);
       const text = LORE[e.data] ?? 'The words have worn away.';
       playCutscene(loreCutscene(text)).then(() => ui().openModal({ kind: 'lore', title: 'An Old Inscription', text }));
@@ -281,6 +315,12 @@ function interact(e: WorldEntity) {
       return;
     case 'boss':
       prepareBoss(e);
+      return;
+    case 'guard':
+      startGuard(e);
+      return;
+    case 'colosseum':
+      enterColosseum(e);
       return;
   }
   freezeWorld(false);
@@ -426,7 +466,6 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
         const g = enemy.gold + (ambush ? 5 : 0);
         s.gold += g;
         s.hero.ki = Math.min(100, s.hero.ki + 15);
-        s.insight += 2;
         ui().toast(`${enemy.name} shattered!  +${g} gold · +15 Ki`, 'good');
         setTimeout(() => world?.shatter(e.x, e.z), 300);
       } else {
@@ -464,6 +503,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     seed: info.seed,
     night: info.kind === 'final',
     theme: regionAt(s.hero.x, s.hero.z).id,
+    boardSkin: s.cosmetics?.board,
+    pieceSkin: s.cosmetics?.pieces,
   });
   if (info.skyPreset) stage.setSkyPreset(info.skyPreset);
   const ranks = typeRanks(s.retinue);
@@ -480,6 +521,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     { warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1), evalBar: f.evalBar > 0, freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length, kiOnSac: f.moraleOnSac },
     { ki: s.hero.ki, techniques: techList() },
   );
+  session.isPaused = () => !!ui().cutscene || !!ui().modal;
   battle = { session, stage, info };
   stage.setPosition(session.fen);
   stage.showGhosts(session.setup.absent);
@@ -561,12 +603,13 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (r.result === 'win') stage.celebrate(session.player);
     playMusic(r.result === 'win' ? 'victory' : 'none');
     await new Promise((res) => setTimeout(res, 900));
-    const foe = oppLegend ? legendActor(oppLegend) : { name: info.opponentName, portrait: npcSpec(hashString(info.opponentName)), color: '#9ca3af' };
+    const foe = foeActor(info);
     if (!opts.boss) await playCutscene(battleEndCutscene(heroActor(), foe, r.result, r.reason));
     // casualties
     const lostMine = session.lost[session.player];
     const lines: string[] = [];
     const ratingBefore = s.rating;
+    const peakBefore = s.peakRating ?? s.rating;
     const delta = updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
     lines.push(`Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     const rng = new Rng(info.seed);
@@ -580,7 +623,13 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       wounded.push(t.name + (t.injured === -1 ? ' (fallen)' : ''));
     }
     // survivors gain experience
-    for (const t of s.retinue.troops) if (t.injured === 0) addXp(t, r.result === 'win' ? 25 : 10);
+    const promoted: typeof s.retinue.troops = [];
+    for (const t of s.retinue.troops) if (t.injured === 0 && addXp(t, r.result === 'win' ? 35 : 15)) promoted.push(t);
+    if (promoted.length) {
+      lines.push(`Promoted: ${promoted.map((t) => t.name).join(', ')}`);
+      sfx('promote');
+      await playCutscene(promotionCutscene(heroActor(), promoted[0].name, promoted[0].type, RANK_NAMES[promoted[0].rank] ?? 'Veteran'));
+    }
     if (wounded.length) lines.push(`Wounded: ${wounded.join(', ')}`);
     const fallen = lostMine.map((slot) => s.retinue.troops.find((x) => x.slot === slot)).find((t) => t && t.injured === -1);
     if (fallen) await playCutscene(fallenTroopCutscene(heroActor(), fallen.name, fallen.type));
@@ -590,7 +639,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     s.stats.sacrifices += session.moments.filter((m) => m.by === 'player' && m.id.endsWith('sac')).length;
     battle!.outcome = { result: r, lines };
     bump();
-    await checkMilestone(ratingBefore);
+    await checkMilestone(ratingBefore, peakBefore);
   };
   runtime.setStage(stage);
   ui().set({ screen: 'battle' });
@@ -632,7 +681,7 @@ async function onMoment(m: MomentEvent) {
   if (!seenBefore) s.cutscenesSeen.push(key);
   const short = ui().settings.cutscenes === 'short' || seenBefore;
   battle.stage.playCinematic('dolly', m.square, 1.6);
-  const foe = b.opponentLegend ? legendActor(LEGEND_BY_ID[b.opponentLegend]) : { name: b.opponentName, portrait: npcSpec(hashString(b.opponentName)), color: '#9ca3af' };
+  const foe = foeActor(b);
   await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short, b.opponentLegend ?? undefined));
 }
 
@@ -698,14 +747,109 @@ function prepareWanderer(e: WorldEntity) {
 
 function prepareBoss(e: WorldEntity) {
   const s = A();
+  const beatenGuards = (s.guards ?? []).filter((g) => g.startsWith(e.data + ':')).length;
+  if (beatenGuards < 2) {
+    ui().toast(`${LEGEND_BY_ID[e.data].name}'s throne is sealed. Defeat both throne guards first (${beatenGuards}/2).`, 'bad');
+    sfx('error');
+    freezeWorld(false);
+    return;
+  }
   const L = LEGEND_BY_ID[e.data];
   const reg = REGION_BY_ID[e.region];
   const final = e.region === 'citadel';
   const info = baseInfo(final ? 'final' : 'boss', reg.terrain, e.data, bossRating(s, L.id), L.name, L.id);
   info.phases = BOSS_PHASES[L.id] ?? [];
+  info.clock = clockFor('boss');
   info.skyPreset = reg.sky;
   info.notes.push(`${info.phases.length + 1} phases. ${L.perk.name}.`);
   ui().openModal({ kind: 'prefight', battle: info });
+}
+
+/** Chess clock for a fight, scaled by difficulty. */
+function clockFor(kind: 'boss' | 'guard' | 'gladiator'): { base: number; inc: number } {
+  const d = A().difficulty;
+  const c = d === 'squire' ? { base: 900, inc: 10 } : d === 'knight' ? { base: 600, inc: 5 } : d === 'lord' ? { base: 300, inc: 3 } : { base: 180, inc: 2 };
+  if (kind === 'gladiator') return { base: Math.min(c.base, 300), inc: Math.max(2, c.inc) };
+  if (kind === 'guard') return { base: Math.round(c.base * 0.7), inc: c.inc };
+  return c;
+}
+
+/** A throne guard: a short full game against a thinned squad, on the clock. */
+async function startGuard(e: WorldEntity) {
+  const s = A();
+  const g = GUARD_BY_ID[e.data];
+  if (!g || s.guards.includes(g.id)) return freezeWorld(false);
+  const reg = REGION_BY_ID[e.region];
+  const boss = LEGEND_BY_ID[g.boss];
+  const thrones = Object.keys(s.bosses).length;
+  const info = baseInfo('elite', reg.terrain, e.id, s.rating - 60 + thrones * 30 + (g.boss === 'mugnus' ? 120 : 0), g.name, null);
+  info.opponentPortrait = g.spec;
+  info.opponentColor = boss.color;
+  info.clock = clockFor('guard');
+  const rng = new Rng(hashString(g.id));
+  info.blackMissing = rng.shuffle(['a2', 'b2', 'g2', 'h2', 'b1', 'g1', 'a1', 'h1', 'c1']).slice(0, 4);
+  info.notes.push(`${g.title}. Defeat both guards to unseal ${boss.name}'s throne.`);
+  const first = firstTime(`guard-${g.id}`);
+  if (first) await playCutscene(guardStagingCutscene(e.id, g));
+  fight(info, {
+    intro: guardIntroCutscene(heroActor(), g, first, first),
+    onWin: async () => {
+      s.guards.push(g.id);
+      const remaining = GUARDS[g.boss].filter((x) => !s.guards.includes(x.id)).length;
+      await playCutscene(guardOutroCutscene(heroActor(), g, true, remaining));
+      s.gold += 40;
+      s.hero.ki = Math.min(100, s.hero.ki + 20);
+      world?.refresh(s);
+      ui().toast(remaining ? `${g.name} falls. One guard remains.` : `${boss.name}'s throne is unsealed!`, 'relic');
+    },
+    onLoss: async () => {
+      await playCutscene(guardOutroCutscene(heroActor(), g, false, 2));
+      hurt(30, `${g.name} drives you back!`);
+      await checkDeath(null);
+      world?.refresh(s);
+    },
+  });
+}
+
+/** The Colosseum: a ladder of honourable-mention gladiators. One game each, real clocks, good rewards. */
+async function enterColosseum(_e: WorldEntity) {
+  const s = A();
+  if (firstTime('colosseum')) await playCutscene(colosseumCutscene(heroActor()));
+  const rank = s.arenaRank ?? 0;
+  const g = GLADIATORS[rank];
+  if (!g) {
+    ui().toast('You are the Champion of the Colosseum. The crowd chants your name.', 'relic');
+    return freezeWorld(false);
+  }
+  const info = baseInfo('duel', 'plains', `colosseum-${g.id}`, Math.max(300, s.rating + g.offset), g.name, null);
+  info.whiteMissing = [];
+  info.opponentPortrait = g.spec;
+  info.opponentColor = g.spec.trim;
+  info.clock = clockFor('gladiator');
+  info.playerColor = rank % 2 ? 'b' : 'w';
+  info.notes.push(`Colosseum bout ${rank + 1}/${GLADIATORS.length}: full sets, no tricks.`);
+  fight(info, {
+    intro: gladiatorIntroCutscene(heroActor(), g, rank, GLADIATORS.length),
+    onWin: async () => {
+      s.arenaRank = rank + 1;
+      const champion = s.arenaRank >= GLADIATORS.length;
+      await playCutscene(gladiatorOutroCutscene(heroActor(), g, true, champion));
+      s.gold += g.reward.gold;
+      const lines = [`+${g.reward.gold} gold`];
+      const item = g.reward.unlock ? COSMETIC_BY_ID[g.reward.unlock] : null;
+      if (item && !s.rewards.includes(item.id)) {
+        s.rewards.push(item.id);
+        await playCutscene(unlockCutscene(heroActor(), [item]));
+        lines.push(`Unlocked: ${item.name}`);
+      }
+      world?.refresh(s);
+      ui().openModal({ kind: 'reward', title: champion ? 'Champion of the Colosseum!' : `${g.name} defeated`, lines: [...lines, ...(lastOutcome?.lines ?? [])], color: '#ffd166' });
+    },
+    onLoss: async () => {
+      await playCutscene(gladiatorOutroCutscene(heroActor(), g, false, false));
+      ui().toast('The crowd jeers. Come back when you are ready.', 'bad');
+    },
+  });
 }
 
 /** Start a fight that was confirmed on the pre-fight screen. */
@@ -727,8 +871,8 @@ export function confirmFight(info: BattleInfo) {
           await playCutscene(relicCutscene(heroActor(), relic));
           lines.unshift(`Relic: ${relic.name} — ${relic.effectText}`);
         }
-        s.insight += 10;
-        ui().openModal({ kind: 'reward', title: `${L.name} bows`, lines: [`"${L.lines.lose[0]}"`, ...lines, '+10 insight'], color: L.color });
+        s.gold += 60;
+        ui().openModal({ kind: 'reward', title: `${L.name} bows`, lines: [`"${L.lines.lose[0]}"`, ...lines, '+60 gold'], color: L.color });
         world?.refresh(s);
       },
       onLoss: async () => {
@@ -741,10 +885,14 @@ export function confirmFight(info: BattleInfo) {
   if (info.kind === 'boss' || info.kind === 'final') {
     const L = LEGEND_BY_ID[info.opponentLegend!];
     const reg = REGIONS.find((r) => r.boss === L.id)!;
+    ui().set({ modal: null, modalStack: [] });
+    const thrones = Object.keys(s.bosses).length;
+    const staged = firstTime(`stage-${L.id}`) ? playCutscene(bossStagingCutscene(L, thrones)) : Promise.resolve();
+    staged.then(() =>
     fight(info, {
       boss: L,
       final: info.kind === 'final',
-      intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final', !firstTime(`boss-${L.id}`)),
+      intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final', !firstTime(`boss-${L.id}`), Object.keys(s.bosses).length),
       onWin: async () => {
         await playCutscene(bossFallCutscene(heroActor(), L, /checkmate/i.test(lastOutcome?.result.reason ?? 'checkmate')));
         if (info.kind === 'final') {
@@ -758,7 +906,8 @@ export function confirmFight(info: BattleInfo) {
         hurt(s.hero.maxHp, `${L.name} wins.`);
         await heroFalls(legendActor(L));
       },
-    });
+    }),
+    );
   }
 }
 
@@ -776,11 +925,18 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
     s.hero.maxHp += 15;
     s.hero.hp = s.hero.maxHp;
   } else {
-    s.insight += 20;
-    s.gold += 80;
+    s.gold += 150;
   }
   ui().set({ modal: null, modalStack: [] });
   await playCutscene(choiceAftermath(heroActor(), L, choice, tech?.name ?? 'their technique'));
+  // elsewhere, a surviving legend hears the news
+  const survivors = BOSS_ORDER.filter((id) => id !== bossId && !s.bosses[id]);
+  if (survivors.length) {
+    const rival = survivors.find((id) => RIVALRIES[`${id}<${bossId}`]);
+    const ring = survivors.filter((id) => id !== 'mugnus');
+    const who = rival ?? (ring.length ? ring[Math.floor(Math.random() * ring.length)] : 'mugnus');
+    await playCutscene(mourningCutscene(who, bossId, choice));
+  }
   world?.refresh(s);
   const left = 6 - s.shards.length;
   ui().toast(left > 0 ? `Crown shard claimed! ${left} throne${left === 1 ? '' : 's'} remain before the Citadel opens.` : 'All six shards gathered! The Citadel barrier falls.', 'relic');
@@ -818,7 +974,7 @@ export async function openPuzzle(opts: { puzzle?: Puzzle; target?: number; piece
     pickPuzzle(opts.target ?? s.rating, { piece: opts.piece, seen: s.seenPuzzles, rng: new Rng(hashString(`${s.stats.puzzles}-${Date.now()}`)), minMoves: opts.minMoves });
   s.seenPuzzles = [...s.seenPuzzles.slice(-500), p.id];
   const session = new PuzzleSession(p, (opts.retries ?? 0) + fx().retry);
-  const stage = new BattleStage({ terrain: opts.terrain ?? 'plains', whiteColor: session.solver === 'w' ? HERO.color : '#6d6875', blackColor: session.solver === 'b' ? HERO.color : '#6d6875', orientation: session.solver, seed: hashString(p.id), theme: dungeon ? undefined : regionAt(s.hero.x, s.hero.z).id });
+  const stage = new BattleStage({ terrain: opts.terrain ?? 'plains', whiteColor: session.solver === 'w' ? HERO.color : '#6d6875', blackColor: session.solver === 'b' ? HERO.color : '#6d6875', orientation: session.solver, seed: hashString(p.id), theme: dungeon ? undefined : regionAt(s.hero.x, s.hero.z).id, boardSkin: s.cosmetics?.board, pieceSkin: s.cosmetics?.pieces });
   stage.setPosition(p.fen);
   const clashMode = ui().settings.clashes;
   session.onAnimate = (m) =>
@@ -849,9 +1005,10 @@ export async function finishPuzzle(solved: boolean) {
   puzzle = null;
   s.stats.puzzles++;
   const ratingBefore = s.rating;
+  const peakBefore = s.peakRating ?? s.rating;
   const delta = updateRating(s, pz.session.puzzle.rating, solved ? 1 : 0, 12);
   if (pz.enemy) await playCutscene(skirmishCutscene(heroActor(), pz.enemy.name, solved));
-  await checkMilestone(ratingBefore);
+  await checkMilestone(ratingBefore, peakBefore);
   ui().toast(`${solved ? 'Victory' : 'Defeat'} · Rating ${delta >= 0 ? '+' : ''}${delta}`, solved ? 'good' : 'bad');
   if (dungeon) {
     runtime.setStage(dungeon.stage);
@@ -861,35 +1018,6 @@ export async function finishPuzzle(solved: boolean) {
   await pz.onDone(solved);
   save();
   bump();
-}
-
-export const DRILL_COST = 5;
-
-export function startDrill(piece: PieceType) {
-  const s = A();
-  if (s.insight < DRILL_COST) {
-    ui().toast(`Meditation costs ${DRILL_COST} insight.`, 'bad');
-    return;
-  }
-  s.insight -= DRILL_COST;
-  openPuzzle({
-    target: s.rating,
-    piece,
-    title: `${PIECE_NAMES[piece]} Meditation`,
-    subtitle: `Solve to train your ${PIECE_NAMES[piece].toLowerCase()}s`,
-    onDone: (ok) => {
-      if (!ok) return;
-      let xp = 50 + Math.max(0, Math.round((s.rating - 800) / 40));
-      xp *= 1 + fx().xp;
-      const promoted = trainType(s.retinue, piece, Math.round(xp));
-      for (const n of promoted) ui().toast(`${n} promoted!`, 'relic');
-      if (promoted.length) {
-        sfx('promote');
-        const t = s.retinue.troops.find((x) => x.name === promoted[0]);
-        if (t) playCutscene(promotionCutscene(heroActor(), t.name, piece, RANK_NAMES[t.rank] ?? 'Veteran'));
-      }
-    },
-  });
 }
 
 // ---------------------------------------------------------------- dungeons
@@ -959,10 +1087,10 @@ async function dungeonChest() {
   if (!s.cleared.includes(e.id)) s.cleared.push(e.id);
   s.hero.maxHp += 10;
   s.hero.hp = s.hero.maxHp;
-  s.insight += 15;
+  s.gold += 50;
   const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
   const relic = pool[hashString(e.id) % Math.max(1, pool.length)];
-  const lines = ['+10 max HP', '+15 insight'];
+  const lines = ['+10 max HP', '+50 gold'];
   if (relic) {
     s.relics.push(relic.id);
     dungeon.stage.frozen = true;

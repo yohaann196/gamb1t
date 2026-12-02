@@ -76,6 +76,12 @@ export class BattleSession {
   /** seconds per move for the player (0 = untimed) */
   clock = 0;
   clockLeft = 0;
+  /** real chess clock (seconds left per side), null when the game is untimed */
+  bank: { w: number; b: number } | null = null;
+  increment = 0;
+  /** the clock does not run while this returns true (cutscenes, menus) */
+  isPaused: () => boolean = () => false;
+  private bankTimer: number | null = null;
   fury = 0;
   extraMoves = 0;
   phaseIdx = -1;
@@ -114,6 +120,10 @@ export class BattleSession {
     this.fog = info.terrain === 'marsh';
     this.rng = new Rng(info.seed ^ 0x77);
     this.ki = opts.ki;
+    if (info.clock) {
+      this.bank = { w: info.clock.base, b: info.clock.base };
+      this.increment = info.clock.inc;
+    }
     this.techniques = opts.techniques;
     this.phases = info.phases;
     this.startMaterial = { w: Math.max(1, materialOf(this.chess, 'w')), b: Math.max(1, materialOf(this.chess, 'b')) };
@@ -149,6 +159,7 @@ export class BattleSession {
 
   private beginPlayerTurn() {
     this.status = 'player';
+    this.startBank();
     if (this.clock > 0) {
       this.clockLeft = this.clock;
       this.stopClock();
@@ -163,6 +174,46 @@ export class BattleSession {
       }, 100);
     }
     this.emit();
+  }
+
+  /** Run the player's side of the game clock (the AI is charged per move). */
+  private startBank() {
+    if (!this.bank || this.bankTimer !== null) return;
+    let last = performance.now();
+    this.bankTimer = window.setInterval(() => {
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      last = now;
+      if (!this.bank || this.status !== 'player' || this.isPaused()) return;
+      this.bank[this.player] = Math.max(0, this.bank[this.player] - dt);
+      if (this.bank[this.player] <= 0) {
+        this.stopBank();
+        this.finish({ result: 'loss', reason: 'Flagged: your clock ran out' });
+      }
+      this.emit();
+    }, 100);
+  }
+
+  private stopBank() {
+    if (this.bankTimer !== null) clearInterval(this.bankTimer);
+    this.bankTimer = null;
+  }
+
+  /** Charge the AI a believable thinking time and give the mover their increment. */
+  private chargeAi(fenMoves: number) {
+    if (!this.bank) return false;
+    const base = this.info.clock?.base ?? 300;
+    // fast in the opening, slower in the middlegame, a touch of rush when low
+    const phase = fenMoves < 10 ? 0.35 : fenMoves < 40 ? 1 : 0.7;
+    let think = (base / 60) * phase * (0.6 + this.rng.next() * 1.1);
+    if (this.bank[this.enemy] < 20) think = Math.min(think, 1 + this.rng.next());
+    this.bank[this.enemy] = Math.max(0, this.bank[this.enemy] - think);
+    if (this.bank[this.enemy] <= 0) {
+      this.finish({ result: 'win', reason: 'Flagged: their clock ran out' });
+      return true;
+    }
+    this.bank[this.enemy] += this.increment;
+    return false;
   }
 
   private stopClock() {
@@ -211,6 +262,7 @@ export class BattleSession {
     const legal = this.chess.moves({ square: from as Square, verbose: true }).find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')));
     if (!legal) return false;
     this.stopClock();
+    if (this.bank) this.bank[this.player] += this.increment;
     this.rallySnapshot = { fen: this.chess.fen(), slots: { ...this.slots }, lost: { w: [...this.lost.w], b: [...this.lost.b] }, cap: { w: [...this.capturedPieces.w], b: [...this.capturedPieces.b] }, history: [...this.sanHistory] };
     const evalBefore = this.evalCp;
     const fenBefore = this.chess.fen();
@@ -460,6 +512,7 @@ export class BattleSession {
     const evalBefore = this.evalCp;
     const fenBefore = this.chess.fen();
     const m = this.applyMove(legal);
+    if (this.chargeAi(this.sanHistory.length)) return;
     this.emit();
     await this.onAnimate?.(m);
     if (m.captured) this.gainKi(2, 'Fury');
@@ -505,6 +558,7 @@ export class BattleSession {
   finish(r: SessionResult) {
     if (this.status === 'over') return;
     this.stopClock();
+    this.stopBank();
     this.status = 'over';
     this.result = r;
     this.emit();
@@ -713,6 +767,7 @@ export class BattleSession {
 
   dispose() {
     this.stopClock();
+    this.stopBank();
     this.listeners.clear();
   }
 }

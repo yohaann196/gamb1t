@@ -1,4 +1,4 @@
-import { SAVE_VERSION, type AdventureState } from '../adventure/state';
+import { migrateAdventure, type AdventureState } from '../adventure/state';
 
 const KEY = 'gamb1t.adventure.v1';
 
@@ -48,9 +48,7 @@ export function loadGame(slot = 'auto'): AdventureState | null {
   const raw = safeGet(`${KEY}.${slot}`);
   if (!raw) return null;
   try {
-    const s = JSON.parse(raw) as AdventureState;
-    if (s.version !== SAVE_VERSION) return null;
-    return s;
+    return migrateAdventure(JSON.parse(raw));
   } catch {
     return null;
   }

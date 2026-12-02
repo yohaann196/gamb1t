@@ -94,7 +94,7 @@ export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', op
         `<g filter="url(#${id}gl)" opacity="0.9"><ellipse cx="78" cy="111" rx="16" ry="8" fill="${g}"/><ellipse cx="122" cy="111" rx="16" ry="8" fill="${g}"/></g>` +
         `<g><circle cx="80" cy="112" r="6.5" fill="${g}"/><circle cx="120" cy="112" r="6.5" fill="${g}"/>` +
         `<circle cx="80" cy="112" r="3.2" fill="#ffffff"/><circle cx="120" cy="112" r="3.2" fill="#ffffff"/>` +
-        `<path d="M64 112 L96 112 M104 112 L136 112" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/></g>`,
+        `</g>`,
     );
   }
   parts.push(brows(spec, expr));

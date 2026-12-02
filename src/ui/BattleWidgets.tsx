@@ -140,13 +140,13 @@ export function Loadout({ session, adv, info, targetMode }: { session: BattleSes
         <div className="lo-label">
           ⚡ ENERGY <b>{energy}</b>/100
         </div>
-        <div className="lo-meter" title="Earn Energy by capturing, checking and sacrificing. Spend it on techniques (keys 1-3).">
+        <div className={`lo-meter ${energy >= 100 ? 'rage-full' : ''}`} title="Earn Energy by capturing, checking and sacrificing. Spend it on techniques (keys 1-3).">
           <div className="lo-fill" style={{ width: `${energy}%` }} />
           {costs.map((c, i) => (
             <div key={i} className={`lo-notch ${energy >= c ? 'ok' : ''}`} style={{ left: `${c}%` }} title={`${TECH_BY_ID[session.techniques[i]?.id]?.name ?? ''}: ${c}`} />
           ))}
         </div>
-        <div className="lo-hint">Capture, check and sacrifice to earn Energy.</div>
+        <div className="lo-hint">{energy >= 100 ? <b className="rage-text">FULL POWER: unleash a technique!</b> : 'Capture, check and sacrifice to earn Energy.'}</div>
         <div className="lo-pops">
           {pops.map((p) => (
             <div key={p.id} className={`lo-pop ${p.good ? 'good' : ''}`}>{p.text}</div>

@@ -12,7 +12,8 @@
     "puzzles:generate": "node scripts/puzzlegen/gen.mjs 1 30",
     "puzzles:merge": "node scripts/puzzlegen/merge.mjs",
     "postinstall": "node -e \"const fs=require('fs');fs.mkdirSync('public/engine',{recursive:true});for(const f of ['stockfish-19-lite-single.js','stockfish-19-lite-single.wasm'])fs.copyFileSync('node_modules/stockfish/bin/'+f,'public/engine/'+f)\"",
-    "smoke": "node tests/smoke.mjs"
+    "smoke": "node tests/smoke.mjs",
+    "smoke:world": "node tests/world-smoke.cjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

@@ -185,6 +185,23 @@ function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: strin
       <div className="shrine-kanji">祠</div>
       <h2>Shrine of Passant</h2>
       <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, foes return.</div>
+      <div className="rest-row">
+        <span className="muted">Rest until</span>
+        {([['Morning', 0.3, '☀'], ['Noon', 0.5, '☼'], ['Dusk', 0.73, '◐'], ['Night', 0.9, '☾']] as const).map(([label, t, ic]) => (
+          <button
+            key={label}
+            className="btn small"
+            onClick={() => {
+              const w = getWorldStage();
+              if (w) w.dayT = t;
+              sfx('turn');
+              useUI.getState().toast(`You rest by the shrine until ${label.toLowerCase()}.`, 'good');
+            }}
+          >
+            {ic} {label}
+          </button>
+        ))}
+      </div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {(['travel', 'techniques'] as const).map((t) => (
           <button key={t} className={`btn small ${tab === t ? 'gold' : ''}`} onClick={() => setTab(t)}>{t === 'travel' ? 'Fast Travel' : 'Techniques'}</button>
@@ -433,13 +450,15 @@ const GUIDE: [string, string, string][] = [
   ['Click', 'Strike', 'Hit a warrior before it reaches you for an ambush start. Strikes also break clay pots for gold.'],
   ['F', 'Lock on', 'Targets the nearest enemy; the camera keeps you both in frame.'],
   ['E', 'Interact', 'Shrines, merchants, chests, lore stones, thrones.'],
+  ['C', 'Camera', 'Snaps the camera back behind Levy.'],
+  ['P', 'Photo mode', 'Pause, orbit freely and pick a filter (1-5).'],
   ['R', 'Healing gourd', 'Drink to heal. Refilled at shrines and sold by merchants.'],
   ['♥', 'Hearts', 'Your HP. Return 8 Lost Pawns for another heart.'],
-  ['♙', 'Lost Pawns', 'Forty glowing pawns hide five to a realm: hilltops, shores, behind rocks.'],
+  ['♙', 'Lost Pawns', 'Forty glowing pawns hide five to a realm. A pawn shimmers on your compass when one is near.'],
   ['⚡', 'Energy', 'Earned by capturing, checking and sacrificing. Spend it on techniques in battle.'],
   ['⛩', 'Shrines', 'Light them to heal, save and fast travel from the map.'],
   ['霧', 'Fog gates', 'Red: the throne is sealed, beat both guards. White: the legend awaits.'],
-  ['☀', 'Day and night', 'A day lasts sixteen minutes. Fireflies come out at night.'],
+  ['☀', 'Day and night', 'A day lasts sixteen minutes; rest at a shrine to skip to morning or night. Fireflies come out after dark.'],
   ['詰', 'Finishers', 'Deliver checkmate for a slow-motion finishing blow.'],
 ];
 

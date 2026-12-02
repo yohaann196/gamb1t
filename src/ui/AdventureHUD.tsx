@@ -57,7 +57,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           rt.style.display = ls && !ls.behind ? 'block' : 'none';
           if (ls) rt.style.transform = `translate(${ls.x * window.innerWidth - 22}px, ${ls.y * window.innerHeight - 22}px)`;
         }
-        drawCompass(compassRef.current, w.yaw, w.pos.x, w.pos.z);
+        drawCompass(compassRef.current, w.yaw, w.pos.x, w.pos.z, w.sensePawn());
         const st = useUI.getState().settings;
         const rm = st.reduceMotion;
         w.reduceMotion = rm;
@@ -200,7 +200,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         </div>
       )}
       {!locked && !modal && !useUI.getState().cutscene && (
-        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · F: lock on · P: photo · Tab: quests · M: map</div>
+        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · F: lock on · C: camera · P: photo · Tab: quests · M: map</div>
       )}
       {card && <TitleCardView />}
       <PickupFeed />
@@ -327,7 +327,7 @@ function TitleCardView() {
 
 // ---------------------------------------------------------------- compass
 
-function drawCompass(el: HTMLDivElement | null, yaw: number, x: number, z: number) {
+function drawCompass(el: HTMLDivElement | null, yaw: number, x: number, z: number, pawn: { x: number; z: number; d: number } | null = null) {
   if (!el) return;
   const s = useUI.getState().adv;
   if (!s) return;
@@ -391,6 +391,21 @@ function drawCompass(el: HTMLDivElement | null, yaw: number, x: number, z: numbe
     ctx.fillStyle = color;
     ctx.fillText(glyph, px, 34);
     ctx.globalAlpha = 1;
+  }
+  // a hidden Lost Pawn nearby: a shimmering pawn that brightens as you close in
+  if (pawn) {
+    const px = toX(Math.atan2(pawn.z - z, pawn.x - x));
+    if (px > 8 && px < W - 8) {
+      const k = 1 - pawn.d / 55;
+      ctx.globalAlpha = 0.35 + 0.6 * k * (0.6 + 0.4 * Math.sin(performance.now() / 160));
+      ctx.font = '16px serif';
+      ctx.fillStyle = '#ffe3a3';
+      ctx.shadowColor = '#ffd27a';
+      ctx.shadowBlur = 10;
+      ctx.fillText('♙', px, 34);
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
   }
   // the tracked quest: a bright diamond, plus the tracker text
   const t = trackedTarget(s);

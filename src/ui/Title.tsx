@@ -109,12 +109,9 @@ export function Title() {
       sfx('sting');
       setAwake(true);
     };
-    const t = setTimeout(() => {
-      window.addEventListener('keydown', wake, { once: true });
-      window.addEventListener('pointerdown', wake, { once: true });
-    }, 250);
+    window.addEventListener('keydown', wake, { once: true });
+    window.addEventListener('pointerdown', wake, { once: true });
     return () => {
-      clearTimeout(t);
       window.removeEventListener('keydown', wake);
       window.removeEventListener('pointerdown', wake);
     };

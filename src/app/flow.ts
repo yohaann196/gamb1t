@@ -710,10 +710,37 @@ async function checkDeath(foe: Actor | null) {
   return true;
 }
 
+/** The Souls/Wukong moment: colour drains, a slow red 'DEFEATED'. Click or any key skips it. */
+async function defeatedScreen() {
+  const g = runtime.pipeline?.grade;
+  if (g) g.uniforms.desaturate.value = 0.85;
+  sfx('lose');
+  const el = document.createElement('div');
+  el.className = 'you-fell';
+  el.innerHTML = '<div class="yf-band"><div class="yf-k">敗北</div><div class="yf-t">DEFEATED</div></div>';
+  document.body.appendChild(el);
+  await new Promise<void>((res) => {
+    const done = () => {
+      window.removeEventListener('keydown', done);
+      window.removeEventListener('pointerdown', done);
+      res();
+    };
+    setTimeout(done, 2600);
+    setTimeout(() => {
+      window.addEventListener('keydown', done, { once: true });
+      window.addEventListener('pointerdown', done, { once: true });
+    }, 500);
+  });
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 600);
+  if (g) g.uniforms.desaturate.value = 0;
+}
+
 async function heroFalls(foe: Actor | null) {
   const s = A();
   s.stats.deaths++;
   chatReact('death');
+  await defeatedScreen();
   const firstFall = firstTime('passant-first') && !s.cutscenesSeen.includes('passant-tutorial');
   await playCutscene(firstFall ? passantFirstDeathCutscene(heroActor(), foe) : passantReviveCutscene(heroActor(), foe));
   const lostGold = Math.floor(s.gold * 0.3);

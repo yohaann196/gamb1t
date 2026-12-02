@@ -44,6 +44,7 @@ const tmp = new THREE.Vector3();
 const DUSK_SUN = new THREE.Color('#ff9a62');
 const MOON = new THREE.Color('#9fb4ff');
 const NIGHT_FOG = new THREE.Color('#1b2340');
+const CULLED_KINDS = new Set(['chest', 'lore', 'merchant', 'guard', 'wanderer', 'peddler', 'dungeon']);
 const NIGHT_GRADE = new THREE.Color(0.8, 0.88, 1.1);
 const GRADE_TMP = new THREE.Color();
 const REALM_GRADE: Record<string, [number, number, number, number]> = {
@@ -163,6 +164,9 @@ export class OpenWorldStage implements Stage {
   private pots: { id: string; g: THREE.Group; x: number; z: number; broken: boolean }[] = [];
   private slashes: { m: THREE.Mesh; life: number }[] = [];
   private pillars: { m: THREE.Mesh; life: number; max: number }[] = [];
+  /** small props are hidden beyond the fog: far fewer draw calls */
+  private culled: { holder: THREE.Group; g: THREE.Object3D; x: number; z: number; moving: boolean }[] = [];
+  private cullT = 0;
   private dust: { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }[] = [];
   private hitStop = 0;
   /** Z-targeting: the enemy the camera is locked onto */
@@ -667,7 +671,8 @@ export class OpenWorldStage implements Stage {
           o.receiveShadow = true;
         }
       });
-      this.scene.add(g);
+      if (CULLED_KINDS.has(e.kind)) this.addCulled(g, e.x, e.z);
+      else this.scene.add(g);
       this.landmarks.set(e.id, g);
       if (e.kind === 'dungeon') {
         const portal = g.getObjectByName('portal') as THREE.Mesh;
@@ -721,7 +726,13 @@ export class OpenWorldStage implements Stage {
     }
     const w = getWorld();
     // enemies
-    for (const en of this.enemies) this.scene.remove(en.g);
+    for (const en of this.enemies) {
+      const holder = en.g.parent;
+      if (holder && holder !== this.scene) this.scene.remove(holder);
+      else this.scene.remove(en.g);
+    }
+    const gone = new Set(this.enemies.map((en) => en.g));
+    this.culled = this.culled.filter((c) => !gone.has(c.g as THREE.Group));
     this.enemies = [];
     for (const e of w.entities) {
       if (e.kind !== 'enemy' && e.kind !== 'elite') continue;
@@ -730,7 +741,7 @@ export class OpenWorldStage implements Stage {
       const boss = reg.boss ? LEGEND_BY_ID[reg.boss] : null;
       const g = buildWarrior(e.data as any, boss?.color ?? '#ff3355', e.kind === 'elite');
       g.position.set(e.x, heightAt(e.x, e.z), e.z);
-      this.scene.add(g);
+      this.addCulled(g, e.x, e.z, true);
       g.userData.baseScale = g.scale.x;
       this.enemies.push({ e, g, x: e.x, z: e.z, aggro: false, alertT: 0, hop: Math.random() * 6, alive: true, windup: 0, stun: 0 });
     }
@@ -822,7 +833,7 @@ export class OpenWorldStage implements Stage {
       g.position.set(sp.x, heightAt(sp.x, sp.z) + 0.3, sp.z);
       const taken = (state.lostPawns ?? []).includes(sp.id);
       g.visible = !taken;
-      this.scene.add(g);
+      this.addCulled(g, sp.x, sp.z);
       this.pawns.push({ id: sp.id, g, x: sp.x, z: sp.z, taken });
     }
     // clay pots: a few beside every shrine and along the roads
@@ -852,7 +863,7 @@ export class OpenWorldStage implements Stage {
         g.add(m, band);
         g.position.set(x, this.groundAt(x, z), z);
         g.rotation.y = rng.next() * 6;
-        this.scene.add(g);
+        this.addCulled(g, x, z);
         this.pots.push({ id: `pot-${k++}`, g, x, z, broken: false });
       }
     }
@@ -947,6 +958,25 @@ export class OpenWorldStage implements Stage {
     const gx = Math.round((this.pos.x + HALF) / w.cell);
     const gz = Math.round((this.pos.z + HALF) / w.cell);
     return THREE.MathUtils.clamp(gz, 0, GRID - 1) * GRID + THREE.MathUtils.clamp(gx, 0, GRID - 1);
+  }
+
+  private addCulled(g: THREE.Object3D, x: number, z: number, moving = false) {
+    const holder = new THREE.Group();
+    holder.add(g);
+    this.scene.add(holder);
+    this.culled.push({ holder, g, x, z, moving });
+  }
+
+  private updateCulling() {
+    const f = this.scene.fog as THREE.Fog;
+    const far = (f?.far ?? 400) + 40;
+    const cx = this.camera.position.x;
+    const cz = this.camera.position.z;
+    for (const c of this.culled) {
+      const x = c.moving ? c.g.position.x : c.x;
+      const z = c.moving ? c.g.position.z : c.z;
+      c.holder.visible = Math.abs(x - cx) < far && Math.abs(z - cz) < far && Math.hypot(x - cx, z - cz) < far;
+    }
   }
 
   /** A column of light (shrine lit, fast travel arrival). */
@@ -1188,6 +1218,12 @@ export class OpenWorldStage implements Stage {
     if (k === 'q' || k === 'control') this.dodge();
     if (k === 'e' && this.prompt) this.cb.onInteract(this.prompt);
     if (k === 'f') this.toggleLockOn();
+    if (k === 'c') {
+      // snap the camera back behind Levy
+      this.yaw = this.facing + Math.PI;
+      this.pitch = 0.2;
+      this.lookIdle = 0;
+    }
   }
 
   onPointerDown(e: PointerEvent) {
@@ -1255,6 +1291,17 @@ export class OpenWorldStage implements Stage {
     }
     this.lockOn = best;
     if (best) sfx('flash');
+  }
+
+  /** The nearest Lost Pawn still hidden within sensing range (the compass shimmers). */
+  sensePawn(range = 55) {
+    let best: { x: number; z: number; d: number } | null = null;
+    for (const pw of this.pawns) {
+      if (pw.taken) continue;
+      const d = Math.hypot(pw.x - this.pos.x, pw.z - this.pos.z);
+      if (d < range && (!best || d < best.d)) best = { x: pw.x, z: pw.z, d };
+    }
+    return best;
   }
 
   /** Screen position of the locked-on enemy, for the HUD reticle. */
@@ -1871,6 +1918,11 @@ export class OpenWorldStage implements Stage {
         sfx('relic');
         this.cb.onPickup?.('pawn', pw.id);
       }
+    }
+    this.cullT -= dt;
+    if (this.cullT <= 0) {
+      this.cullT = 0.25;
+      this.updateCulling();
     }
     // --- light pillars
     for (let i = this.pillars.length - 1; i >= 0; i--) {

@@ -539,3 +539,26 @@ export const LORE: Record<string, string> = {
   'desert-0': 'A sundial whose shadow moves faster than the sun. The Tiger of Madras keeps his own time.',
   'desert-1': 'Five crowns are engraved in the sandstone. A sixth space has been left empty, waiting.',
 };
+
+/** Hidden Lost Pawns: five per realm, on hilltops, shores and behind rocks. */
+export const LOST_PAWN_COUNT = 40;
+export function lostPawnSpots(): { id: string; x: number; z: number }[] {
+  const rng = new Rng(4242);
+  const out: { id: string; x: number; z: number }[] = [];
+  for (const r of REGIONS) {
+    let n = 0;
+    for (let tries = 0; tries < 4000 && n < 5; tries++) {
+      const a = rng.next() * Math.PI * 2;
+      const d = 20 + rng.next() * (r.radius - 30);
+      const x = r.center[0] + Math.cos(a) * d;
+      const z = r.center[1] + Math.sin(a) * d;
+      if (regionAt(x, z).id !== r.id) continue;
+      const h = heightAt(x, z);
+      if (h < WATER_LEVEL + 0.8 || slopeAt(x, z) > 0.55) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 30)) continue;
+      out.push({ id: `pawn-${r.id}-${n}`, x, z });
+      n++;
+    }
+  }
+  return out;
+}

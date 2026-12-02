@@ -24,7 +24,7 @@ import { computeQuests, type Quest } from '../adventure/quests';
 import { battleBadges } from '../chess/formats';
 import { BadgeStrip } from './BattleWidgets';
 import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
-import { getWorld, GRID, HALF, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
+import { getWorld, GRID, HALF, LOST_PAWN_COUNT, lostPawnSpots, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
 
 export function Modals() {
   const modal = useUI((s) => s.modal);
@@ -100,6 +100,8 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
         <div className="modal panel" style={{ width: 900 }}>
           <button className="btn small close" onClick={close}>✕</button>
           <h2>Codex</h2>
+          <FieldGuide />
+          <h3 style={{ margin: '18px 0 8px' }}>The Legends</h3>
           <Legends />
         </div>
       );
@@ -424,14 +426,62 @@ function buildMapImage() {
   return mapImage;
 }
 
+const GUIDE: [string, string, string][] = [
+  ['WASD', 'Move', 'Shift to sprint. The green wheel beside Levy is your stamina.'],
+  ['Space', 'Jump · Glide', 'Press Space again in mid-air to open the paraglider. Gliding drains stamina.'],
+  ['Q', 'Dodge roll', 'Roll during an enemy\'s red wind-up for a perfect dodge: time slows and it is stunned.'],
+  ['Click', 'Strike', 'Hit a warrior before it reaches you for an ambush start. Strikes also break clay pots for gold.'],
+  ['F', 'Lock on', 'Targets the nearest enemy; the camera keeps you both in frame.'],
+  ['E', 'Interact', 'Shrines, merchants, chests, lore stones, thrones.'],
+  ['R', 'Healing gourd', 'Drink to heal. Refilled at shrines and sold by merchants.'],
+  ['♥', 'Hearts', 'Your HP. Return 8 Lost Pawns for another heart.'],
+  ['♙', 'Lost Pawns', 'Forty glowing pawns hide five to a realm: hilltops, shores, behind rocks.'],
+  ['⚡', 'Energy', 'Earned by capturing, checking and sacrificing. Spend it on techniques in battle.'],
+  ['⛩', 'Shrines', 'Light them to heal, save and fast travel from the map.'],
+  ['霧', 'Fog gates', 'Red: the throne is sealed, beat both guards. White: the legend awaits.'],
+  ['☀', 'Day and night', 'A day lasts sixteen minutes. Fireflies come out at night.'],
+  ['詰', 'Finishers', 'Deliver checkmate for a slow-motion finishing blow.'],
+];
+
+function FieldGuide() {
+  return (
+    <div className="field-guide">
+      {GUIDE.map(([k, name, text]) => (
+        <div key={name} className="fg-card">
+          <span className="fg-key">{k}</span>
+          <div>
+            <b>{name}</b>
+            <div className="muted">{text}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MapView({ adv }: { adv: AdventureState }) {
   const src = buildMapImage();
   const toPct = (x: number, z: number) => ({ left: `${((x + HALF) / WORLD_SIZE) * 100}%`, top: `${((z + HALF) / WORLD_SIZE) * 100}%` });
   const ents = getWorld().entities;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 260px', gap: 16 }}>
-      <div className="worldmap">
+      <div className="worldmap parchment">
         <img src={src} alt="map" />
+        {REGIONS.filter((r) => !adv.visited.includes(r.id)).map((r) => (
+          <div key={`fog-${r.id}`} className="map-fog" style={{ ...toPct(r.center[0], r.center[1]), width: `${((r.radius * 2.3) / WORLD_SIZE) * 100}%`, height: `${((r.radius * 2.3) / WORLD_SIZE) * 100}%` }} />
+        ))}
+        {lostPawnSpots()
+          .filter((sp) => (adv.lostPawns ?? []).includes(sp.id))
+          .map((sp) => (
+            <div key={sp.id} className="map-mark pawn" style={toPct(sp.x, sp.z)} title="Lost Pawn (found)">♙</div>
+          ))}
+        <svg className="map-rose" viewBox="0 0 100 100" aria-hidden>
+          <circle cx="50" cy="50" r="30" fill="none" stroke="#5a3a1a" strokeWidth="1.5" />
+          <path d="M50 8 L56 50 L50 92 L44 50 Z" fill="#5a3a1a" />
+          <path d="M8 50 L50 44 L92 50 L50 56 Z" fill="#8a6a3a" />
+          <path d="M50 8 L56 50 L50 50 Z" fill="#c42e4c" />
+          <text x="50" y="6" textAnchor="middle" fontSize="11" fontFamily="Cinzel" fill="#3a2410" fontWeight="900">N</text>
+        </svg>
         {REGIONS.map((r) => (
           <div key={r.id} className="map-label" style={toPct(r.center[0], r.center[1] - 40)}>
             {adv.visited.includes(r.id) ? r.name : '???'}
@@ -480,7 +530,11 @@ function MapView({ adv }: { adv: AdventureState }) {
             </div>
           );
         })}
-        <div className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>⛩ shrine · ♛ throne · ◈ trial · ☖ wandering legend · ⚖ merchant</div>
+        <div className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>⛩ shrine · ♛ throne · ◈ trial · ☖ wandering legend · ⚖ merchant · ♙ Lost Pawn</div>
+        <div style={{ fontSize: 12, marginTop: 10 }}>
+          Lost Pawns: <b className="gold-text">{(adv.lostPawns ?? []).length}/{LOST_PAWN_COUNT}</b>
+          <div className="muted" style={{ fontSize: 11 }}>Five hide in every realm. Every eight you return grow a new heart.</div>
+        </div>
         <div style={{ fontSize: 12, marginTop: 10 }}>Shards: <b className="gold-text">{adv.shards.length}/6</b>{adv.shards.length < 6 ? ' — the Citadel stays sealed.' : ' — the Citadel is open!'}</div>
       </div>
     </div>

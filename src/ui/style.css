@@ -1935,3 +1935,19 @@ body.cosmetic-font .phase-banner {
 .lock-reticle i:nth-child(3) { left: 0; bottom: 0; border-right: none; border-top: none; }
 .lock-reticle i:nth-child(4) { right: 0; bottom: 0; border-left: none; border-top: none; }
 @keyframes lockSpin { from { rotate: 0deg; } to { rotate: 90deg; } }
+
+/* ================================================================ parchment map (pass 32) */
+.worldmap.parchment { border: 10px solid transparent; border-radius: 6px; background: #e8d6ae; border-image: linear-gradient(135deg, #6b4423, #c9a065 30%, #6b4423 50%, #c9a065 70%, #6b4423) 1; box-shadow: inset 0 0 60px rgba(90, 58, 26, 0.55), 0 10px 30px rgba(0,0,0,0.5); }
+.worldmap.parchment img { filter: sepia(0.42) saturate(1.05) contrast(1.06) brightness(0.98); mix-blend-mode: multiply; }
+.worldmap.parchment::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 80px 10px rgba(110, 70, 30, 0.55);
+  background: repeating-linear-gradient(17deg, rgba(120, 80, 40, 0.03) 0 2px, transparent 2px 7px); }
+.map-fog { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(232, 214, 174, 0.97) 35%, rgba(232, 214, 174, 0.85) 55%, rgba(232, 214, 174, 0) 72%); filter: blur(2px); }
+.map-fog::after { content: '?'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 900 22px Cinzel, serif; color: rgba(90, 58, 26, 0.6); }
+.map-mark.pawn { color: #b8860b !important; text-shadow: 0 0 4px #fff3cf; font-size: 13px; }
+.worldmap.parchment .map-label { color: #3a2410; text-shadow: 0 1px 0 rgba(255, 240, 210, 0.8); font-family: Cinzel, serif; font-weight: 900; }
+.map-rose { position: absolute; right: 3%; bottom: 3%; width: 13%; height: 13%; opacity: 0.85; pointer-events: none; }
+.field-guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.fg-card { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255, 209, 102, 0.18); font-size: 12.5px; }
+.fg-card .muted { font-size: 11.5px; line-height: 1.35; }
+.fg-key { min-width: 44px; text-align: center; padding: 4px 6px; border-radius: 6px; background: rgba(12, 8, 22, 0.8); border: 1.5px solid #ffd166; color: #ffd166; font: 800 12px Inter, 'Noto Serif JP', sans-serif; }

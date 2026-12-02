@@ -548,7 +548,8 @@ function interact(e: WorldEntity) {
         const firstEver = s.shrines.length === 0;
         s.shrines.push(e.id);
         sfx('relic');
-        ui().toast('Shrine lit. You can rest and travel here.', 'good');
+        world?.lightPillar(e.x, e.z, '#8ff3ff', true);
+        ui().set({ titleCard: { kanji: '灯', chapter: 'Shrine of Passant', name: 'Travel point unlocked', blurb: `${REGION_BY_ID[e.region].name}: rest here to heal and save, or travel between lit shrines from the map.`, color: '#8ff3ff' } });
         playCutscene(shrineCutscene(heroActor(), firstEver, REGION_BY_ID[e.region].name)).then(open);
       } else open();
       return;
@@ -619,6 +620,7 @@ export function travelTo(shrineId: string) {
   const e = getWorld().entities.find((x) => x.id === shrineId);
   if (!e || !world) return;
   world.teleport(e.x + 3, e.z + 3);
+  world.lightPillar(e.x + 3, e.z + 3, '#8ff3ff', false);
   s.lastShrine = shrineId;
   closeModalAndResume();
   sfx('flash');

@@ -32,28 +32,9 @@ export interface OpenWorldCallbacks {
   onPerfectDodge?(): void;
 }
 
-/** Hidden Lost Pawns: five per realm, on hilltops, shores and behind rocks. */
-export const LOST_PAWN_COUNT = 40;
-export function lostPawnSpots(): { id: string; x: number; z: number }[] {
-  const rng = new Rng(4242);
-  const out: { id: string; x: number; z: number }[] = [];
-  for (const r of REGIONS) {
-    let n = 0;
-    for (let tries = 0; tries < 4000 && n < 5; tries++) {
-      const a = rng.next() * Math.PI * 2;
-      const d = 20 + rng.next() * (r.radius - 30);
-      const x = r.center[0] + Math.cos(a) * d;
-      const z = r.center[1] + Math.sin(a) * d;
-      if (regionAt(x, z).id !== r.id) continue;
-      const h = heightAt(x, z);
-      if (h < WATER_LEVEL + 0.8 || slopeAt(x, z) > 0.55) continue;
-      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 30)) continue;
-      out.push({ id: `pawn-${r.id}-${n}`, x, z });
-      n++;
-    }
-  }
-  return out;
-}
+
+export { LOST_PAWN_COUNT, lostPawnSpots } from '../adventure/world';
+import { lostPawnSpots } from '../adventure/world';
 
 const BIOME_COL: Record<string, string> = {
   meadow: '#78bf55', sakura: '#90cf72', forest: '#2f5e34', snow: '#e8f0fa', volcano: '#3d3034', marsh: '#5f7d4c', desert: '#eec172', citadel: '#8f88a8',
@@ -169,6 +150,7 @@ export class OpenWorldStage implements Stage {
   private pawns: { id: string; g: THREE.Group; x: number; z: number; taken: boolean }[] = [];
   private pots: { id: string; g: THREE.Group; x: number; z: number; broken: boolean }[] = [];
   private slashes: { m: THREE.Mesh; life: number }[] = [];
+  private pillars: { m: THREE.Mesh; life: number; max: number }[] = [];
   private dust: { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }[] = [];
   private hitStop = 0;
   /** Z-targeting: the enemy the camera is locked onto */
@@ -577,6 +559,9 @@ export class OpenWorldStage implements Stage {
           g.add(boss.root);
           g.userData.npc = boss;
           g.userData.fixed = true;
+          const gate = buildFogGate(this.animated);
+          gate.name = 'fog-gate';
+          g.add(gate);
           break;
         }
         case 'guard': {
@@ -932,6 +917,18 @@ export class OpenWorldStage implements Stage {
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
+  }
+
+  /** A column of light (shrine lit, fast travel arrival). */
+  lightPillar(x: number, z: number, color = '#8ff3ff', big = true) {
+    const h = big ? 140 : 40;
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(big ? 2.2 : 1.4, big ? 3.2 : 2, h, 24, 1, true).translate(0, h / 2, 0), mat);
+    m.position.set(x, this.groundAt(x, z), z);
+    m.layers.set(NO_INK_LAYER);
+    this.scene.add(m);
+    this.pillars.push({ m, life: big ? 2.6 : 1.4, max: big ? 2.6 : 1.4 });
+    this.puff(x, this.groundAt(x, z), z, big ? 18 : 10, 3, color);
   }
 
   /** A crescent of light in front of Levy for every strike. */
@@ -1834,6 +1831,19 @@ export class OpenWorldStage implements Stage {
         this.cb.onPickup?.('pawn', pw.id);
       }
     }
+    // --- light pillars
+    for (let i = this.pillars.length - 1; i >= 0; i--) {
+      const pl = this.pillars[i];
+      pl.life -= dt;
+      const k = pl.life / pl.max;
+      (pl.m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - k) * 6) * k * 0.75;
+      pl.m.scale.set(1 + (1 - k) * 0.6, 1, 1 + (1 - k) * 0.6);
+      if (pl.life <= 0) {
+        this.scene.remove(pl.m);
+        pl.m.geometry.dispose();
+        this.pillars.splice(i, 1);
+      }
+    }
     // --- strike crescents and dust
     for (let i = this.slashes.length - 1; i >= 0; i--) {
       const sl = this.slashes[i];
@@ -1986,6 +1996,16 @@ export class OpenWorldStage implements Stage {
         if (e.kind === 'boss') {
           const st = g.getObjectByName('statue');
           if (st && !s.bosses[e.data]) st.rotation.y = time * 0.3;
+          // Souls-style fog gate: red while the guards stand, white once the way is open
+          const gate = g.getObjectByName('fog-gate') as THREE.Mesh | undefined;
+          if (gate) {
+            const beaten = !!s.bosses[e.data];
+            const open = (s.guards ?? []).filter((x) => x.startsWith(e.data + ':')).length >= 2 || e.data === 'mugnus';
+            gate.visible = !beaten && Math.hypot(e.x - this.pos.x, e.z - this.pos.z) < 140;
+            const u = (gate.material as THREE.ShaderMaterial).uniforms;
+            u.tint.value.set(open ? '#fff6e0' : '#ff3355');
+            u.near.value = THREE.MathUtils.clamp(1 - (Math.hypot(e.x - this.pos.x, e.z - this.pos.z) - 14) / 30, 0, 1);
+          }
         }
       }
       const range = e.kind === 'boss' ? 16 : e.kind === 'colosseum' ? 16 : e.kind === 'dungeon' ? 6 : e.kind === 'guard' ? 4.8 : e.kind === 'ufo' ? 9 : 4.2;
@@ -2200,6 +2220,33 @@ export class OpenWorldStage implements Stage {
   dispose() {
     /* the open world lives for the whole session */
   }
+}
+
+/** A ring of drifting fog around a throne (Souls' fog gates), drawn with a scrolling noise shader. */
+function buildFogGate(animated: { mat: THREE.ShaderMaterial }[]) {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { time: { value: 0 }, tint: { value: new THREE.Color('#fff6e0') }, near: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float time; uniform vec3 tint; uniform float near; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      void main(){
+        vec2 p = vec2(vUv.x * 40.0, vUv.y * 4.0);
+        float f = n(p + vec2(time * 0.6, -time * 0.9)) * 0.6 + n(p * 2.3 - vec2(time * 0.4, time * 1.4)) * 0.4;
+        float fade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
+        float a = (0.26 + 0.6 * f) * fade * (0.45 + 0.55 * near);
+        gl_FragColor = vec4(tint * (0.85 + 0.3 * f), a);
+      }`,
+  });
+  animated.push({ mat });
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.5, 7, 64, 1, true).translate(0, 3.2, 0), mat);
+  m.layers.set(NO_INK_LAYER);
+  m.renderOrder = 3;
+  return m;
 }
 
 /** Levy's long red scarf (animated in updateScarf). */

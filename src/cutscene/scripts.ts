@@ -697,12 +697,12 @@ export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'c
   if (cast.witty === 'redeemed') shots.push({ type: 'flashback', text: 'Witty Alien returned four hundred kings to four hundred worlds. Then he came back, because the Sixty-Four had the best chat in the galaxy. He co-streams on Thursdays.', actor: { portrait: ALIEN.spec, name: ALIEN.name, color: ALIEN.color, expr: 'smile' }, duration: 4, transition: 'ink' });
   if (cast.witty === 'caged') shots.push({ type: 'flashback', text: 'Witty Alien orbits the far side of the moon in his own saucer, on autopilot. Some nights he sends a single message down to the board: "Caro-Kann?"', actor: { portrait: ALIEN.spec, name: ALIEN.name, color: ALIEN.color, expr: 'sad' }, duration: 4, transition: 'ink' });
   if (cast.champion) shots.push({ type: 'scene', bg: 'dunes', title: 'CHAMPION OF THE COLOSSEUM', caption: 'Eight gladiators fell. The crowd still chants your name on puzzle night.', duration: 3, particles: 'sparkles', tint: '#ffd166', transition: 'wipe' });
-  if (cast.secrets && cast.secrets[0] > 0) shots.push({ type: 'scene', bg: 'board', title: `SECRETS OF THE SIXTY-FOUR: ${cast.secrets[0]}/${cast.secrets[1]}`, caption: cast.secrets[0] >= cast.secrets[1] ? 'Every trap, every meme, every legend. You know all of chess history.' : 'Some secrets of the board remain undiscovered...', duration: 3, particles: 'motes', transition: 'wipe' });
+  if (cast.secrets && cast.secrets[0] > 0) shots.push({ type: 'scene', bg: 'throne', title: `SECRETS OF THE SIXTY-FOUR: ${cast.secrets[0]}/${cast.secrets[1]}`, caption: cast.secrets[0] >= cast.secrets[1] ? 'Every trap, every meme, every legend. You know all of chess history.' : 'Some secrets of the board remain undiscovered...', duration: 3, particles: 'motes', transition: 'wipe' });
   if (cast.alien && !cast.witty) shots.push(say({ name: ALIEN.name, portrait: ALIEN.spec, color: ALIEN.color }, 'smile', 'Documentary complete. Title: "The Human Who Dethroned Everyone." Rated five stars on my planet. Which is the only planet that matters.', { bg: 'sky', aura: ALIEN.color, duration: 4, particles: 'sparkles', tint: ALIEN.color }));
   shots.push({ type: 'lineup', actors: ['capablanqua', 'morphey', 'polgara', 'alekhin', 'yifang'].map((id) => L2(id, 'smile')), title: 'AND THE WANDERERS OF THE BOARD', caption: 'Who still challenge every traveller to one more game.', duration: 3.4, particles: 'sparkles', transition: 'wipe' });
   shots.push(
     say(hero, kind === 'devourer' ? 'smug' : 'smile', 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', { bg: kind === 'devourer' ? 'blood' : 'sunset', move: 'pull', duration: 4, particles: kind === 'devourer' ? 'embers' : 'petals', transition: 'wipe' }),
-    { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4.2, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
+    { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'throne', duration: 4.2, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
     { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Thank you for playing.', duration: 3.6, particles: 'petals', transition: 'iris' },
   );
   if (cast.witty) {
@@ -1551,7 +1551,7 @@ export function checkersIntroCutscene(hero: Actor): CutsceneScript {
     shots: [
       say(A, 'shout', ORBIT.checkersIntro, { bg: 'aura', aura: A.color, move: 'push', shake: 8, duration: 4, particles: 'sparkles', tint: A.color }),
       { type: 'flash', color: A.color, duration: 0.35 },
-      { type: 'scene', bg: 'void', title: 'PLANET DRAUGHTONIA', caption: 'Violet dunes. Crystal spires. Two moons. Twelve discs a side.', duration: 3, particles: 'sparkles', tint: '#c77dff', transition: 'iris' },
+      { type: 'scene', bg: 'sunset', title: 'PLANET DRAUGHTONIA', caption: 'Violet dunes. Crystal spires. Two moons. Twelve discs a side.', duration: 3, particles: 'sparkles', tint: '#c77dff', transition: 'iris' },
       say(hero, 'shock', ORBIT.checkersHero, { bg: 'tone', crop: 'face', duration: 2.6, chat: chatBurst('checkers', 7) }),
       { type: 'title', text: 'CHECKERS', sub: 'Jumps are compulsory. Reach the far side to crown a king. Take or block every disc to win.', color: '#c77dff', bg: 'void', duration: 3.2 },
     ],
@@ -1604,7 +1604,7 @@ export function trainingIntroCutscene(hero: Actor): CutsceneScript {
       say(P, 'smug', 'Holy hell, a student! Do not be alarmed. I am a ghost. A pawn ghost. The ghost of en passant, to be precise.', { bg: 'aura', aura: PASSANT.color, move: 'push', duration: 3.4, particles: 'motes', tint: PASSANT.color }),
       talk(hero, 'shock', 'A ghost pawn. Okay. Sure. Day one and I already need a therapist.', 'left', P, 'smug', 'tone'),
       talk(P, 'smile', 'I taught here, before the Seven outlawed me. If you want their thrones, you need lessons first. Short ones. I promise. Pawns are not known for long speeches.', 'right', hero, 'neutral', 'aura'),
-      { type: 'title', text: 'TRAINING GROUND', sub: 'Six short lessons. Skip any time from the Quest log.', color: PASSANT.color, bg: 'void', duration: 2.6 },
+      { type: 'title', text: 'TRAINING GROUND', sub: 'Six short lessons. Skip any time from the training panel.', color: PASSANT.color, bg: 'void', duration: 2.6 },
     ],
   };
 }
@@ -1691,9 +1691,9 @@ export function famousGameCutscene(hero: Actor, g: FamousGame): CutsceneScript {
     id: `famous-${g.id}`,
     accent: '#e9c46a',
     shots: [
-      { type: 'scene', bg: 'board', title: g.title.toUpperCase(), caption: g.where, piece: g.piece, pieceColor: 'w', duration: 3, particles: 'motes', tint: '#e9c46a', transition: 'iris' },
+      { type: 'scene', bg: 'throne', title: g.title.toUpperCase(), caption: g.where, piece: g.piece, pieceColor: 'w', duration: 3, particles: 'motes', tint: '#e9c46a', transition: 'iris' },
       ...g.beats.map((b, i) => ({ type: 'flashback', text: b, piece: i === g.beats.length - 1 ? g.piece : undefined, duration: 3.4, transition: 'ink' }) as Shot),
-      { type: 'shout', text: g.move, sub: 'THE MOVE THEY STILL TALK ABOUT', bg: 'gold', duration: 2.2, particles: 'sparkles', tint: '#ffd166' },
+      { type: 'title', text: g.move, sub: 'THE MOVE THEY STILL TALK ABOUT', color: '#ffd166', bg: 'throne', duration: 2.6, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
       say(P, 'smile', g.moral, { bg: 'sunset', aura: PASSANT.color, duration: 3, particles: 'petals' }),
       say(hero, 'smile', 'Chat, we are standing on history. Somebody clip this.', { bg: 'gold', duration: 2, chat: chatBurst('secret', 5) }),
     ],

@@ -1033,7 +1033,7 @@ function prepareWanderer(e: WorldEntity) {
   const info = baseInfo('duel', 'plains', e.id, s.rating + 80, L.name, L.id);
   info.whiteMissing = [];
   info.playerColor = new Rng(hashString(e.id)).chance(0.5) ? 'w' : 'b';
-  info.notes.push(`${L.name} offers an honour duel. Full sets, no tricks. Win their relic.`);
+  info.notes.push(`${L.name} blocks your road and wants what you carry. Full sets, no tricks. Win, and their relic is yours.`);
   setFormat(info, 'duel');
   ui().openModal({ kind: 'prefight', battle: info });
 }

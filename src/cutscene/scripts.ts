@@ -241,9 +241,9 @@ export const WANDERER_STORY: Record<string, WandererStory> = {
   capablanqua: {
     bg: 'sky',
     intro: [
-      ['boss', 'smile', 'A pleasure. Let us keep it simple: one clean game, and the relic goes to the better technique.'],
-      ['hero', 'smirk', 'Simple sounds great. Simple against YOU is terrifying.'],
-      ['boss', 'smirk', 'Then do not make it complicated.'],
+      ['boss', 'angry', 'You carry six pieces of a crown you did not earn, and a relic you are not worthy of. One game. When you lose, I take both.'],
+      ['hero', 'grit', 'And when I win?'],
+      ['boss', 'smirk', 'You will not. I have not lost a simple position in thirty years. I will make this one very, very simple.'],
     ],
     win: 'Ah. An oversight. It happens once a decade. Congratulations, truly.',
     loss: 'Clean. As it should be. Come back when the game is simpler for you.',
@@ -251,9 +251,9 @@ export const WANDERER_STORY: Record<string, WandererStory> = {
   morphey: {
     bg: 'sunset',
     intro: [
-      ['boss', 'smile', 'Develop, castle, attack. It is not complicated. Shall we show the old masters how it is done?'],
-      ['hero', 'smirk', "Paul Morphey. The opera game guy. I've covered that game nine times."],
-      ['boss', 'smirk', 'Then you already know how it ends.'],
+      ['boss', 'angry', 'You made a VIDEO of my opera game. Nine videos. With a thumbnail of your mouth open. You turned my masterpiece into content.'],
+      ['hero', 'shock', 'They were... really good videos.'],
+      ['boss', 'smug', 'Tonight you become my content. Develop, castle, and I will dismantle you in front of your precious chat.'],
     ],
     win: 'A fair defeat, and a beautiful one. I thank you. The opera may continue.',
     loss: 'Development wins. It always does.',
@@ -261,9 +261,9 @@ export const WANDERER_STORY: Record<string, WandererStory> = {
   polgara: {
     bg: 'lava',
     intro: [
-      ['boss', 'smirk', 'You brought an army? Cute. Kings fall like any other piece. Let me show you.'],
+      ['boss', 'smirk', 'You brought an army? Cute. When I win, your sixteen soldiers march for ME. I have always wanted a Guard of my own.'],
       ['hero', 'determined', "Judit, I've studied your attacks. I'm not getting mated on f7."],
-      ['boss', 'smug', 'Who said anything about f7?'],
+      ['boss', 'smug', 'Who said anything about f7? Your king is going to die somewhere much more embarrassing.'],
     ],
     win: 'Well played. I will remember every move. Every single one.',
     loss: 'The siege concludes. Another crown for the collection.',
@@ -271,9 +271,9 @@ export const WANDERER_STORY: Record<string, WandererStory> = {
   alekhin: {
     bg: 'storm',
     intro: [
-      ['boss', 'smug', 'Kneel, or play. Chess is art, and war, and tonight I am in the mood for both.'],
+      ['boss', 'smug', 'Kneel, or play. I hold this road. Everyone who passes pays in kings, and I have a cellar full of them.'],
       ['hero', 'smirk', "I'll play. Kneeling is bad for my back."],
-      ['boss', 'smirk', 'Ha! Then sit, jester. Let us make something terrible and beautiful.'],
+      ['boss', 'angry', 'Then sit, jester. I will take your king, and your voice with it. The realm could use the quiet.'],
     ],
     win: 'Impossible... the wine was bad. Yes. Definitely the wine.',
     loss: 'As it was written. Darkness takes the board.',
@@ -281,9 +281,9 @@ export const WANDERER_STORY: Record<string, WandererStory> = {
   yifang: {
     bg: 'sakura',
     intro: [
-      ['boss', 'neutral', 'Calm water runs deep. You lost three moves ago. You simply have not seen it yet.'],
-      ['hero', 'shock', "I haven't moved yet."],
-      ['boss', 'smile', 'Exactly.'],
+      ['boss', 'neutral', 'That ghost pawn at your shoulder. The Seven buried it for a reason. Give it to me, and I will bury it properly.'],
+      ['hero', 'grit', "Passant stays with me. Final answer."],
+      ['boss', 'smirk', 'Then you lost three moves ago. You simply have not seen it yet.'],
     ],
     win: 'Oh! I did not see that. How wonderful. I will study this one for a long time.',
     loss: 'The water was calm. You were not.',
@@ -722,14 +722,14 @@ export function wandererIntroCutscene(hero: Actor, L: Legend): CutsceneScript {
   const st = WANDERER_STORY[L.id];
   const W: Actor = { name: L.name, portrait: L.portrait, color: L.color, lines: L.lines };
   const shots: Shot[] = [
-    { type: 'silhouette', actor: a2(W, 'smirk'), text: L.name.toUpperCase(), sub: `${L.title} · Wandering Legend`, duration: 2.4, transition: 'iris' },
+    { type: 'silhouette', actor: a2(W, 'smirk'), text: L.name.toUpperCase(), sub: `${L.title} · Wandering Rival`, duration: 2.4, transition: 'iris' },
   ];
   (st?.intro ?? [['boss', 'smirk', L.lines.greet[0]]]).forEach(([who, expr, text], i) => {
     const sp = who === 'boss' ? W : hero;
     shots.push({ ...talk(sp, expr, text, who === 'boss' ? 'right' : 'left', who === 'boss' ? hero : W, 'neutral', i % 2 ? 'tone' : st?.bg ?? 'tone'), transition: i ? 'slide' : 'wipe' } as Shot);
   });
   shots.push({ type: 'clash', left: a2(hero, 'shout'), right: a2(W, 'shout'), text: '決闘', duration: 1.8 });
-  shots.push({ type: 'board', mode: 'orbit', duration: 1.4, caption: 'An honour duel' });
+  shots.push({ type: 'board', mode: 'orbit', duration: 1.4, caption: 'A rival duel. Everything on the line.' });
   return { id: `wander-${L.id}`, accent: L.color, shots };
 }
 
@@ -743,7 +743,7 @@ export function wandererOutroCutscene(hero: Actor, L: Legend, won: boolean): Cut
       ? [
           { type: 'slash', text: '勝利', sub: 'VICTORY', duration: 1.5 },
           say(W, 'smile', st?.win ?? L.lines.lose[0], { bg: st?.bg ?? 'tone', move: 'pull', duration: 2.8, particles: 'sparkles', transition: 'ink' }),
-          say(hero, 'smile', 'Good game. Seriously. That was a privilege.', { bg: 'gold', duration: 2.2, particles: 'sparkles' }),
+          say(hero, 'smirk', 'The relic, please. And maybe rethink the trash talk next time.', { bg: 'gold', duration: 2.2, particles: 'sparkles' }),
         ]
       : [
           { type: 'impact', text: '敗北', sub: 'DEFEAT', duration: 1.1 },

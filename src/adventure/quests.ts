@@ -178,7 +178,7 @@ export function computeQuests(s: AdventureState): Quest[] {
     id: 'wanderers',
     group: 'Side',
     title: 'Wandering Legends',
-    hook: 'Five legends roam the realm, offering honour duels for their relics.',
+    hook: 'Five rival legends roam the realm. Each wants something you carry. Beat them and take their relics.',
     color: '#c77dff',
     progress: [wanderers.length - wLeft.length, wanderers.length],
     done: wLeft.length === 0,

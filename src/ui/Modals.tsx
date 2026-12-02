@@ -124,7 +124,7 @@ function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close
   return (
     <div className="modal panel prefight" style={{ width: 800, borderColor: opp?.color }}>
       <div className="title-font" style={{ letterSpacing: '0.3em', fontSize: 13, color: opp?.color ?? '#ffd166' }}>
-        {b.kind === 'final' ? 'THE FINAL THRONE' : boss ? 'A CROWNED LEGEND' : 'HONOUR DUEL'}
+        {b.kind === 'final' ? 'THE FINAL THRONE' : boss ? 'A CROWNED LEGEND' : 'RIVAL DUEL'}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 18, alignItems: 'center', margin: '14px 0' }}>
         <div style={{ textAlign: 'center' }}>

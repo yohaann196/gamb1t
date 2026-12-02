@@ -371,7 +371,7 @@ export const SIGHTINGS: Sighting[] = [
   {
     title: 'Close Encounter of the First Kind',
     twist: 'First contact: Witty plays White. And he has been studying the Caro-Kann.',
-    intro: "Greetings, Earth streamer. I have studied your planet's chess. Mostly your thumbnails. Tell me, why is everyone's mouth always open in them?",
+    intro: "Greetings, Earth streamer. I have studied your planet's chess. Mostly your thumbnails. Here are the rules: if I win, I take your rating. All of it. Back to my planet, in a jar.",
     reply: '...Witty? Is that you? Why are you green?',
     win: 'Fascinating. Your species is more dangerous than the simulations predicted. I must recalibrate. And recolour.',
     loss: 'Beep boop. That is alien for "too easy". Come back when your mouth is closed.',
@@ -379,7 +379,7 @@ export const SIGHTINGS: Sighting[] = [
   {
     title: 'Close Encounter of the Second Kind',
     twist: 'Alien interference: your techniques are jammed for this game.',
-    intro: 'On my planet we play on a nine-dimensional board. This little eight-by-eight? Adorable. I have jammed your techniques. Just to see what you are without them.',
+    intro: 'On my planet we play on a nine-dimensional board. This little eight-by-eight? Adorable. I have jammed your techniques. Lose, and I jam your stream too. Forever.',
     reply: "Without them? I'm a guy who's been playing since he was a kid. Let's go.",
     win: 'Impressive. Even without your little tricks. I am beginning to like you, human.',
     loss: 'As predicted: without techniques, you are mostly hair and enthusiasm.',

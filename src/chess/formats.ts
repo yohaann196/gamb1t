@@ -27,7 +27,7 @@ export const FORMATS: Record<FormatId, Format> = {
   blitz: { id: 'blitz', name: 'Blitz', badge: 'BLITZ 3+0', icon: '⏱', color: '#ffd166', clock: { base: 180, inc: 0 }, rule: 'Three minutes each, no increment.' },
   boss: { id: 'boss', name: 'Boss Blitz', badge: 'BLITZ 3+2', icon: '👑', color: '#ff9aa8', clock: { base: 180, inc: 2 }, phases: 3, rule: 'Three minutes, +2 seconds per move. The boss changes the rules at each new phase.' },
   final: { id: 'final', name: 'Final Boss', badge: 'BLITZ 3+2', icon: '♚', color: '#9ad1ff', clock: { base: 180, inc: 2 }, phases: 5, rule: 'Three minutes, +2 seconds per move, and five phases. Everything they have.' },
-  duel: { id: 'duel', name: 'Honour Duel', badge: 'RAPID 5+0', icon: '⚔', color: '#c77dff', clock: { base: 300, inc: 0 }, rule: 'Full sets, no techniques, no tricks. Five minutes each.' },
+  duel: { id: 'duel', name: 'Rival Duel', badge: 'RAPID 5+0', icon: '⚔', color: '#c77dff', clock: { base: 300, inc: 0 }, rule: 'Full sets, no techniques, no tricks. Five minutes each.' },
   race: { id: 'race', name: 'Puzzle Battle', badge: 'PUZZLE RACE 3:00', icon: '🏁', color: '#06d6a0', clock: { base: 180, inc: 0 }, rule: 'Both of you get the same puzzle. First to solve it wins it. Three wrong moves and you are out.' },
 };
 

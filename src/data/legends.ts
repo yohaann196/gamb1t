@@ -162,7 +162,7 @@ export const LEGENDS: Legend[] = [
     bookBlack: ['e4 e5 Nf3 Nc6 Bb5 a6', 'd4 d5 c4 e6'],
     bio: 'A diplomat in a white suit who never seems to think and never seems to err. Merchants say he learned chess by watching once.',
     lines: {
-      greet: ['A pleasure. Let us keep it simple.', 'Good evening. Shall we?'],
+      greet: ['You carry crown shards you did not earn. Hand them over, or I take them.', 'Sit. This will be short.'],
       taunt: ['You complicate. I simplify.', 'The endgame will decide. It always does.'],
       win: ['Clean. As it should be.', 'Lovely game. For me.'],
       lose: ['Ah. An oversight. It happens once a decade.'],
@@ -184,10 +184,10 @@ export const LEGENDS: Legend[] = [
     bookBlack: ['e4 e5 Nf3 Nc6', 'e4 e5 f4 d5'],
     bio: 'He conquered every court in the old world in a single season, then laid down his pieces forever. A sorrowful genius drawn back by the call of the sixty-four.',
     lines: {
-      greet: ['Develop, castle, attack. It is not complicated.', 'An honor, truly.'],
+      greet: ['A streamer. Playing at being a champion. Disgusting.', 'Develop, castle, attack. Then I bury you.'],
       taunt: ['Your pieces are still asleep.', 'Help your pieces so they can help you.'],
       win: ['The opera can continue now.', 'Development wins.'],
-      lose: ['A fair defeat. I thank you.'],
+      lose: ['...A fluke. Play me again in a hundred years.'],
       sacrifice: ['The queen? Of course the queen.'],
       ally: ['With pleasure. The south will march with you.'],
     },
@@ -316,7 +316,7 @@ export const LEGENDS: Legend[] = [
     bookBlack: ['e4 e5 Nf3 Nc6', 'd4 Nf6 c4 e6'],
     bio: 'The youngest to ever wear the jade crown, and the one who chose to set it down to study the world. She wins her wars mostly before they start.',
     lines: {
-      greet: ['Must we fight? Very well.', 'I hoped we could talk instead.'],
+      greet: ['You let a ghost pawn whisper in your ear. I will silence it.', 'Calm water drowns the loud ones first.'],
       taunt: ['Your plan is visible from the moon.', 'Calm water runs deep.'],
       win: ['Harmony restored.', 'Thank you for the lesson. For you.'],
       lose: ['I will reflect on this.'],

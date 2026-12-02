@@ -1927,3 +1927,11 @@ body.cosmetic-font .phase-banner {
 @keyframes finOut { to { opacity: 0; } }
 @keyframes finBars { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes finSlam { from { transform: scale(2.6) rotate(-6deg); opacity: 0; filter: blur(8px); } to { transform: scale(1) rotate(-6deg); opacity: 1; filter: none; } }
+/* Z-target reticle (pass 28) */
+.lock-reticle { display: none; position: fixed; left: 0; top: 0; width: 44px; height: 44px; z-index: 9; pointer-events: none; animation: lockSpin 2.4s linear infinite; }
+.lock-reticle i { position: absolute; width: 12px; height: 12px; border: 3px solid #ff5d73; filter: drop-shadow(0 0 4px #ff5d73); }
+.lock-reticle i:nth-child(1) { left: 0; top: 0; border-right: none; border-bottom: none; }
+.lock-reticle i:nth-child(2) { right: 0; top: 0; border-left: none; border-bottom: none; }
+.lock-reticle i:nth-child(3) { left: 0; bottom: 0; border-right: none; border-top: none; }
+.lock-reticle i:nth-child(4) { right: 0; bottom: 0; border-left: none; border-top: none; }
+@keyframes lockSpin { from { rotate: 0deg; } to { rotate: 90deg; } }

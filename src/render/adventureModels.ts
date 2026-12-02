@@ -405,9 +405,10 @@ export function windMaterial(strength = 0.25): THREE.MeshToonMaterial {
   m.userData.cached = true;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
+    shader.uniforms.uHero = { value: new THREE.Vector3(1e5, 0, 1e5) };
     m.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uHero;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -416,8 +417,23 @@ export function windMaterial(strength = 0.25): THREE.MeshToonMaterial {
         #else
           vec4 wp = vec4(0.0);
         #endif
-        float sway = sin(uTime*1.6 + wp.x*0.15 + wp.z*0.11) * ${strength.toFixed(3)} * max(0.0, position.y);
-        transformed.x += sway; transformed.z += sway*0.5;`,
+        // steady sway plus slow gusts rolling across the field
+        float gust = 0.5 + 0.5 * sin(uTime * 0.7 - wp.x * 0.035 - wp.z * 0.02);
+        float sway = sin(uTime*1.6 + wp.x*0.15 + wp.z*0.11) * ${strength.toFixed(3)} * (0.6 + gust) * max(0.0, position.y);
+        transformed.x += sway; transformed.z += sway*0.5;
+        // part around Levy as he walks through (grass, reeds and flowers only)
+        #if defined(USE_INSTANCING) && ${strength >= 0.2 ? 1 : 0}
+          vec2 away = wp.xz - uHero.xz;
+          float dh = length(away);
+          if (dh < 1.8 && dh > 0.001) {
+            vec3 wdir = vec3(away.x / dh, 0.0, away.y / dh);
+            vec3 ldir = transpose(mat3(instanceMatrix)) * wdir;
+            ldir = normalize(vec3(ldir.x, 0.0, ldir.z));
+            float push = (1.0 - dh / 1.8) * 0.9 * max(0.0, position.y) * 3.0;
+            transformed.xz += ldir.xz * push;
+            transformed.y -= push * 0.35;
+          }
+        #endif`,
       );
   };
   return m;

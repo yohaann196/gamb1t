@@ -432,6 +432,7 @@ export function enterWorld(fresh = false) {
       if (++barrierBonks % 3 === 0) chatReact('barrier', 4);
     },
     onPickup: (kind: 'pawn' | 'pot', id: string) => pickup(kind, id),
+    onPerfectDodge: () => ui().pickup('✦', 'Perfect dodge! Strike now for an ambush', '#7df9ff'),
   };
   if (!world || fresh) {
     if (titleWorld) {

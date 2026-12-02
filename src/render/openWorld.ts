@@ -28,6 +28,8 @@ export interface OpenWorldCallbacks {
   onBlocked(msg: string): void;
   /** a Lost Pawn picked up, or a pot broken (gold) */
   onPickup?(kind: 'pawn' | 'pot', id: string): void;
+  /** a perfect dodge (for the HUD flourish) */
+  onPerfectDodge?(): void;
 }
 
 /** Hidden Lost Pawns: five per realm, on hilltops, shores and behind rocks. */
@@ -114,6 +116,10 @@ interface EnemyInst {
   alertT: number;
   hop: number;
   alive: boolean;
+  /** seconds left in the telegraphed wind-up before a lunge */
+  windup: number;
+  /** stunned by a perfect dodge */
+  stun: number;
 }
 
 export class OpenWorldStage implements Stage {
@@ -165,6 +171,9 @@ export class OpenWorldStage implements Stage {
   private slashes: { m: THREE.Mesh; life: number }[] = [];
   private dust: { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }[] = [];
   private hitStop = 0;
+  /** Z-targeting: the enemy the camera is locked onto */
+  lockOn: EnemyInst | null = null;
+  private slowmo = 0;
   private birds!: THREE.InstancedMesh;
   private birdData: { a: number; r: number; h: number; sp: number; ph: number }[] = [];
   private fireflies!: THREE.Points;
@@ -182,6 +191,7 @@ export class OpenWorldStage implements Stage {
   private strikeFlip = false;
   gliding = false;
   private glider!: THREE.Group;
+  private scarf!: THREE.Mesh;
 
   // camera
   yaw = Math.PI;
@@ -233,6 +243,8 @@ export class OpenWorldStage implements Stage {
     this.glider = buildGlider();
     this.glider.visible = false;
     this.hero.root.add(this.glider);
+    this.scarf = buildScarf();
+    this.hero.root.add(this.scarf);
     this.outfit = state.cosmetics?.outfit ?? 'outfit-default';
     this.hero.attach(this.scene);
     this.attract = !!opts?.attract;
@@ -711,7 +723,8 @@ export class OpenWorldStage implements Stage {
       const g = buildWarrior(e.data as any, boss?.color ?? '#ff3355', e.kind === 'elite');
       g.position.set(e.x, heightAt(e.x, e.z), e.z);
       this.scene.add(g);
-      this.enemies.push({ e, g, x: e.x, z: e.z, aggro: false, alertT: 0, hop: Math.random() * 6, alive: true });
+      g.userData.baseScale = g.scale.x;
+      this.enemies.push({ e, g, x: e.x, z: e.z, aggro: false, alertT: 0, hop: Math.random() * 6, alive: true, windup: 0, stun: 0 });
     }
     for (const e of w.entities) {
       const g = this.landmarks.get(e.id);
@@ -899,6 +912,26 @@ export class OpenWorldStage implements Stage {
       pp.needsUpdate = true;
       mat.size = 0.45 + Math.sin(time * 3) * 0.08;
     }
+  }
+
+  /** The scarf streams back with speed, flutters in the wind and droops at rest. */
+  private updateScarf(time: number) {
+    const geo = this.scarf.geometry as THREE.BufferGeometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const base = geo.userData.base as Float32Array;
+    const sp = Math.min(1, this.speed / 12) + (this.gliding ? 0.6 : 0);
+    const lift = Math.min(1, sp * 1.1);
+    for (let i = 0; i < pos.count; i++) {
+      const bx = base[i * 3];
+      const t = base[i * 3 + 2]; // 0 at the neck, 1 at the tail
+      // back (-z) and up with speed, down at rest; a travelling wave along it
+      const back = -t * (0.25 + 0.95 * lift);
+      const down = -t * (0.85 - 0.75 * lift);
+      const wave = Math.sin(time * (6 + sp * 10) - t * 6) * 0.12 * t * (0.3 + sp);
+      pos.setXYZ(i, bx + wave * 0.6, down + Math.cos(time * 9 - t * 5) * 0.05 * t * sp, back + wave * 0.2);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
   }
 
   /** A crescent of light in front of Levy for every strike. */
@@ -1127,6 +1160,7 @@ export class OpenWorldStage implements Stage {
     }
     if (k === 'q' || k === 'control') this.dodge();
     if (k === 'e' && this.prompt) this.cb.onInteract(this.prompt);
+    if (k === 'f') this.toggleLockOn();
   }
 
   onPointerDown(e: PointerEvent) {
@@ -1172,6 +1206,33 @@ export class OpenWorldStage implements Stage {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  /** Lock onto the nearest awake enemy in front (Zelda's Z-targeting); press again to release. */
+  private toggleLockOn() {
+    if (this.lockOn) {
+      this.lockOn = null;
+      return;
+    }
+    let best: EnemyInst | null = null;
+    let bd = 26;
+    for (const en of this.enemies) {
+      if (!en.alive || !en.g.visible) continue;
+      const d = Math.hypot(en.x - this.pos.x, en.z - this.pos.z);
+      if (d < bd) {
+        bd = d;
+        best = en;
+      }
+    }
+    this.lockOn = best;
+    if (best) sfx('flash');
+  }
+
+  /** Screen position of the locked-on enemy, for the HUD reticle. */
+  lockOnScreen() {
+    const en = this.lockOn;
+    if (!en || !en.alive) return null;
+    return this.project(en.x, en.g.position.y + 1.4, en.z);
+  }
+
   private jump() {
     if (!this.grounded || this.rollT > 0) return;
     this.vel.y = 9;
@@ -1192,11 +1253,22 @@ export class OpenWorldStage implements Stage {
     this.hero.play('roll');
     this.hero.afterimage(this.scene);
     sfx('whoosh');
+    // a dodge during an enemy's wind-up is a perfect dodge: time slows and it is left reeling
+    for (const en of this.enemies) {
+      if (en.alive && en.windup > 0 && Math.hypot(en.x - this.pos.x, en.z - this.pos.z) < 6) {
+        en.windup = 0;
+        en.stun = 2.2;
+        this.slowmo = 0.9;
+        this.cb.onPerfectDodge?.();
+        sfx('flash');
+      }
+    }
   }
 
   private strike() {
     if (this.strikeT > 0 || this.rollT > 0) return;
     this.strikeT = 0.45;
+    if (this.lockOn?.alive) this.facing = Math.atan2(this.lockOn.x - this.pos.x, this.lockOn.z - this.pos.z);
     this.hero.play('strike');
     sfx('whoosh');
     this.spawnSlash();
@@ -1503,6 +1575,10 @@ export class OpenWorldStage implements Stage {
       this.hitStop -= dt;
       dt *= 0.08;
     }
+    if (this.slowmo > 0) {
+      this.slowmo -= dt;
+      if (!this.reduceMotion) dt *= 0.35;
+    }
     // --- movement
     const dir = this.frozen ? new THREE.Vector3() : this.inputDir();
     const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft')) && dir.lengthSq() > 0 && this.stamina > 2;
@@ -1605,6 +1681,7 @@ export class OpenWorldStage implements Stage {
     this.hero.root.position.copy(this.pos);
     this.hero.root.rotation.y = this.facing;
     this.hero.update(dt, this.speed, this.scene);
+    this.updateScarf(time);
     s.hero.x = this.pos.x;
     s.hero.z = this.pos.z;
     s.hero.yaw = this.facing;
@@ -1618,6 +1695,15 @@ export class OpenWorldStage implements Stage {
     this.camera.fov += (fovGoal - this.camera.fov) * Math.min(1, dt * 5);
     this.camera.updateProjectionMatrix();
     const look = this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)).add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.95));
+    if (this.lockOn && (!this.lockOn.alive || Math.hypot(this.lockOn.x - this.pos.x, this.lockOn.z - this.pos.z) > 40)) this.lockOn = null;
+    if (this.lockOn) {
+      // keep both Levy and the target in frame
+      const ty = Math.atan2(this.pos.x - this.lockOn.x, this.pos.z - this.lockOn.z);
+      let d = ty - this.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * Math.min(1, dt * 4);
+      this.lookIdle = 0;
+    }
     // the camera eases back behind Levy while he runs and you are not steering it
     this.lookIdle += dt;
     if (this.lookIdle > 1.6 && this.speed > 3 && !this.frozen && !this.cine) {
@@ -1726,7 +1812,10 @@ export class OpenWorldStage implements Stage {
 
     // --- animated materials
     for (const a of this.animated) if (a.mat.uniforms.time) a.mat.uniforms.time.value = time;
-    for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = time;
+    for (const m of this.windMats) if (m.userData.shader) {
+      m.userData.shader.uniforms.uTime.value = time;
+      m.userData.shader.uniforms.uHero?.value.copy(this.pos);
+    }
     const bp = (this.barrier.material as THREE.ShaderMaterial).uniforms.power;
     bp.value += (1 - bp.value) * Math.min(1, dt * 2);
 
@@ -1809,7 +1898,7 @@ export class OpenWorldStage implements Stage {
       en.alertT -= dt;
       alert.visible = en.alertT > 0;
       en.hop += dt * (en.aggro ? 9 : 3);
-      if (en.aggro && en.alertT < 0.5 && !this.frozen) {
+      if (en.aggro && en.alertT < 0.5 && !this.frozen && en.stun <= 0 && en.windup <= 0) {
         const sp = en.e.kind === 'elite' ? 4.8 : 5.8;
         let ex = en.x + (dx / d) * sp * dt;
         let ez = en.z + (dz / d) * sp * dt;
@@ -1830,7 +1919,26 @@ export class OpenWorldStage implements Stage {
       const wpn = en.g.getObjectByName('weapon');
       if (wpn) wpn.rotation.y = time * (en.aggro ? 3 : 0.8);
       const reach = 1.5 + (en.g.userData.height ?? 2) * 0.25;
-      if (en.aggro && d < reach && this.invuln <= 0 && !this.frozen) {
+      // telegraph: a red flash and a crouch before the lunge; dodge it for a perfect dodge
+      const tint = en.g.getObjectByName('alert');
+      if (en.stun > 0) {
+        en.stun -= dt;
+        en.g.rotation.z = Math.sin(time * 14) * 0.15;
+      } else en.g.rotation.z = 0;
+      if (en.aggro && en.stun <= 0 && en.windup <= 0 && d < reach * 2.4 && d > reach * 0.6 && !this.frozen) en.windup = 0.55;
+      if (en.windup > 0) {
+        en.windup -= dt;
+        en.g.scale.setScalar((en.g.userData.baseScale ?? 1) * (1 + Math.sin(time * 40) * 0.04));
+        if (tint) {
+          tint.visible = true;
+          (tint as THREE.Object3D).scale.setScalar(1.3);
+        }
+        if (en.windup <= 0 && d < reach * 2.4 && this.invuln <= 0 && !this.frozen) {
+          en.alive = false;
+          this.shake = 0.4;
+          this.cb.onEnemyContact(en.e, false);
+        }
+      } else if (en.aggro && en.stun <= 0 && d < reach * 0.6 && this.invuln <= 0 && !this.frozen) {
         en.alive = false;
         this.shake = 0.4;
         this.cb.onEnemyContact(en.e, false);
@@ -2092,6 +2200,36 @@ export class OpenWorldStage implements Stage {
   dispose() {
     /* the open world lives for the whole session */
   }
+}
+
+/** Levy's long red scarf (animated in updateScarf). */
+function buildScarf() {
+  const seg = 12;
+  const w = 0.16;
+  const positions: number[] = [];
+  const base: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    for (const x of [-w / 2, w / 2]) {
+      positions.push(x * (1 - t * 0.3), 0, 0);
+      base.push(x * (1 - t * 0.3), 0, t);
+    }
+    if (i < seg) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(idx);
+  geo.userData.base = new Float32Array(base);
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: '#c42e4c', side: THREE.DoubleSide, gradientMap: undefined }));
+  m.position.set(0, 1.42, -0.14);
+  m.castShadow = true;
+  m.frustumCulled = false;
+  return m;
 }
 
 /** Levy's paraglider: a canvas wing in Gotham colours on a light frame. */

@@ -21,6 +21,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
   const inCutscene = useUI((s) => !!s.cutscene);
   const [locked, setLocked] = useState(false);
   const wheelRef = useRef<HTMLDivElement>(null);
+  const reticleRef = useRef<HTMLDivElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
   const linesRef = useRef<HTMLCanvasElement>(null);
 
@@ -33,6 +34,12 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       setLocked((v) => (v === lk ? v : lk));
       if (w && !dungeon) {
         drawStaminaWheel(wheelRef.current, w);
+        const rt = reticleRef.current;
+        if (rt) {
+          const ls = w.lockOnScreen();
+          rt.style.display = ls && !ls.behind ? 'block' : 'none';
+          if (ls) rt.style.transform = `translate(${ls.x * window.innerWidth - 22}px, ${ls.y * window.innerHeight - 22}px)`;
+        }
         drawCompass(compassRef.current, w.yaw, w.pos.x, w.pos.z);
         const st = useUI.getState().settings;
         const rm = st.reduceMotion;
@@ -92,6 +99,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           </div>
         </div>
       </div>
+      {!dungeon && <div ref={reticleRef} className="lock-reticle"><i /><i /><i /><i /></div>}
       {!dungeon && <div ref={wheelRef} className="stamina-wheel"><svg viewBox="0 0 44 44"><circle className="sw-bg" cx="22" cy="22" r="17" /><circle className="sw-fill" cx="22" cy="22" r="17" /></svg></div>}
       <div className="quickbar">
         <div className={`qslot gourd ${adv.elixirs === 0 ? 'empty' : ''}`} title="Healing gourd (R): drink to restore HP">
@@ -141,7 +149,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         </div>
       )}
       {!locked && !modal && !useUI.getState().cutscene && (
-        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · Tab: quests · M: map</div>
+        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · F: lock on · Tab: quests · M: map</div>
       )}
       {card && <TitleCardView />}
       <PickupFeed />

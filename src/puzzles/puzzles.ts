@@ -87,6 +87,14 @@ export function pickPuzzle(target: number, opts: { piece?: PieceType; seen?: str
 }
 
 export const THEME_LABEL: Record<string, string> = {
+  oneMove: 'One move',
+  middlegame: 'Middlegame',
+  opening: 'Opening',
+  short: 'Two moves',
+  long: 'Three moves',
+  veryLong: 'Long combination',
+  minorPieceEndgame: 'Minor-piece endgame',
+  castling: 'Castling',
   mate: 'Checkmate',
   mateIn1: 'Mate in 1',
   mateIn2: 'Mate in 2',

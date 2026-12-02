@@ -7,6 +7,7 @@ import { Modals } from './Modals';
 import { BattleHUD } from './BattleHUD';
 import { PuzzleHUD } from './PuzzleHUD';
 import { CutsceneOverlay } from './Cutscene';
+import { RaceHUD } from './RaceHUD';
 import { ChatPanel, QuipBubble } from './Chat';
 import { quitToTitle } from '../app/flow';
 import { HERO } from '../adventure/state';
@@ -41,6 +42,7 @@ export function App() {
       {screen === 'dungeon' && <AdventureHUD dungeon />}
       {screen === 'battle' && <BattleHUD />}
       {screen === 'puzzle' && <PuzzleHUD />}
+      {screen === 'race' && <RaceHUD />}
       {screen === 'ending' && <Ending />}
       <Modals />
       <ChatPanel />

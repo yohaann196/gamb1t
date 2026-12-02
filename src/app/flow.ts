@@ -27,6 +27,7 @@ import {
 import { npcSpec } from '../cutscene/portrait/portrait';
 import { loadPuzzles, pickPuzzle, studyPuzzle, type Puzzle } from '../puzzles/puzzles';
 import { PuzzleSession } from '../puzzles/puzzleSession';
+import { PuzzleRace } from '../puzzles/puzzleRace';
 import { addXp, PIECE_NAMES, trainType, typeRanks, missingSlots } from '../army/troops';
 import { playMusic, sfx } from '../audio/audio';
 import { hashString, Rng } from '../core/rng';
@@ -974,17 +975,10 @@ async function enterColosseum(_e: WorldEntity) {
     ui().toast('You are the Champion of the Colosseum. The crowd chants your name.', 'relic');
     return freezeWorld(false);
   }
-  const info = baseInfo('duel', 'plains', `colosseum-${g.id}`, Math.max(300, s.rating + g.offset), g.name, null);
-  info.whiteMissing = [];
-  info.opponentPortrait = g.spec;
-  info.opponentColor = g.spec.trim;
-  setFormat(info, 'blitz');
-  info.playerColor = rank % 2 ? 'b' : 'w';
-  info.notes.push(`Colosseum bout ${rank + 1}/${GLADIATORS.length}: full sets, no tricks.`);
   await playCutscene(colosseumWalkoutCutscene(_e.id, g));
-  fight(info, {
-    intro: gladiatorIntroCutscene(heroActor(), g, rank, GLADIATORS.length),
-    onWin: async () => {
+  await playCutscene(gladiatorIntroCutscene(heroActor(), g, rank, GLADIATORS.length));
+  startRace(g, rank, async (won) => {
+    if (won) {
       s.arenaRank = rank + 1;
       const champion = s.arenaRank >= GLADIATORS.length;
       chatReact('arena_win', 5);
@@ -997,13 +991,67 @@ async function enterColosseum(_e: WorldEntity) {
         lines.push(`Unlocked: ${item.name}`);
       }
       world?.refresh(s);
-      ui().openModal({ kind: 'reward', title: champion ? 'Champion of the Colosseum!' : `${g.name} defeated`, lines: [...lines, ...(lastOutcome?.lines ?? [])], color: '#ffd166' });
-    },
-    onLoss: async () => {
+      ui().openModal({ kind: 'reward', title: champion ? 'Champion of the Colosseum!' : `${g.name} defeated`, lines, color: '#ffd166' });
+    } else {
       await playCutscene(gladiatorOutroCutscene(heroActor(), g, false, false));
       ui().toast('The crowd jeers. Come back when you are ready.', 'bad');
-    },
+    }
   });
+}
+
+/** The live puzzle race (Colosseum). */
+export let race: { race: PuzzleRace; stage: BattleStage; gladiator: (typeof GLADIATORS)[number]; onDone: (won: boolean) => void } | null = null;
+
+async function startRace(g: (typeof GLADIATORS)[number], rank: number, onDone: (won: boolean) => Promise<void>) {
+  const s = A();
+  freezeWorld(true);
+  await loadPuzzles();
+  const r = new PuzzleRace({ name: g.name, rank }, s.rating, s.seenPuzzles, hashString(`${g.id}-${Date.now()}`), FORMATS.race.clock!.base);
+  const stage = new BattleStage({ terrain: 'plains', whiteColor: HERO.color, blackColor: g.spec.trim, orientation: 'w', seed: hashString(g.id), theme: 'desert', boardSkin: s.cosmetics?.board, pieceSkin: s.cosmetics?.pieces });
+  r.isPaused = () => !!ui().cutscene || !!ui().modal || ui().holdClock;
+  r.onPuzzle = (ps) => {
+    stage.setPosition(ps.fen);
+    ps.onAnimate = (m) =>
+      new Promise((res) => {
+        sfx(m.captured ? 'capture' : 'move');
+        stage.animateMove(m as any, () => res());
+      });
+  };
+  r.onPoint = (who, why) => {
+    sfx(who === 'me' ? 'good' : 'bad');
+    impactFrame(who === 'me' ? 0.6 : 0.4);
+    if (who === 'me' && r.me % 3 === 0) chatReact('arena_win', 3);
+    if (who === 'them' && why.startsWith('Strike')) chatReact('blunder', 3);
+    window.dispatchEvent(new CustomEvent('gamb1t-race-point', { detail: { who, why } }));
+  };
+  race = { race: r, stage, gladiator: g, onDone: (won) => void onDone(won) };
+  r.onEnd = (won) => {
+    sfx(won ? 'win' : 'lose');
+    playMusic(won ? 'victory' : 'none');
+    s.stats.fights++;
+    if (won) s.stats.wins++;
+    else s.stats.losses++;
+    s.seenPuzzles = [...s.seenPuzzles.slice(-500)];
+    bump();
+  };
+  runtime.setStage(stage);
+  ui().set({ modal: null, modalStack: [], screen: 'race' });
+  playMusic('battle');
+  await new Promise((res) => setTimeout(res, 600));
+  r.start();
+}
+
+/** Leave the race result screen. */
+export async function leaveRace() {
+  const rc = race;
+  race = null;
+  if (!rc) return;
+  const won = rc.race.status === 'won';
+  rc.race.dispose();
+  enterWorld();
+  rc.onDone(won);
+  save();
+  bump();
 }
 
 /** Start a fight that was confirmed on the pre-fight screen. */

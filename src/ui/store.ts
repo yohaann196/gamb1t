@@ -44,6 +44,8 @@ interface UIState {
   modal: Modal | null;
   modalStack: Modal[];
   toasts: Toast[];
+  /** Zelda-style pickup feed (right side) */
+  feed: { id: number; icon: string; text: string; color?: string }[];
   settings: Settings;
   cutscene: CutsceneScript | null;
   prompt: string | null;
@@ -63,6 +65,7 @@ interface UIState {
   openModal: (m: Modal) => void;
   closeModal: () => void;
   toast: (text: string, kind?: Toast['kind']) => void;
+  pickup: (icon: string, text: string, color?: string) => void;
   updateSettings: (p: Partial<Settings>) => void;
 }
 
@@ -76,6 +79,7 @@ export const useUI = create<UIState>((set, get) => ({
   modal: null,
   modalStack: [],
   toasts: [],
+  feed: [],
   settings: loadSettings(),
   cutscene: null,
   prompt: null,
@@ -111,6 +115,11 @@ export const useUI = create<UIState>((set, get) => ({
     const stack = [...get().modalStack];
     const prev = stack.pop() ?? null;
     set({ modal: prev, modalStack: stack });
+  },
+  pickup: (icon, text, color) => {
+    const f = { id: Date.now() + Math.random(), icon, text, color };
+    set({ feed: [...get().feed, f].slice(-5) });
+    setTimeout(() => set({ feed: get().feed.filter((x) => x.id !== f.id) }), 3200);
   },
   toast: (text, kind = 'info') => {
     const t = { id: toastId++, text, kind };

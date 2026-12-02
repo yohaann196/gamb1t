@@ -147,6 +147,8 @@ export interface AdventureState {
   items: Record<string, number>;
   /** chess secrets and easter eggs discovered (see chess/secrets.ts) */
   secrets: string[];
+  /** hidden Lost Pawns collected in the open world (ids) */
+  lostPawns?: string[];
 }
 
 export function newAdventure(opt: { rating: number; difficulty: string; seed?: number }): AdventureState {
@@ -184,6 +186,7 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     alien: 0,
     items: {},
     secrets: [],
+    lostPawns: [],
   };
 }
 
@@ -193,6 +196,7 @@ export function migrateAdventure(raw: any): AdventureState | null {
   if (raw.version < 5 || raw.version > SAVE_VERSION) return null;
   const s = raw as AdventureState;
   s.guards ??= [];
+  s.lostPawns ??= [];
   s.arenaRank ??= 0;
   s.peakRating ??= Math.max(s.rating ?? 0, s.startRating ?? 0);
   s.rewards ??= [];

@@ -1,7 +1,7 @@
 import type { BattleInfo, BattleTerrain, PieceType } from '../core/types';
 import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
-import { OpenWorldStage } from '../render/openWorld';
+import { LOST_PAWN_COUNT, OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
 import { ALIEN, ALIEN_QUIPS, ORBIT_PHASE_ONE, ORBIT_PHASES, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
 import { FORMATS, type FormatId } from '../chess/formats';
@@ -414,6 +414,7 @@ export function enterWorld(fresh = false) {
       ui().toast(msg, 'bad');
       if (++barrierBonks % 3 === 0) chatReact('barrier', 4);
     },
+    onPickup: (kind: 'pawn' | 'pot', id: string) => pickup(kind, id),
   };
   if (!world || fresh) {
     if (titleWorld) {
@@ -605,6 +606,32 @@ export function travelTo(shrineId: string) {
   sfx('flash');
   impactFrame(0.6);
   save();
+}
+
+/** Lost Pawns (every 8 found is a new heart) and gold from broken pots. */
+function pickup(kind: 'pawn' | 'pot', id: string) {
+  const s = A();
+  if (kind === 'pot') {
+    const g = addGold(1 + Math.floor(Math.random() * 5));
+    ui().pickup('●', `+${g} gold`, '#ffd166');
+    ui().set({ rev: ui().rev + 1 });
+    return;
+  }
+  s.lostPawns ??= [];
+  if (s.lostPawns.includes(id)) return;
+  s.lostPawns.push(id);
+  const n = s.lostPawns.length;
+  addGold(10);
+  ui().pickup('♙', `Lost Pawn ${n}/${LOST_PAWN_COUNT}`, '#ffe3a3');
+  if (n % 8 === 0) {
+    s.hero.maxHp += 20;
+    s.hero.hp = s.hero.maxHp;
+    sfx('promote');
+    ui().set({ titleCard: { kanji: '心', chapter: `${n} Lost Pawns returned`, name: 'Heart Container', blurb: 'The pawns you gathered make you stronger: +1 heart, fully healed.', color: '#ff3b5c' } });
+  }
+  if (n === LOST_PAWN_COUNT) ui().toast('Every Lost Pawn is home. Caissa smiles.', 'good');
+  save();
+  ui().set({ rev: ui().rev + 1 });
 }
 
 async function openChest(e: WorldEntity) {

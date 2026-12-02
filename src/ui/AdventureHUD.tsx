@@ -19,8 +19,8 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
   const regionName = useUI((s) => s.regionName);
   const modal = useUI((s) => s.modal);
   const inCutscene = useUI((s) => !!s.cutscene);
-  const [stamina, setStamina] = useState(100);
   const [locked, setLocked] = useState(false);
+  const wheelRef = useRef<HTMLDivElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
   const linesRef = useRef<HTMLCanvasElement>(null);
 
@@ -29,9 +29,10 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
     const loop = () => {
       const w = getWorldStage();
       const d = getDungeon();
-      setLocked(!!document.pointerLockElement);
+      const lk = !!document.pointerLockElement;
+      setLocked((v) => (v === lk ? v : lk));
       if (w && !dungeon) {
-        setStamina(Math.round(w.stamina));
+        drawStaminaWheel(wheelRef.current, w);
         drawCompass(compassRef.current, w.yaw, w.pos.x, w.pos.z);
         drawSpeedLines(linesRef.current, w.sprinting ? Math.min(1, (w.speed - 8) / 5) : 0);
       } else if (d) drawSpeedLines(linesRef.current, 0);
@@ -60,18 +61,20 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
   return (
     <>
       <canvas ref={linesRef} className="speedlines" />
-      {/* vitals, bottom-left like an action game */}
+      {/* vitals, bottom-left: hearts like Zelda, a rage-style energy blade like God of War */}
       <div className="vitals">
         <div className="vital-portrait">
-          <Portrait spec={HERO.portrait} expr={hp < 0.35 ? 'grit' : 'smirk'} size={64} />
+          <Portrait spec={HERO.portrait} expr={hp < 0.35 ? 'grit' : 'smirk'} size={58} />
         </div>
         <div style={{ flex: 1 }}>
           <div className="vital-name">
             {HERO.short} <span className="muted">· {adv.rating}</span>
           </div>
-          <Bar value={hp} color={hp < 0.3 ? '#ff2d55' : '#ff5d73'} label={`${adv.hero.hp}/${adv.hero.maxHp}`} height={12} />
-          <Bar value={adv.hero.ki / 100} color="#7df9ff" label={`Energy ${Math.round(adv.hero.ki)}`} height={8} glow />
-          {!dungeon && stamina < 99 && <Bar value={stamina / 100} color="#ffd166" height={5} />}
+          <Hearts hp={adv.hero.hp} max={adv.hero.maxHp} />
+          <div className={`rage ${adv.hero.ki >= 100 ? 'full' : ''}`} title="Energy: capture, check and sacrifice in battle to fill it">
+            <div className="rage-fill" style={{ width: `${Math.max(0, Math.min(100, adv.hero.ki))}%` }} />
+            <span className="rage-label">Energy {Math.round(adv.hero.ki)}</span>
+          </div>
           <div className="vital-kit">
             {adv.equipped.map((id) => (
               <span key={id} className="vk-tech" title={`${TECH_BY_ID[id]?.name}: ${TECH_BY_ID[id]?.desc}`}>{TECH_BY_ID[id]?.kanji}</span>
@@ -84,18 +87,23 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           </div>
         </div>
       </div>
+      {!dungeon && <div ref={wheelRef} className="stamina-wheel"><svg viewBox="0 0 44 44"><circle className="sw-bg" cx="22" cy="22" r="17" /><circle className="sw-fill" cx="22" cy="22" r="17" /></svg></div>}
       <div className="quickbar">
-        <div className="qslot" title="Elixir (R)">
-          <span style={{ fontSize: 20 }}>⚗</span>
-          <b>{adv.elixirs}</b>
+        <div className={`qslot gourd ${adv.elixirs === 0 ? 'empty' : ''}`} title="Healing gourd (R): drink to restore HP">
+          <GourdIcon />
+          <div className="pips">
+            {Array.from({ length: Math.max(3, adv.elixirs) }, (_, i) => (
+              <i key={i} className={i < adv.elixirs ? 'on' : ''} />
+            ))}
+          </div>
           <span className="hint-key">R</span>
         </div>
         <div className="qslot" title="Gold">
-          <span style={{ fontSize: 18, color: '#ffd166' }}>●</span>
+          <span className="qs-icon gold">●</span>
           <b>{adv.gold}</b>
         </div>
         <div className="qslot" title="Crown shards">
-          <span style={{ fontSize: 18, color: '#ffd166' }}>♛</span>
+          <span className="qs-icon gold">♛</span>
           <b>{adv.shards.length}/6</b>
         </div>
       </div>
@@ -119,13 +127,19 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       {!dungeon && regionName && <div className="region-name">{regionName}</div>}
       {prompt && !modal && !inCutscene && (
         <div className="prompt">
-          {!dungeon && <span className="hint-key big">E</span>} {prompt}
+          {!dungeon && (
+            <span className="hint-key big">
+              <span style={{ transform: 'rotate(-45deg)' }}>E</span>
+            </span>
+          )}{' '}
+          {prompt}
         </div>
       )}
       {!locked && !modal && !useUI.getState().cutscene && (
-        <div className="lockhint">Click to look around · Tab: quests · M: map · Esc: menu</div>
+        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · Tab: quests · M: map</div>
       )}
       {card && <TitleCardView />}
+      <PickupFeed />
       {dungeon && (
         <div className="controls-hint">
           <span className="hint-key">WASD</span> move <span className="hint-key">Space</span> knight leap <span className="hint-key">E</span> interact
@@ -133,6 +147,77 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       )}
     </>
   );
+}
+
+function PickupFeed() {
+  const feed = useUI((s) => s.feed);
+  const pawns = useUI((s) => s.adv?.lostPawns?.length ?? 0);
+  return (
+    <div className="pickup-feed">
+      {feed.map((f) => (
+        <div key={f.id} className="pf-item" style={{ borderColor: f.color }}>
+          <span className="pf-icon" style={{ color: f.color }}>{f.icon}</span>
+          <span>{f.text}</span>
+        </div>
+      ))}
+      {feed.some((f) => f.icon === '♙') && <div className="pf-sub">{8 - (pawns % 8 || 8) === 0 ? 'A heart grows stronger!' : `${8 - (pawns % 8)} more for a new heart`}</div>}
+    </div>
+  );
+}
+
+function Hearts({ hp, max }: { hp: number; max: number }) {
+  const per = 20;
+  const n = Math.ceil(max / per);
+  return (
+    <div className="hearts" title={`${hp}/${max} HP`}>
+      {Array.from({ length: n }, (_, i) => {
+        const f = Math.max(0, Math.min(1, (hp - i * per) / per));
+        const q = Math.ceil(f * 4) / 4;
+        return (
+          <svg key={i} className={`heart ${q === 0 ? 'empty' : ''} ${hp / max < 0.3 && q > 0 ? 'beat' : ''}`} viewBox="0 0 24 22">
+            <defs>
+              <clipPath id={`hc${i}`}>
+                <rect x="0" y="0" width={24 * q} height="22" />
+              </clipPath>
+            </defs>
+            <path className="h-bg" d="M12 21 C 5 15 1 11 1 6.5 C 1 3.4 3.5 1 6.6 1 C 8.8 1 10.8 2.3 12 4.2 C 13.2 2.3 15.2 1 17.4 1 C 20.5 1 23 3.4 23 6.5 C 23 11 19 15 12 21 Z" />
+            <path className="h-fg" clipPath={`url(#hc${i})`} d="M12 21 C 5 15 1 11 1 6.5 C 1 3.4 3.5 1 6.6 1 C 8.8 1 10.8 2.3 12 4.2 C 13.2 2.3 15.2 1 17.4 1 C 20.5 1 23 3.4 23 6.5 C 23 11 19 15 12 21 Z" />
+            <path className="h-shine" d="M5 5.5 C 5.5 4 7 3.4 8.3 3.8" />
+          </svg>
+        );
+      })}
+      <span className="hearts-num">{hp}/{max}</span>
+    </div>
+  );
+}
+
+function GourdIcon() {
+  return (
+    <svg className="gourd-ic" viewBox="0 0 24 32">
+      <path d="M10 2 h4 v3 h-4 z" fill="#8b5a2b" />
+      <path d="M12 5 C 8 5 7.5 8 8.5 10 C 9 11 9.6 11.6 9 12.6 C 4 15 3 20 4.5 24 C 6 28 9 30 12 30 C 15 30 18 28 19.5 24 C 21 20 20 15 15 12.6 C 14.4 11.6 15 11 15.5 10 C 16.5 8 16 5 12 5 Z" fill="#e0a64b" stroke="#6b3d14" strokeWidth="1.2" />
+      <path d="M6 20 C 9 22 15 22 18 20" stroke="#ff5d73" strokeWidth="1.6" fill="none" />
+      <path d="M7.5 16.5 C 8 15 9 14.4 10 14.2" stroke="#fff3cf" strokeWidth="1.2" fill="none" opacity="0.8" />
+    </svg>
+  );
+}
+
+/** Zelda-style stamina wheel beside Levy: shows only while it is not full. */
+function drawStaminaWheel(el: HTMLDivElement | null, w: NonNullable<ReturnType<typeof getWorldStage>>) {
+  if (!el) return;
+  const st = w.stamina;
+  const show = st < 99.5;
+  el.style.opacity = show ? '1' : '0';
+  if (!show) return;
+  const p = w.project(w.pos.x, w.pos.y + 1.6, w.pos.z);
+  el.style.transform = `translate(${p.x * window.innerWidth + 40}px, ${p.y * window.innerHeight - 44}px)`;
+  const C = 2 * Math.PI * 17;
+  const fill = el.querySelector('.sw-fill') as SVGCircleElement | null;
+  if (fill) {
+    fill.style.strokeDasharray = `${C}`;
+    fill.style.strokeDashoffset = `${C * (1 - st / 100)}`;
+  }
+  el.classList.toggle('low', st < 25);
 }
 
 function Bar({ value, color, label, height, glow }: { value: number; color: string; label?: string; height: number; glow?: boolean }) {

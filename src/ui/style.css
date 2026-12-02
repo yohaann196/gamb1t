@@ -1857,3 +1857,48 @@ body.cosmetic-font .phase-banner {
   .title-screen .press-any { top: 40vh; }
   .title-screen .tm-item { padding: 5px 0 5px 28px; font-size: 19px; }
 }
+
+/* ================================================================ exploration HUD (passes 10-14) */
+.hearts { display: flex; align-items: center; gap: 3px; margin: 2px 0 6px; }
+.heart { width: 24px; height: 22px; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.6)); }
+.heart .h-bg { fill: rgba(20, 8, 16, 0.75); stroke: #fff4e0; stroke-width: 1.6; }
+.heart .h-fg { fill: #ff3b5c; }
+.heart .h-shine { stroke: #ffd0d8; stroke-width: 1.4; fill: none; stroke-linecap: round; }
+.heart.empty .h-shine { display: none; }
+.heart.beat { animation: heartBeat 0.9s ease-in-out infinite; }
+@keyframes heartBeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
+.hearts-num { font: 800 10px Inter, sans-serif; color: #f4ead5; opacity: 0.75; margin-left: 6px; text-shadow: 0 1px 2px #000; }
+.rage { position: relative; height: 10px; width: 230px; background: rgba(10, 6, 18, 0.8); border: 1.5px solid rgba(255, 255, 255, 0.5);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); margin-bottom: 4px; overflow: hidden; }
+.rage-fill { height: 100%; background: linear-gradient(90deg, #2bd9ff, #7df9ff 70%, #e0fdff); box-shadow: 0 0 12px #7df9ff; transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rage.full { border-color: #ffd166; }
+.rage.full .rage-fill { background: linear-gradient(90deg, #ff9a3d, #ffd166 60%, #fff3cf); box-shadow: 0 0 16px #ffb347; animation: rageGlow 0.8s ease-in-out infinite alternate; }
+@keyframes rageGlow { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+.rage-label { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font: 800 8.5px Inter, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; letter-spacing: 0.04em; }
+.stamina-wheel { position: fixed; left: 0; top: 0; width: 44px; height: 44px; z-index: 9; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.stamina-wheel svg { width: 100%; height: 100%; transform: rotate(-90deg); filter: drop-shadow(0 1px 3px rgba(0,0,0,0.6)); }
+.stamina-wheel .sw-bg { fill: rgba(10, 8, 4, 0.35); stroke: rgba(40, 30, 10, 0.6); stroke-width: 6; }
+.stamina-wheel .sw-fill { fill: none; stroke: #8be36b; stroke-width: 6; stroke-linecap: round; transition: stroke 0.2s; }
+.stamina-wheel.low .sw-fill { stroke: #ff5d3d; animation: swLow 0.35s steps(2) infinite; }
+@keyframes swLow { 50% { opacity: 0.55; } }
+.qslot.gourd { width: 70px; height: 70px; }
+.gourd-ic { width: 22px; height: 30px; filter: drop-shadow(0 0 6px rgba(255, 150, 80, 0.5)); }
+.qslot.gourd.empty .gourd-ic { filter: grayscale(1) brightness(0.6); }
+.qslot .pips { display: flex; gap: 2px; margin-top: 1px; }
+.qslot .pips i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.4); }
+.qslot .pips i.on { background: #ff8a5c; border-color: #ffd0b0; box-shadow: 0 0 5px #ff8a5c; }
+.qs-icon { font-size: 18px; line-height: 1; } .qs-icon.gold { color: #ffd166; text-shadow: 0 0 6px rgba(255, 209, 102, 0.6); }
+/* God of War-style objective, top right */
+.quest-tracker { top: 22px !important; right: 26px !important; left: auto !important; transform: none !important; max-width: 300px; padding: 22px 14px 8px 14px !important;
+  font: 700 13px Cinzel, serif !important; letter-spacing: 0.02em; background: linear-gradient(90deg, rgba(10, 6, 18, 0), rgba(10, 6, 18, 0.72) 22%) !important; border-left: none !important; border-right: 3px solid #ffd166; text-align: right; }
+.quest-tracker::before { content: 'OBJECTIVE'; position: absolute; top: 6px; right: 14px; font: 800 9px Inter, sans-serif; letter-spacing: 0.3em; color: #ffd166; }
+/* Zelda-style interaction prompt */
+.prompt { bottom: 140px !important; background: none !important; padding: 8px 16px !important; font: 700 18px Cinzel, serif !important; text-shadow: 0 2px 6px #000, 0 0 14px rgba(0,0,0,0.6); display: flex; align-items: center; gap: 10px; }
+.prompt .hint-key.big { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0 !important; transform: rotate(45deg); border-radius: 5px; background: rgba(12, 8, 22, 0.85); border: 2px solid #ffd166; box-shadow: 0 0 12px rgba(255, 209, 102, 0.5); margin-right: 4px; font-size: 13px; }
+.quest-tracker { white-space: normal !important; max-width: 280px !important; line-height: 1.35; }
+.pickup-feed { position: fixed; right: 26px; top: 42%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 11; pointer-events: none; }
+.pf-item { display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 12px; font: 700 14px Cinzel, serif; color: #fff; background: linear-gradient(90deg, rgba(10, 6, 18, 0), rgba(10, 6, 18, 0.82) 30%); border-right: 3px solid #ffd166; text-shadow: 0 1px 3px #000; animation: pfIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both, pfOut 0.4s 2.8s ease-in forwards; }
+.pf-icon { font-size: 20px; text-shadow: 0 0 10px currentColor; }
+.pf-sub { font: 700 11px Inter, sans-serif; color: #ffd0d8; text-shadow: 0 1px 2px #000; }
+@keyframes pfIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+@keyframes pfOut { to { opacity: 0; transform: translateX(20px); } }

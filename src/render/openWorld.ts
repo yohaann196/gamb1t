@@ -26,6 +26,31 @@ export interface OpenWorldCallbacks {
   onEnemyContact(e: WorldEntity, ambush: boolean): void;
   onRegion(r: RegionDef): void;
   onBlocked(msg: string): void;
+  /** a Lost Pawn picked up, or a pot broken (gold) */
+  onPickup?(kind: 'pawn' | 'pot', id: string): void;
+}
+
+/** Hidden Lost Pawns: five per realm, on hilltops, shores and behind rocks. */
+export const LOST_PAWN_COUNT = 40;
+export function lostPawnSpots(): { id: string; x: number; z: number }[] {
+  const rng = new Rng(4242);
+  const out: { id: string; x: number; z: number }[] = [];
+  for (const r of REGIONS) {
+    let n = 0;
+    for (let tries = 0; tries < 4000 && n < 5; tries++) {
+      const a = rng.next() * Math.PI * 2;
+      const d = 20 + rng.next() * (r.radius - 30);
+      const x = r.center[0] + Math.cos(a) * d;
+      const z = r.center[1] + Math.sin(a) * d;
+      if (regionAt(x, z).id !== r.id) continue;
+      const h = heightAt(x, z);
+      if (h < WATER_LEVEL + 0.8 || slopeAt(x, z) > 0.55) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 30)) continue;
+      out.push({ id: `pawn-${r.id}-${n}`, x, z });
+      n++;
+    }
+  }
+  return out;
 }
 
 const BIOME_COL: Record<string, string> = {
@@ -33,6 +58,23 @@ const BIOME_COL: Record<string, string> = {
 };
 
 const tmp = new THREE.Vector3();
+
+let softTex: THREE.Texture | null = null;
+/** A soft round sprite texture (glows, dust). */
+function softDot() {
+  if (softTex) return softTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  softTex = new THREE.CanvasTexture(c);
+  return softTex;
+}
 
 /** Spatial hash of circular colliders. */
 class Colliders {
@@ -115,6 +157,14 @@ export class OpenWorldStage implements Stage {
   private shards: { m: THREE.Mesh; v: THREE.Vector3; life: number }[] = [];
   /** title-screen flyover: no hero, slow orbiting camera */
   attract = false;
+  private pawns: { id: string; g: THREE.Group; x: number; z: number; taken: boolean }[] = [];
+  private pots: { id: string; g: THREE.Group; x: number; z: number; broken: boolean }[] = [];
+  private slashes: { m: THREE.Mesh; life: number }[] = [];
+  private dust: { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }[] = [];
+  private hitStop = 0;
+  private strikeFlip = false;
+  gliding = false;
+  private glider!: THREE.Group;
 
   // camera
   yaw = Math.PI;
@@ -159,8 +209,12 @@ export class OpenWorldStage implements Stage {
     this.scene.add(this.barrier);
     this.animated.push({ mat: this.barrier.material as THREE.ShaderMaterial });
     this.buildParticles();
+    this.buildCollectibles(state);
 
     this.hero = new Character(this.heroLook(state));
+    this.glider = buildGlider();
+    this.glider.visible = false;
+    this.hero.root.add(this.glider);
     this.outfit = state.cosmetics?.outfit ?? 'outfit-default';
     this.hero.attach(this.scene);
     this.attract = !!opts?.attract;
@@ -707,6 +761,89 @@ export class OpenWorldStage implements Stage {
     (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 1;
   }
 
+  /** Lost Pawns (glowing, hidden) and breakable clay pots around shrines and roads. */
+  private buildCollectibles(state: AdventureState) {
+    const pawnMat = toon('#fff8e6', { emissive: '#ffd27a', emissiveIntensity: 0.55, key: 'lost-pawn' });
+    const pawnGeo = new THREE.LatheGeometry(
+      [[0, 0], [0.32, 0], [0.32, 0.08], [0.22, 0.14], [0.12, 0.42], [0.2, 0.5], [0.12, 0.56], [0.16, 0.68], [0.1, 0.8], [0, 0.82]].map(([x, y]) => new THREE.Vector2(x, y)),
+      14,
+    );
+    const glowMat = new THREE.SpriteMaterial({ map: softDot(), color: '#ffd27a', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const sp of lostPawnSpots()) {
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(pawnGeo, pawnMat);
+      m.scale.setScalar(1.3);
+      m.castShadow = true;
+      m.name = 'pawn';
+      const glow = new THREE.Sprite(glowMat);
+      glow.scale.setScalar(2.2);
+      glow.position.y = 0.6;
+      glow.layers.set(NO_INK_LAYER);
+      g.add(m, glow);
+      g.position.set(sp.x, heightAt(sp.x, sp.z) + 0.3, sp.z);
+      const taken = (state.lostPawns ?? []).includes(sp.id);
+      g.visible = !taken;
+      this.scene.add(g);
+      this.pawns.push({ id: sp.id, g, x: sp.x, z: sp.z, taken });
+    }
+    // clay pots: a few beside every shrine and along the roads
+    const potGeo = new THREE.LatheGeometry(
+      [[0, 0], [0.34, 0.02], [0.46, 0.2], [0.5, 0.42], [0.4, 0.66], [0.22, 0.78], [0.24, 0.88], [0.18, 0.9]].map(([x, y]) => new THREE.Vector2(x, y)),
+      12,
+    );
+    const potMats = [toon('#c4703e'), toon('#a85a32'), toon('#d48a52')];
+    const rng = new Rng(777);
+    let k = 0;
+    for (const e of getWorld().entities) {
+      if (e.kind !== 'shrine' && e.kind !== 'merchant' && e.kind !== 'guard') continue;
+      const n = e.kind === 'shrine' ? 4 : 2;
+      for (let i = 0; i < n; i++) {
+        const a = rng.next() * Math.PI * 2;
+        const d = e.kind === 'shrine' ? 6.5 + rng.next() * 2 : 4 + rng.next() * 2;
+        const x = e.x + Math.cos(a) * d;
+        const z = e.z + Math.sin(a) * d;
+        if (heightAt(x, z) < WATER_LEVEL + 0.3) continue;
+        const g = new THREE.Group();
+        const m = new THREE.Mesh(potGeo, potMats[k % 3]);
+        m.castShadow = true;
+        m.scale.setScalar(0.9 + rng.next() * 0.5);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.03, 4, 16), toon('#3b2418'));
+        band.rotation.x = Math.PI / 2;
+        band.position.y = 0.42 * m.scale.x;
+        g.add(m, band);
+        g.position.set(x, this.groundAt(x, z), z);
+        g.rotation.y = rng.next() * 6;
+        this.scene.add(g);
+        this.pots.push({ id: `pot-${k++}`, g, x, z, broken: false });
+      }
+    }
+  }
+
+  /** A crescent of light in front of Levy for every strike. */
+  private spawnSlash() {
+    const geo = new THREE.RingGeometry(1.0, 1.65, 28, 1, Math.PI * 0.08, Math.PI * 0.84);
+    const mat = new THREE.MeshBasicMaterial({ color: '#fff3cf', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const m = new THREE.Mesh(geo, mat);
+    m.layers.set(NO_INK_LAYER);
+    m.position.copy(this.pos).add(new THREE.Vector3(0, 0.55, 0));
+    m.rotation.order = 'YXZ';
+    m.rotation.set(Math.PI / 2 - 0.45, this.facing, (this.strikeFlip = !this.strikeFlip) ? 0.35 : -0.35);
+    this.scene.add(m);
+    this.slashes.push({ m, life: 0.22 });
+  }
+
+  private puff(x: number, y: number, z: number, n = 6, spread = 1.5, color = '#e8dcc4') {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color, transparent: true, opacity: 0.6, depthWrite: false }));
+      m.layers.set(NO_INK_LAYER);
+      m.scale.setScalar(0.7 + Math.random() * 0.5);
+      m.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.25, z + (Math.random() - 0.5) * 0.5);
+      this.scene.add(m);
+      const a = Math.random() * Math.PI * 2;
+      this.dust.push({ m: m as unknown as THREE.Mesh, v: new THREE.Vector3(Math.cos(a) * spread, 0.6 + Math.random() * 0.8, Math.sin(a) * spread), life: 0.7, max: 0.7 });
+    }
+  }
+
   /** Shatter effect where a warrior fell. */
   shatter(x: number, z: number, color = '#3b3346') {
     const y = heightAt(x, z) + 1.2;
@@ -902,7 +1039,10 @@ export class OpenWorldStage implements Stage {
     if (down) this.keys.add(k);
     else this.keys.delete(k);
     if (!down || this.frozen) return;
-    if (k === ' ') this.jump();
+    if (k === ' ') {
+      if (this.grounded) this.jump();
+      else if (this.vel.y < 1 && this.stamina > 5) this.gliding = !this.gliding;
+    }
     if (k === 'q' || k === 'control') this.dodge();
     if (k === 'e' && this.prompt) this.cb.onInteract(this.prompt);
   }
@@ -976,6 +1116,27 @@ export class OpenWorldStage implements Stage {
     this.strikeT = 0.45;
     this.hero.play('strike');
     sfx('whoosh');
+    this.spawnSlash();
+    // clay pots break and spill gold
+    {
+      const fx = Math.sin(this.facing);
+      const fz = Math.cos(this.facing);
+      for (const pot of this.pots) {
+        if (pot.broken) continue;
+        const dx = pot.x - this.pos.x;
+        const dz = pot.z - this.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 2.6 && (dx * fx + dz * fz) / (d || 1) > 0.2) {
+          pot.broken = true;
+          pot.g.visible = false;
+          this.shatter(pot.x, pot.z, '#c4703e');
+          this.hitStop = 0.07;
+          this.shake = 0.25;
+          sfx('capture');
+          this.cb.onPickup?.('pot', pot.id);
+        }
+      }
+    }
     // ambush any warrior in front
     const fx = Math.sin(this.facing);
     const fz = Math.cos(this.facing);
@@ -987,6 +1148,7 @@ export class OpenWorldStage implements Stage {
       if (d < 4.2 && (dx * fx + dz * fz) / (d || 1) > 0.3) {
         en.alive = false;
         this.shake = 0.5;
+        this.hitStop = 0.12;
         setTimeout(() => this.cb.onEnemyContact(en.e, true), 220);
         return;
       }
@@ -1249,6 +1411,11 @@ export class OpenWorldStage implements Stage {
     dt = Math.min(dt, 0.05);
     const s = this.state;
     if (this.attract) return this.updateAttract(dt, time);
+    // hit-stop: a few frames of near-freeze when a blow lands
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      dt *= 0.08;
+    }
     // --- movement
     const dir = this.frozen ? new THREE.Vector3() : this.inputDir();
     const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft')) && dir.lengthSq() > 0 && this.stamina > 2;
@@ -1276,8 +1443,18 @@ export class OpenWorldStage implements Stage {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.facing += d * Math.min(1, dt * 12);
     }
-    // gravity
-    this.vel.y -= 26 * dt;
+    // gravity, or a gentle glide under the paraglider
+    if (this.gliding && (this.grounded || this.stamina <= 0)) this.gliding = false;
+    if (this.gliding) {
+      this.vel.y = Math.max(this.vel.y - 26 * dt, -2.4);
+      const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+      const steer = dir.lengthSq() > 0 ? dir : fwd;
+      this.vel.x += (steer.x * 10 - this.vel.x) * Math.min(1, dt * 2);
+      this.vel.z += (steer.z * 10 - this.vel.z) * Math.min(1, dt * 2);
+      this.stamina = Math.max(0, this.stamina - dt * 7);
+      this.staminaDelay = 0.6;
+    } else this.vel.y -= 26 * dt;
+    this.glider.visible = this.gliding;
     // uphill slows you down, water makes you wade
     const hHere = heightAt(this.pos.x, this.pos.z);
     const inWater = hHere < WATER_LEVEL - 0.2;
@@ -1298,6 +1475,7 @@ export class OpenWorldStage implements Stage {
       if (!this.grounded && this.vel.y < -12) {
         this.shake = 0.25;
         sfx('move');
+        this.puff(this.pos.x, ground, this.pos.z, 9, 2.2);
       }
       this.pos.y = ground;
       this.vel.y = 0;
@@ -1322,6 +1500,7 @@ export class OpenWorldStage implements Stage {
       if (this.stepT <= 0) {
         this.stepT = 0.32;
         sfx('step');
+        if (this.sprinting) this.puff(this.pos.x, this.pos.y, this.pos.z, 2, 0.6);
       }
     }
     if (this.strikeT > 0) this.strikeT -= dt;
@@ -1331,7 +1510,7 @@ export class OpenWorldStage implements Stage {
     if (this.rollT > 0) this.hero.play('roll');
     else if (this.hero.anim === 'strike') {
       /* finish strike */
-    } else if (!this.grounded) this.hero.play(this.vel.y > 0 ? 'jump' : 'fall');
+    } else if (!this.grounded) this.hero.play(this.vel.y > 0 && !this.gliding ? 'jump' : 'fall');
     else if (this.speed > 9) this.hero.play('sprint');
     else if (this.speed > 3.2) this.hero.play('run');
     else if (this.speed > 0.6) this.hero.play('walk');
@@ -1430,6 +1609,47 @@ export class OpenWorldStage implements Stage {
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = time;
     const bp = (this.barrier.material as THREE.ShaderMaterial).uniforms.power;
     bp.value += (1 - bp.value) * Math.min(1, dt * 2);
+
+    // --- Lost Pawns: spin, bob, and pick up on touch
+    for (const pw of this.pawns) {
+      if (pw.taken) continue;
+      if (Math.abs(pw.x - this.pos.x) + Math.abs(pw.z - this.pos.z) > 160) continue;
+      const m = pw.g.children[0];
+      m.rotation.y = time * 1.6;
+      m.position.y = 0.25 + Math.sin(time * 2.2 + pw.x) * 0.18;
+      if (Math.hypot(pw.x - this.pos.x, pw.z - this.pos.z) < 1.6 && Math.abs(pw.g.position.y - this.pos.y) < 3) {
+        pw.taken = true;
+        pw.g.visible = false;
+        this.puff(pw.x, pw.g.position.y, pw.z, 10, 1.4, '#ffe3a3');
+        sfx('relic');
+        this.cb.onPickup?.('pawn', pw.id);
+      }
+    }
+    // --- strike crescents and dust
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      const sl = this.slashes[i];
+      sl.life -= dt;
+      (sl.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, sl.life / 0.22) * 0.85;
+      sl.m.scale.setScalar(1 + (0.22 - sl.life) * 1.5);
+      if (sl.life <= 0) {
+        this.scene.remove(sl.m);
+        sl.m.geometry.dispose();
+        this.slashes.splice(i, 1);
+      }
+    }
+    for (let i = this.dust.length - 1; i >= 0; i--) {
+      const d = this.dust[i];
+      d.life -= dt;
+      d.m.position.addScaledVector(d.v, dt);
+      d.v.multiplyScalar(Math.pow(0.2, dt));
+      d.m.scale.setScalar(0.8 + (d.max - d.life) * 2.4);
+      (d.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, d.life / d.max) * 0.5;
+      if (d.life <= 0) {
+        this.scene.remove(d.m);
+        (d.m.material as THREE.Material).dispose();
+        this.dust.splice(i, 1);
+      }
+    }
 
     // --- shards
     for (let i = this.shards.length - 1; i >= 0; i--) {
@@ -1752,6 +1972,35 @@ export class OpenWorldStage implements Stage {
   dispose() {
     /* the open world lives for the whole session */
   }
+}
+
+/** Levy's paraglider: a canvas wing in Gotham colours on a light frame. */
+function buildGlider() {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshToonMaterial({ color: '#c42e4c', side: THREE.DoubleSide });
+  const trim = new THREE.MeshToonMaterial({ color: '#ffd166', side: THREE.DoubleSide });
+  const shape = new THREE.Shape();
+  shape.moveTo(-1.6, 0);
+  shape.quadraticCurveTo(0, 0.55, 1.6, 0);
+  shape.lineTo(1.2, -0.7);
+  shape.quadraticCurveTo(0, -0.35, -1.2, -0.7);
+  shape.closePath();
+  const wing = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), cloth);
+  wing.rotation.x = -Math.PI / 2 + 0.2;
+  wing.position.y = 2.75;
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 1.1), trim);
+  stripe.rotation.x = -Math.PI / 2 + 0.2;
+  stripe.position.set(0, 2.78, 0.3);
+  const poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.4, 5);
+  const poleMat = new THREE.MeshToonMaterial({ color: '#5a3a24' });
+  const pl = new THREE.Mesh(poleGeo, poleMat);
+  pl.position.set(-0.45, 2.1, 0.05);
+  pl.rotation.z = 0.35;
+  const pr = pl.clone();
+  pr.position.x = 0.45;
+  pr.rotation.z = -0.35;
+  g.add(wing, stripe, pl, pr);
+  return g;
 }
 
 export { REGIONS };

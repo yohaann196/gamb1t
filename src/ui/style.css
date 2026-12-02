@@ -1781,3 +1781,79 @@ body.cosmetic-font .phase-banner {
 .end-part2 b { color: #c77dff; }
 .title-features { margin-bottom: 54px; }
 .changelog[open] { background: rgba(12, 8, 22, 0.97); box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+
+/* ================================================================ title screen: key art (pass 1-4) */
+.title-screen { position: fixed; inset: 0; background: #07050c; transition: background 1.4s; overflow: hidden; }
+.title-screen.ready { background: transparent; }
+.title-art { position: absolute; inset: 0; pointer-events: none; --px: 0; --py: 0; }
+.ta-layer { position: absolute; inset: -3%; width: 106%; height: 106%; }
+.ta-crown { transform: translate(calc(var(--px) * -14px), calc(var(--py) * -8px)); mix-blend-mode: screen; animation: taBreath 7s ease-in-out infinite; }
+.ta-half-l { animation: taHalfL 8s ease-in-out infinite; }
+.ta-half-r { animation: taHalfR 8s ease-in-out infinite; }
+.ta-shard { transform-box: fill-box; transform-origin: center; animation: taShard 9s ease-in-out infinite; }
+.ta-shard.s2 { animation-delay: -2s; } .ta-shard.s3 { animation-delay: -4.5s; } .ta-shard.s4 { animation-delay: -6s; }
+.ta-rays { position: absolute; inset: -20%; background:
+  repeating-conic-gradient(from 200deg at 62% -6%, rgba(255, 214, 150, 0.16) 0deg 3deg, rgba(255, 214, 150, 0) 3deg 9deg);
+  mask-image: radial-gradient(ellipse at 62% 0%, #000 0%, transparent 62%); -webkit-mask-image: radial-gradient(ellipse at 62% 0%, #000 0%, transparent 62%);
+  mix-blend-mode: screen; animation: taRays 14s ease-in-out infinite; }
+.ta-mist { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; background: linear-gradient(180deg, rgba(40, 18, 50, 0) 0%, rgba(40, 18, 50, 0.28) 45%, rgba(12, 6, 20, 0.7) 100%); }
+.ta-cliff { transform: translate(calc(var(--px) * -30px), calc(var(--py) * -10px)); }
+.ta-branch { transform: translate(calc(var(--px) * -44px), calc(var(--py) * -16px)); animation: taBranch 6s ease-in-out infinite; transform-origin: 0 0; }
+.ta-coat { transform-box: fill-box; transform-origin: 0% 0%; animation: taCoat 1.3s ease-in-out infinite alternate; }
+.ta-grass { transform-box: fill-box; transform-origin: 50% 100%; animation: taGrass 2.2s ease-in-out infinite alternate; }
+.ta-particles { position: absolute; inset: 0; overflow: hidden; }
+.ta-particles .petal { position: absolute; top: -4%; width: 11px; height: 7px; border-radius: 70% 0 70% 0; background: linear-gradient(135deg, #ffd0e0, #ff8fb3); opacity: 0.85; animation-name: taPetal; animation-timing-function: linear; animation-iteration-count: infinite; }
+.ta-particles .ember { position: absolute; bottom: -3%; width: 4px; height: 4px; border-radius: 50%; background: #ffcf7a; box-shadow: 0 0 8px 2px rgba(255, 150, 60, 0.8); animation-name: taEmber; animation-timing-function: ease-out; animation-iteration-count: infinite; }
+.ta-vignette { position: absolute; inset: 0; background:
+  linear-gradient(90deg, rgba(6, 3, 12, 0.82) 0%, rgba(6, 3, 12, 0.5) 30%, rgba(6, 3, 12, 0) 56%),
+  radial-gradient(ellipse at 60% 45%, transparent 45%, rgba(4, 2, 8, 0.7) 100%); }
+@keyframes taBreath { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+@keyframes taHalfL { 0%, 100% { transform: translate(-6px, 0) rotate(-1deg); } 50% { transform: translate(-14px, 4px) rotate(-2.5deg); } }
+@keyframes taHalfR { 0%, 100% { transform: translate(6px, 0) rotate(1deg); } 50% { transform: translate(14px, -4px) rotate(2.5deg); } }
+@keyframes taShard { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(6px, -10px) rotate(140deg); } }
+@keyframes taRays { 0%, 100% { opacity: 0.55; transform: rotate(0deg); } 50% { opacity: 0.9; transform: rotate(2deg); } }
+@keyframes taBranch { 0%, 100% { rotate: 0deg; } 50% { rotate: 0.6deg; } }
+@keyframes taCoat { from { transform: skewY(0deg) scaleX(1); } to { transform: skewY(-5deg) scaleX(1.07); } }
+@keyframes taGrass { from { transform: rotate(-6deg); } to { transform: rotate(8deg); } }
+@keyframes taPetal { 0% { transform: translate(0, 0) rotate(0deg); } 100% { transform: translate(-34vw, 112vh) rotate(720deg); } }
+@keyframes taEmber { 0% { transform: translate(0, 0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate(-12vw, -105vh); opacity: 0; } }
+
+.title-logo { position: absolute; left: 6vw; top: 8vh; z-index: 2; pointer-events: none; animation: tlIn 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.title-logo h1 { margin: 0; font: 900 clamp(62px, 8.6vw, 128px) / 1 Cinzel, serif; letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #ffffff 0%, #fbeec8 40%, #c9963e 52%, #fff3cf 64%, #e9c77a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 #1b1224) drop-shadow(0 0 26px rgba(255, 200, 110, 0.45)); }
+.title-logo .tl-one { pointer-events: auto; cursor: default; font-family: Bangers, sans-serif; font-size: 1.1em; background: linear-gradient(180deg, #fff6c9, #ffd166 45%, #ff9a3d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tl-kanji { pointer-events: auto; cursor: default; font: 900 20px 'Noto Serif JP', serif; color: #ffd166; letter-spacing: 0.7em; margin: 0 0 6px 6px; text-shadow: 0 2px 0 #000; }
+.tl-sub { font: 700 clamp(15px, 1.7vw, 24px) Cinzel, serif; color: #f4ead5; letter-spacing: 0.32em; margin: 8px 0 0 6px; text-shadow: 0 2px 6px #000; }
+.tl-arc { font: 800 11px Inter, sans-serif; color: #ffd166; letter-spacing: 0.4em; margin: 10px 0 0 8px; opacity: 0.85; text-transform: uppercase; }
+@keyframes tlIn { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+
+.press-any { position: absolute; left: 6vw; top: 56vh; z-index: 2; font: 700 16px Cinzel, serif; letter-spacing: 0.5em; color: #f4ead5; text-transform: uppercase; padding-left: 6px; animation: pressAny 2.2s ease-in-out infinite, tlIn 1.4s 0.6s both; }
+.press-any::before, .press-any::after { content: ''; display: inline-block; width: 38px; height: 1px; background: linear-gradient(90deg, transparent, #ffd166); vertical-align: middle; margin: 0 14px 0 0; }
+.press-any::after { background: linear-gradient(90deg, #ffd166, transparent); margin: 0 0 0 0; }
+@keyframes pressAny { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+.title-menu { position: absolute; left: 6vw; top: 47vh; z-index: 2; display: flex; flex-direction: column; gap: 2px; min-width: 320px; }
+.tm-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; background: none; border: none; cursor: pointer; padding: 7px 0 7px 30px; text-align: left; color: rgba(244, 234, 213, 0.58); font: 700 clamp(18px, 1.9vw, 25px) Cinzel, serif; letter-spacing: 0.06em; text-shadow: 0 2px 6px #000; transition: color 0.18s, letter-spacing 0.25s, transform 0.25s; animation: tmIn 0.6s ease-out both; }
+.tm-item:nth-child(2) { animation-delay: 0.06s; } .tm-item:nth-child(3) { animation-delay: 0.12s; } .tm-item:nth-child(4) { animation-delay: 0.18s; } .tm-item:nth-child(5) { animation-delay: 0.24s; } .tm-item:nth-child(6) { animation-delay: 0.3s; }
+.tm-item.on { color: #fff; letter-spacing: 0.1em; transform: translateX(6px); text-shadow: 0 0 18px rgba(255, 209, 102, 0.6), 0 2px 6px #000; }
+.tm-item::after { content: ''; position: absolute; left: 30px; bottom: 3px; height: 2px; width: 0; background: linear-gradient(90deg, #ffd166, rgba(255, 209, 102, 0)); transition: width 0.3s; }
+.tm-item.on::after { width: 240px; }
+.tm-mark { position: absolute; left: 4px; top: 50%; translate: 0 -50%; font-size: 14px; color: #ffd166; opacity: 0; transform: scale(0.4) rotate(-90deg); transition: all 0.25s; text-shadow: 0 0 10px #ffd166; }
+.tm-item.on .tm-mark { opacity: 1; transform: none; }
+.tm-sub { font: 600 12px Inter, sans-serif; letter-spacing: 0.02em; color: #c9c3d8; margin-top: 1px; }
+.tm-item:not(.on) .tm-sub { opacity: 0.6; }
+@keyframes tmIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; } }
+.title-screen .title-foot { max-width: 380px; opacity: 0.9; }
+@media (max-width: 760px) {
+  .title-logo { left: 5vw; top: 5vh; } .title-menu, .press-any { left: 5vw; top: 40vh; } .ta-vignette { background: linear-gradient(90deg, rgba(6,3,12,0.85), rgba(6,3,12,0.4)); }
+  .title-screen .title-banner { position: absolute; top: auto; bottom: 120px; right: 16px; left: 16px; width: auto; }
+}
+@media (max-width: 900px) {
+  .title-screen .title-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; margin: 0; max-width: none; }
+  .title-screen .title-banner { position: absolute; left: 12px; right: 12px; bottom: 78px; top: auto; width: auto; margin: 0; padding: 8px 10px; }
+  .title-screen .tb-arc { display: none; }
+  .title-screen .title-menu { top: 31vh; }
+  .title-screen .press-any { top: 40vh; }
+  .title-screen .tm-item { padding: 5px 0 5px 28px; font-size: 19px; }
+}

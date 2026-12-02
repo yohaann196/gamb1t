@@ -1578,11 +1578,13 @@ export class OpenWorldStage implements Stage {
   }
 
   private updateAttract(dt: number, time: number) {
-    const a = time * 0.035 + 1.2;
-    const R = 175;
-    const target = new THREE.Vector3(0, 34, 0);
-    this.camera.position.set(Math.cos(a) * R, 70 + Math.sin(time * 0.05) * 8, Math.sin(a) * R);
-    this.camera.fov = 52;
+    // a slow, wide establishing shot across the realm, the Citadel small on the horizon
+    const a = time * 0.018 + 2.1;
+    const R = 340;
+    const target = new THREE.Vector3(Math.cos(a + 0.5) * 60, 22, Math.sin(a + 0.5) * 60);
+    this.camera.position.set(Math.cos(a) * R, 62 + Math.sin(time * 0.05) * 6, Math.sin(a) * R);
+    this.barrier.visible = false;
+    this.camera.fov = 46;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(target);
     this.hero.root.visible = false;

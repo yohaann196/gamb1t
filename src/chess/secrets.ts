@@ -75,7 +75,8 @@ function detect(log: Move[], after: Chess): SecretId[] {
   if (mate && n <= 16 && n > 4 && /^Qxf[27]#$/.test(m.san)) out.push('scholars_mate');
   if ((n === 3 && m.san === 'Ke2') || (n === 4 && m.san === 'Ke7')) out.push('bongcloud');
   // Botez: a queen was just captured and its owner cannot take a queen back
-  if (n <= 30 && m.captured === 'q' && !after.moves({ verbose: true }).some((x) => x.captured === 'q')) out.push('botez_gambit');
+  // (a queen trade is not a Botez: the previous move must not have taken a queen too)
+  if (n <= 30 && m.captured === 'q' && log[n - 2]?.captured !== 'q' && !after.moves({ verbose: true }).some((x) => x.captured === 'q')) out.push('botez_gambit');
   if (isVaticano(after, m.color)) out.push('il_vaticano');
   if (m.san.startsWith('Nxf7') && startsWith(h, 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5')) out.push('fried_liver');
   if (/=N\+?#?$/.test(m.san) && startsWith(h, 'd4 d5 c4 e5') && m.to === 'g1') out.push('laskers_trap');

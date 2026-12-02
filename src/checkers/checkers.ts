@@ -154,3 +154,19 @@ export function alienMove(b: Board, depth: number, rand: () => number = Math.ran
   }
   return best;
 }
+
+/** Best move for the human side (used by demos and the playthrough recorder). */
+export function playerBestMove(b: Board, depth: number): CMove | null {
+  const moves = legalMoves(b, 'p');
+  if (!moves.length) return null;
+  let best = moves[0];
+  let bestScore = Infinity;
+  for (const m of moves) {
+    const sc = search(applyMove(b, m), 'a', depth - 1, -Infinity, Infinity);
+    if (sc < bestScore) {
+      bestScore = sc;
+      best = m;
+    }
+  }
+  return best;
+}

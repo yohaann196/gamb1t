@@ -1,3 +1,4 @@
+import { musicLog } from './audio/audio';
 import { createRoot } from 'react-dom/client';
 import { preloadCharacters } from './render/character';
 import './ui/style.css';
@@ -22,4 +23,4 @@ window.addEventListener('beforeunload', () => {
 // boot the chess engine in the background
 setTimeout(() => warmEngine(), 500);
 // debug handle (dev & automated tests)
-(window as any).__gamb1t = { runtime, flow, world, store: useUI };
+(window as any).__gamb1t = { runtime, flow, world, store: useUI, audio: { musicLog } };

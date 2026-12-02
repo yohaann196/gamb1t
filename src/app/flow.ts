@@ -451,7 +451,7 @@ export function quitToTitle() {
   runtime.setStage(null);
 }
 
-function save() {
+export function save() {
   const s = A();
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
 }

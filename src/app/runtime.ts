@@ -20,6 +20,18 @@ class Runtime {
   inputBlocked = false;
   /** skip 3D rendering (e.g. while an opaque cutscene covers the screen) */
   renderPaused = false;
+  /** recording mode: the rAF loop idles and frames are stepped explicitly with step() */
+  manual = false;
+
+  /** Advance and render exactly one frame (used by the video recorder). */
+  step(dt: number, render = true) {
+    this.time += dt;
+    for (const t of this.tickers) t(dt, this.time);
+    if (this.stage && !this.renderPaused) {
+      this.stage.update(dt, this.time);
+      if (render) this.pipeline.render(this.time);
+    }
+  }
 
   init(canvas: HTMLCanvasElement) {
     if (this.started) return;
@@ -55,6 +67,11 @@ class Runtime {
     window.addEventListener('keyup', (e) => this.stage?.onKey?.(e, false));
     window.addEventListener('blur', () => this.stage?.onKey?.(new KeyboardEvent('keyup', { key: '*' }), false));
     const loop = () => {
+      if (this.manual) {
+        this.last = performance.now();
+        requestAnimationFrame(loop);
+        return;
+      }
       const now = performance.now();
       const raw = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;

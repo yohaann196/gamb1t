@@ -52,6 +52,10 @@ describe('secrets', () => {
     expect(play('Bg4', '4k3/8/8/8/1Bnn4/5B2/8/4K3 w - - 0 1')).not.toContain('il_vaticano');
     expect(play('Be4', '4k3/8/8/8/1Bnn4/5B2/8/4K3 w - - 0 1')).toContain('il_vaticano');
   });
+  it('a queen trade is not a Botez Gambit', () => {
+    expect(play('e4 e5 Qh5 Qh4 Qxh4')).toContain('botez_gambit');
+    expect(play('Qxd5 Rxd5', '3rk3/8/8/3q4/8/8/3Q4/4K3 w - - 0 1')).not.toContain('botez_gambit');
+  });
   it('quiet games stay quiet', () => {
     expect(play('d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3').size).toBe(0);
   });

@@ -5,7 +5,11 @@ import type { Relic } from '../data/relics';
 import type { MomentId } from '../chess/detectors';
 import type { PieceType } from '../core/types';
 import { Rng } from '../core/rng';
-import { ALIEN, AMBUSHES, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, ORBIT, PASSANT, SIGHTINGS, TWIST, type Gladiator, type Guard } from '../adventure/story';
+import { ALIEN, AMBUSHES, GLADIATORS, GRUDGES, GUARDS, grudgeLine, MOTHERSHIP, MOTIVE, ORBIT, PASSANT, SIGHTINGS, TWIST, type Gladiator, type Guard } from '../adventure/story';
+import { SECRETS } from '../chess/secrets';
+import { PEDDLERS } from '../adventure/peddlers';
+import { FAMOUS_GAMES } from '../adventure/famous';
+import { ENDINGS } from '../adventure/endings';
 import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
 import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
@@ -1698,4 +1702,102 @@ export function famousGameCutscene(hero: Actor, g: FamousGame): CutsceneScript {
       say(hero, 'smile', 'Chat, we are standing on history. Somebody clip this.', { bg: 'gold', duration: 2, chat: chatBurst('secret', 5) }),
     ],
   };
+}
+
+// ================================================================== the grand finale (100/100 trophies)
+
+const REALM_OF: Record<string, [PanelBg, string]> = {
+  nakamora: ['sakura', 'THE SAKURA ISLES'],
+  tahl: ['forest', 'THE DARK FOREST OF RIGA'],
+  fyscher: ['snowfield', 'FROSTFANG REACH'],
+  kasparoth: ['lava', 'THE EMBER PEAKS'],
+  karpoff: ['swamp', 'THE COILING MARSH'],
+  anandar: ['dunes', 'THE SUNSCORCH DUNES'],
+  mugnus: ['throne', 'THE SHATTERED CITADEL'],
+};
+
+/** Ten minutes: the whole of Story Arc Part 1, replayed as a victory lap. */
+export function grandFinaleCutscene(hero: Actor): CutsceneScript {
+  const P = passantA();
+  const W = alienActor;
+  const shots: Shot[] = [];
+  const add = (...x: Shot[]) => shots.push(...x);
+  // ---- opening
+  add(
+    { type: 'flash', color: '#ffd166', duration: 0.4 },
+    { type: 'title', text: 'ONE HUNDRED TROPHIES', sub: 'Every throne. Every secret. Every ending.', color: '#ffd166', bg: 'void', duration: 5, particles: 'sparkles', tint: '#ffd166' },
+    { type: 'scene', bg: 'throne', title: 'THE SIXTY-FOUR REMEMBERS', caption: 'Let the board replay how one streamer took everything.', piece: 'k', pieceColor: 'w', duration: 6, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+    say(hero, 'smile', 'Chat... we did it. All of it. Let me show you how we got here.', { bg: 'gold', duration: 5, particles: 'sparkles', chat: chatBurst('boss_win', 8) }),
+    // ---- the academy
+    { type: 'scene', bg: 'sunset', title: 'ASHES OF THE ACADEMY', caption: 'Where a ghost pawn taught a streamer to fight.', piece: 'p', pieceColor: 'w', duration: 6, particles: 'ash', transition: 'iris' },
+    say(P, 'smile', 'Six lessons. You fell asleep in two of them. You still passed. Barely.', { bg: 'aura', aura: PASSANT.color, duration: 5.5, particles: 'motes', tint: PASSANT.color }),
+    { type: 'silhouette', actor: a2(W, 'smirk'), text: '???', sub: 'A "perfectly normal" training partner', duration: 4 },
+  );
+  // ---- seven thrones
+  for (const id of BOSS_ORDER) {
+    const L = LEGEND_BY_ID[id];
+    const st = BOSS_STORY[id];
+    const B = legendAct(id);
+    const [bg, realm] = REALM_OF[id];
+    const guards = GUARDS[id] ?? [];
+    const line = st.intro.find((l) => l[0] === 'boss')?.[2] ?? L.lines.greet[0];
+    add(
+      { type: 'scene', bg, title: realm, caption: `${L.name}, ${L.title}`, duration: 6, particles: st.particles, tint: st.tint ?? L.color, transition: 'iris' },
+      ...(guards.length ? [{ type: 'lineup', actors: guards.map((g) => ({ portrait: g.spec, name: g.name, color: L.color, expr: 'angry' as Expression })), title: 'THE THRONE GUARDS', caption: guards.map((g) => g.name).join(' · '), duration: 5.5, transition: 'wipe' } as Shot] : []),
+      { type: 'silhouette', actor: a2(B, 'smirk'), text: L.name.toUpperCase(), sub: L.title, duration: 4.5 },
+      say(B, 'smirk', line, { bg: st.bg, aura: L.color, move: 'pull', duration: 6, particles: st.particles, tint: st.tint ?? L.color }),
+      { type: 'clash', left: a2(hero, 'shout'), right: a2(B, 'shout'), text: st.power, duration: 3 },
+      { type: 'flashback', text: st.memory, actor: a2(B, 'sad'), duration: 7, transition: 'ink' },
+      { type: 'slash', text: '決着', sub: `${L.name.toUpperCase()} DETHRONED`, duration: 3 },
+      say(B, 'smile', id === 'mugnus' ? 'It suits you. Someone is always coming for the crown. I hope you are ready.' : st.epiSpared, { bg: st.bg, duration: 7, particles: st.particles, tint: st.tint ?? L.color }),
+    );
+  }
+  // ---- the alien
+  add(
+    { type: 'scene', bg: 'storm', title: 'CLOSE ENCOUNTERS', caption: SIGHTINGS.map((x) => x.title).join(' · '), piece: 'n', pieceColor: 'w', duration: 6, particles: 'sparkles', tint: W.color, transition: 'iris' },
+    { type: 'shout', text: 'THE ALIEN GAMBIT', sub: '1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nf6 5.Ng5 6.Nxf7!?', actor: a2(W, 'shout'), bg: 'aura', duration: 5, particles: 'shards', tint: W.color },
+    say(W, 'shock', 'Gambit protocol complete. Returning to normal rating. Why is the board so big?', { bg: 'void', aura: W.color, duration: 6, chat: chatBurst('alien_drop', 8) }),
+    { type: 'scene', bg: 'storm', title: 'THE MOTHERSHIP', caption: 'Chess above the clouds.', piece: 'k', pieceColor: 'b', duration: 5.5, particles: 'sparkles', tint: W.color, transition: 'iris' },
+    { type: 'silhouette', actor: a2(W, 'smirk'), text: 'THE VOICE FROM THE SKY', sub: 'Witty Alien was behind everything.', duration: 5.5 },
+    say(W, 'smug', TWIST.alienReveal, { bg: 'void', aura: W.color, duration: 8, particles: 'motes', tint: W.color }),
+    { type: 'scene', bg: 'sunset', title: 'PLANET DRAUGHTONIA', caption: 'Where a chess war briefly became a game of checkers.', duration: 6, particles: 'sparkles', tint: '#c77dff', transition: 'iris' },
+    say(W, 'smile', ORBIT.redeemed, { bg: 'sky', aura: W.color, duration: 7, particles: 'sparkles', tint: W.color }),
+  );
+  // ---- the colosseum
+  add(
+    { type: 'lineup', actors: GLADIATORS.slice(0, 4).map((g) => ({ portrait: g.spec, name: g.name, color: '#ffd166', expr: 'smirk' as Expression })), title: 'THE COLOSSEUM', caption: GLADIATORS.slice(0, 4).map((g) => g.name).join(' · '), duration: 6, particles: 'sparkles', transition: 'wipe' },
+    { type: 'lineup', actors: GLADIATORS.slice(4).map((g) => ({ portrait: g.spec, name: g.name, color: '#ffd166', expr: 'smirk' as Expression })), title: 'EIGHT GLADIATORS', caption: GLADIATORS.slice(4).map((g) => g.name).join(' · '), duration: 6, particles: 'sparkles', transition: 'wipe' },
+    { type: 'shout', text: 'CHAMPION', sub: 'ARE YOU NOT ENTERTAINED', actor: a2(hero, 'shout'), bg: 'gold', duration: 4, particles: 'sparkles', tint: '#ffd166', chat: chatBurst('arena_win', 7) },
+  );
+  // ---- the merchants
+  add({ type: 'lineup', actors: PEDDLERS.map((p) => ({ portrait: p.spec, name: p.name, color: p.color, expr: 'smile' as Expression })), title: 'LEGENDS OF THE LORE', caption: 'Five merchants. Questionable business practices.', duration: 6.5, particles: 'sparkles', transition: 'iris' });
+  for (const p of PEDDLERS) add(say({ name: p.name, portrait: p.spec, color: p.color }, 'smile', p.greet[0], { bg: 'sparkle', aura: p.color, duration: 4.5, tint: p.color }));
+  // ---- secrets
+  add({ type: 'title', text: 'SECRETS OF THE SIXTY-FOUR', sub: 'Twelve tricks, traps and memes. You played every one.', color: '#ff70a6', bg: 'void', duration: 5, transition: 'flash' });
+  for (const x of SECRETS) add({ type: 'shout', text: x.name.toUpperCase(), sub: x.what, bg: 'aura', duration: 3.6, particles: 'sparkles', tint: x.color });
+  // ---- famous games
+  add({ type: 'title', text: 'ECHOES OF IMMORTAL GAMES', sub: 'The stones remembered. So did you.', color: '#e9c46a', bg: 'throne', duration: 5, transition: 'ink' });
+  for (const g of FAMOUS_GAMES) add({ type: 'flashback', text: `${g.title}. ${g.where}. ${g.move}. ${g.moral}`, piece: g.piece, duration: 6.5, transition: 'ink' });
+  // ---- endings
+  add({ type: 'title', text: 'SIX ENDINGS', sub: 'You saw them all.', color: '#9ad1ff', bg: 'void', duration: 4.5 });
+  for (const e of ENDINGS) add({ type: 'title', text: e.title.toUpperCase(), sub: `${e.n}. ${e.subtitle}`, color: e.color, bg: e.path === 'devourer' ? 'blood' : 'throne', duration: 4.2, transition: 'wipe' });
+  // ---- curtain call
+  add(
+    { type: 'lineup', actors: BOSS_ORDER.map((id) => L2(id, 'smile')), title: 'THE SEVEN', caption: 'Dethroned, every one.', duration: 7, particles: 'petals', transition: 'iris' },
+    { type: 'lineup', actors: [a2(hero, 'smile'), a2(P, 'smile'), a2(W, 'smile')], title: 'THE PARTY', caption: 'A streamer, a ghost pawn and an alien walk into a chess war...', duration: 7, particles: 'sparkles', transition: 'iris' },
+    say(P, 'smile', 'You brought en passant back from the dead. Holy hell, indeed. I will be at the shrine when you need me.', { bg: 'aura', aura: PASSANT.color, duration: 7, particles: 'motes', tint: PASSANT.color }),
+    say(W, 'smile', 'One hundred trophies. On my planet that makes you a minor deity. I have prepared a shelf. For your trophies. Not your king. Probably.', { bg: 'sky', aura: W.color, duration: 8, particles: 'sparkles', tint: W.color }),
+    say(hero, 'smile', 'Ladies and gentlemen, thank you for watching. Seven legends, one alien, one ghost pawn, and the longest stream of my life.', { bg: 'sunset', move: 'pull', duration: 8, particles: 'petals', chat: chatBurst('win', 9) }),
+    { type: 'title', text: 'STORY ARC · PART 1', sub: 'COMPLETE', color: '#ffd166', bg: 'gold', duration: 6, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
+    { type: 'scene', bg: 'void', title: 'MEANWHILE...', caption: 'Far beyond the ninth dimension, a much larger saucer turns toward the Sixty-Four.', duration: 6, particles: 'motes', transition: 'iris' },
+    { type: 'silhouette', actor: { portrait: ALIEN.spec, name: '???', color: '#9b5de5', expr: 'smirk' }, text: '???', sub: 'He plays the Bongcloud.', duration: 5 },
+    { type: 'title', text: 'PART 2', sub: 'COMING SOON', color: '#9b5de5', bg: 'void', duration: 6, transition: 'flash' },
+    { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Open source on GitHub. Come help build Part 2.', duration: 7, particles: 'petals', transition: 'iris' },
+  );
+  // stretch to exactly ten minutes
+  const timed = shots.filter((x) => (x as { duration?: number }).duration);
+  const total = timed.reduce((a, x) => a + (x as { duration: number }).duration, 0);
+  const k = 600 / total;
+  for (const x of timed) (x as { duration: number }).duration = +((x as { duration: number }).duration * k).toFixed(2);
+  return { id: 'grand-finale', accent: '#ffd166', shots };
 }

@@ -19,6 +19,8 @@ export type Modal =
   | { kind: 'saves' }
   | { kind: 'settings' }
   | { kind: 'codex' }
+  | { kind: 'trophies' }
+  | { kind: 'part1' }
   | { kind: 'defeat' };
 
 export interface Toast {

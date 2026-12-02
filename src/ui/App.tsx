@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ENDINGS, endingFor, recordEnding, seenEndings } from '../adventure/endings';
+import { checkTrophies } from '../data/trophies';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { LEGEND_BY_ID } from '../data/legends';
 import { useUI } from './store';
@@ -13,7 +14,7 @@ import { CutsceneOverlay } from './Cutscene';
 import { RaceHUD } from './RaceHUD';
 import { CheckersHUD } from './CheckersHUD';
 import { ChatPanel, QuipBubble } from './Chat';
-import { quitToTitle } from '../app/flow';
+import { quitToTitle, restartJourney } from '../app/flow';
 import { HERO } from '../adventure/state';
 import { Portrait } from './Portrait';
 import { deleteSave } from '../core/save';
@@ -73,6 +74,7 @@ function Ending() {
   const e = endingFor(adv);
   const [seen] = useState(() => {
     recordEnding(e.id);
+    checkTrophies(adv);
     return seenEndings();
   });
   const [credits, setCredits] = useState(false);
@@ -122,9 +124,13 @@ function Ending() {
           <Stat label="Colosseum rank" value={adv.arenaRank ?? 0} />
           <Stat label="Relics" value={adv.relics.length} />
         </div>
+        <div className="end-part2">
+          <b>STORY ARC · PART 1 COMPLETE.</b> Part 2 is coming soon. Collect all 100 trophies (title screen) to unlock the grand finale.
+        </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           <button className="btn big" onClick={() => setCredits(true)}>Credits</button>
-          <button className="btn gold big" onClick={() => { deleteSave('auto'); quitToTitle(); }}>Return to title</button>
+          <button className="btn big" onClick={() => { deleteSave('auto'); quitToTitle(); }}>Title screen</button>
+          <button className="btn gold big" onClick={() => restartJourney()}>↺ Restart</button>
         </div>
       </div>
       {credits && (

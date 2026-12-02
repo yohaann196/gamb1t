@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
+import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
 import {
-  bossChoice, buy, buyGood, startTraining, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
+  bossChoice, buy, buyGood, startTraining, playGrandFinale, restartJourney, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
 } from '../app/flow';
 import { LEGEND_BY_ID, LEGENDS } from '../data/legends';
 import { RELICS, relicEffects } from '../data/relics';
@@ -90,6 +91,10 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
           <SettingsBody />
         </div>
       );
+    case 'trophies':
+      return <TrophyRoom close={close} />;
+    case 'part1':
+      return <PartOneComplete close={close} />;
     case 'codex':
       return (
         <div className="modal panel" style={{ width: 900 }}>
@@ -712,6 +717,7 @@ function Collection({ adv }: { adv: AdventureState }) {
     const s = useUI.getState().adv!;
     s.cosmetics = { ...s.cosmetics, [slot]: id };
     sfx('good');
+    unlockTrophy('equip');
     refreshLook();
     useUI.getState().bump();
   };
@@ -803,6 +809,92 @@ function QuestsView({ adv }: { adv: AdventureState }) {
             </>
           );
         })()}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- trophies
+
+function TrophyRoom({ close }: { close: () => void }) {
+  const have = new Set(earnedTrophies());
+  const groups = [...new Set(TROPHIES.map((t) => t.group))];
+  const all = have.size >= TROPHIES.length;
+  return (
+    <div className="modal panel trophy-room" style={{ width: 980, maxWidth: '96vw' }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <div className="tr-head">
+        <div className="tr-cup">🏆</div>
+        <div style={{ flex: 1 }}>
+          <h2 style={{ margin: 0 }}>Trophy Room</h2>
+          <div className="muted" style={{ fontSize: 13 }}>Earned across every journey on this device. Some hide on the title screen itself.</div>
+          <div className="tr-bar">
+            <div style={{ width: `${have.size}%` }} />
+            <span>
+              {have.size} / {TROPHIES.length}
+            </span>
+          </div>
+        </div>
+      </div>
+      {all ? (
+        <button className="btn gold big tr-claim" onClick={() => void playGrandFinale()}>
+          👑 Claim the Crown of a Hundred
+        </button>
+      ) : (
+        <div className="tr-goal">Earn all 100 to unlock the grand finale of Story Arc Part 1.</div>
+      )}
+      <div className="scroll-col" style={{ maxHeight: '58vh' }}>
+        {groups.map((g) => {
+          const list = TROPHIES.filter((t) => t.group === g);
+          return (
+            <div key={g}>
+              <h3 className="sec">
+                {g} <span className="muted">{list.filter((t) => have.has(t.id)).length}/{list.length}</span>
+              </h3>
+              <div className="tr-grid">
+                {list.map((t) => {
+                  const got = have.has(t.id);
+                  return (
+                    <div key={t.id} className={`tr-card ${got ? 'got' : ''}`} title={got || !t.secret ? t.desc : 'A secret trophy'}>
+                      <div className="tr-icon">{got ? t.icon : t.secret ? '?' : t.icon}</div>
+                      <div>
+                        <div className="tr-name">{got || !t.secret ? t.name : '???'}</div>
+                        <div className="tr-desc">{got || !t.secret ? t.desc : 'Secret. Keep exploring.'}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PartOneComplete({ close }: { close: () => void }) {
+  return (
+    <div className="modal panel part1" style={{ width: 600, textAlign: 'center' }}>
+      <div className="p1-k">STORY ARC · PART 1</div>
+      <h1 className="p1-title">COMPLETE</h1>
+      <p style={{ lineHeight: 1.6 }}>
+        One hundred trophies. Seven thrones, one alien, a planet of checkers, and every secret of the Sixty-Four. You did all of it.
+      </p>
+      <div className="p1-soon">Part 2 is coming soon.</div>
+      <p className="muted" style={{ fontSize: 13 }}>
+        Want to help build it? GAMB1T is open source:{' '}
+        <a href="https://github.com/yohaann196/gamb1t" target="_blank" rel="noreferrer">
+          github.com/yohaann196/gamb1t
+        </a>
+      </p>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 14 }}>
+        <button className="btn big" onClick={close}>
+          Back
+        </button>
+        <button className="btn gold big" onClick={() => restartJourney()}>
+          ↺ Restart
+        </button>
       </div>
     </div>
   );

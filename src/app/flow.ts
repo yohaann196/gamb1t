@@ -11,6 +11,12 @@ import { CheckersSession } from '../checkers/session';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { TRAINING, trainingTarget } from '../adventure/training';
 import { FAMOUS_BY_ID } from '../adventure/famous';
+import { checkTrophies, onTrophy, unlockTrophy } from '../data/trophies';
+
+onTrophy((t, n) => {
+  ui().toast(`🏆 Trophy ${n}/100: ${t.name}`, 'relic');
+  sfx('relic');
+});
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -19,7 +25,7 @@ import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
-import { loadGame, saveGame } from '../core/save';
+import { deleteSave, loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
@@ -28,7 +34,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, 
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, famousGameCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, famousGameCutscene, grandFinaleCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -325,6 +331,7 @@ async function graduate() {
   trainingTimer = null;
   addGold(60);
   chatReact('win', 4);
+  unlockTrophy('graduate');
   await playCutscene(graduationCutscene(heroActor()));
   if (world) playMusic(regionAt(world.pos.x, world.pos.z).id);
   ui().toast('Training complete! Your Quest log (Tab) shows everything the realm has to offer.', 'relic');
@@ -451,9 +458,26 @@ export function quitToTitle() {
   runtime.setStage(null);
 }
 
+/** Start over from the beginning (trophies and endings seen are kept). */
+export function restartJourney() {
+  deleteSave('auto');
+  quitToTitle();
+  ui().set({ screen: 'newgame' });
+}
+
+/** All one hundred trophies: the ten-minute grand finale of Story Arc Part 1. */
+export async function playGrandFinale() {
+  ui().set({ modal: null, modalStack: [] });
+  playMusic('ending');
+  await playCutscene(grandFinaleCutscene(heroActor()));
+  playMusic('title');
+  ui().openModal({ kind: 'part1' });
+}
+
 export function save() {
   const s = A();
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
+  checkTrophies(s);
 }
 
 let lastAmbush = 0;
@@ -848,6 +872,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       session.persona.script = undefined;
       info.opponentRating = 400;
       chatReact('alien_drop', 6);
+      unlockTrophy('alien-drop');
       await playCutscene(alienDropCutscene(heroActor()));
       ui().toast('Witty Alien is now rated 400. Gambit protocol complete.', 'relic');
       bump();
@@ -958,6 +983,7 @@ async function onMoment(m: MomentEvent) {
   if (m.id === 'en_passant' && m.by === 'player') {
     chatReact('en_passant');
     if (battle.superPassant) {
+      unlockTrophy('holy-hell');
       await playCutscene(holyHellCutscene(heroActor()));
       battle.session.freezeEnemy(3, 2);
       battle.session.ki = Math.min(100, battle.session.ki + 30);
@@ -1230,6 +1256,7 @@ async function checkersPhase(session: BattleSession, chessStage: BattleStage) {
   ui().set({ screen: 'battle' });
   await playCutscene(checkersOutroCutscene(heroActor(), result));
   if (result === 'win') {
+    unlockTrophy('checkers-win');
     session.removeEnemyPieces(2);
     session.ki = Math.min(100, session.ki + 40);
     window.dispatchEvent(new CustomEvent('gamb1t-energy', { detail: { delta: 40, why: 'Checkers champion' } }));
@@ -1261,6 +1288,7 @@ async function wittyAmbush() {
     intro: ambushIntroCutscene(heroActor(), i),
     onWin: async () => {
       s.ambushes = i + 1;
+      unlockTrophy('ambush');
       await playCutscene(ambushOutroCutscene(heroActor(), i, true));
       ui().openModal({ kind: 'reward', title: 'Ambush repelled', lines: [`+${addGold(45)} gold`, ...(lastOutcome?.lines ?? [])], color: ALIEN.color });
     },
@@ -1698,6 +1726,7 @@ export function buyGood(peddlerId: string, goodId: string) {
   }
   s.gold -= g.price;
   sfx('good');
+  unlockTrophy('buy-good');
   chatReact('cosmetic', 2);
   save();
   bump();

@@ -112,6 +112,11 @@ describe('cutscene scripts', () => {
     valid(S.alienGambitCutscene(hero));
     valid(S.wittyTwistCutscene(hero));
     valid(S.trainingIntroCutscene(hero));
+    const fin = S.grandFinaleCutscene(hero);
+    valid(fin);
+    const secs = fin.shots.reduce((a, x) => a + ((x as { duration?: number }).duration ?? 0), 0);
+    expect(secs).toBeGreaterThan(595);
+    expect(secs).toBeLessThan(605);
     for (const g of FAMOUS_GAMES) valid(S.famousGameCutscene(hero, g));
     valid(S.trainingStepCutscene(hero, 0, 'Find Your Feet', 'Walk.'));
     valid(S.wittyCameoCutscene(hero));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Stage } from './stage';
-import { buildSky, SKY_PRESETS } from './sky';
-import { NO_INK_LAYER, toon } from './toon';
+import { buildHorizonRing, buildSky, SKY_PRESETS } from './sky';
+import { NO_INK_LAYER, terrainMaterial, toon } from './toon';
 import { Character } from './character';
 import { HERO_LOOK, legendLook, lookFromPortrait } from './looks';
 import { GLADIATORS, GUARD_BY_ID } from '../adventure/story';
@@ -9,7 +9,7 @@ import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { TRAINING, trainingTarget } from '../adventure/training';
 import { buildPeddler } from './adventureModels';
 import { OUTFITS } from '../data/cosmetics';
-import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
+import { treeGeometry, rockGeometry, mountainGeometry, reedGeometry, cactusGeometry } from './models';
 import {
   beacon, buildArena, buildBarrier, buildColosseum, buildPassantWisp, buildUFO, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
   darkTreeGeometry, flowerGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
@@ -77,6 +77,7 @@ export class OpenWorldStage implements Stage {
   private state: AdventureState;
   cb: OpenWorldCallbacks;
   private sky = buildSky(SKY_PRESETS.day, 900);
+  private horizon = buildHorizonRing(820);
   private sun = new THREE.DirectionalLight('#fff1d6', 1.9);
   private hemi = new THREE.HemisphereLight('#d8ecff', '#4a3f35', 0.9);
   private hero: Character;
@@ -117,9 +118,11 @@ export class OpenWorldStage implements Stage {
 
   // camera
   yaw = Math.PI;
-  pitch = 0.32;
-  private dist = 6.2;
-  private distGoal = 6.2;
+  pitch = 0.2;
+  private dist = 4.7;
+  private distGoal = 4.7;
+  /** seconds since the player last turned the camera (it drifts back behind Levy while running) */
+  private lookIdle = 0;
   private camPos = new THREE.Vector3();
   private shake = 0;
   private dragging = false;
@@ -132,7 +135,7 @@ export class OpenWorldStage implements Stage {
     const w = getWorld();
     this.scene.background = new THREE.Color('#9fd3ff');
     this.scene.fog = new THREE.Fog('#cfe7ff', 80, 420);
-    this.scene.add(this.sky, this.hemi);
+    this.scene.add(this.sky, this.horizon, this.hemi);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -246,7 +249,7 @@ export class OpenWorldStage implements Stage {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, toon('#ffffff', { vertexColors: true, key: 'terrain-ow' }));
+    const mesh = new THREE.Mesh(geo, terrainMaterial());
     mesh.receiveShadow = true;
     this.scene.add(mesh);
   }
@@ -347,7 +350,7 @@ export class OpenWorldStage implements Stage {
       sakura: { geo: sakuraTreeGeometry(), mats: [], wind: 0.05, collide: 0.5 },
       dark: { geo: darkTreeGeometry(), mats: [], wind: 0.03, collide: 0.6 },
       rock: { geo: rockGeometry(), mats: [], collide: 0.9 },
-      peak: { geo: peakGeometry(true), mats: [], collide: 3 },
+      peak: { geo: mountainGeometry(3), mats: [], collide: 3 },
       reed: { geo: reedGeometry(), mats: [], wind: 0.25, noInk: true },
       cactus: { geo: cactusGeometry(), mats: [], collide: 0.4 },
       mushroom: { geo: mushroomGeometry(), mats: [], noInk: true },
@@ -423,7 +426,7 @@ export class OpenWorldStage implements Stage {
     }
     for (const [name, set] of Object.entries(sets)) {
       if (!set.mats.length) continue;
-      const mat = set.wind ? windMaterial(set.wind) : toon('#ffffff', { vertexColors: true, key: 'vc' });
+      const mat = set.wind ? windMaterial(set.wind) : name === 'peak' ? terrainMaterial() : toon('#ffffff', { vertexColors: true, key: 'vc' });
       if (set.wind) this.windMats.push(mat);
       const im = new THREE.InstancedMesh(set.geo, mat, set.mats.length);
       set.mats.forEach((mm, i) => im.setMatrixAt(i, mm));
@@ -929,11 +932,12 @@ export class OpenWorldStage implements Stage {
       const k = locked ? 0.0024 : 0.005;
       this.yaw -= e.movementX * k;
       this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k, -0.3, 0.95);
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.lookIdle = 0;
     }
   }
 
   onWheel(e: WheelEvent) {
-    this.distGoal = THREE.MathUtils.clamp(this.distGoal * (1 + Math.sign(e.deltaY) * 0.1), 3.2, 14);
+    this.distGoal = THREE.MathUtils.clamp(this.distGoal * (1 + Math.sign(e.deltaY) * 0.1), 2.8, 14);
   }
 
   onActivate() {
@@ -1010,7 +1014,9 @@ export class OpenWorldStage implements Stage {
   private desiredCam() {
     const head = this.pos.clone().add(new THREE.Vector3(0, 1.75, 0));
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.dist);
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.55);
+    // over the right shoulder, like God of War: Levy sits left of centre
+    const shoulder = THREE.MathUtils.clamp(0.95 - (this.dist - 4.7) * 0.08, 0.4, 0.95);
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(shoulder);
     const p = head.clone().add(off).add(right);
     // pull the camera in front of trees and rocks between it and the hero
     const dir = p.clone().sub(head);
@@ -1345,7 +1351,15 @@ export class OpenWorldStage implements Stage {
     const fovGoal = this.sprinting ? 70 : this.rollT > 0 ? 66 : 60;
     this.camera.fov += (fovGoal - this.camera.fov) * Math.min(1, dt * 5);
     this.camera.updateProjectionMatrix();
-    const look = this.pos.clone().add(new THREE.Vector3(0, 1.55, 0)).add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.55));
+    const look = this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)).add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(0.95));
+    // the camera eases back behind Levy while he runs and you are not steering it
+    this.lookIdle += dt;
+    if (this.lookIdle > 1.6 && this.speed > 3 && !this.frozen && !this.cine) {
+      let d = this.facing + Math.PI - this.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.yaw += d * Math.min(1, dt * 0.9);
+      this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 0.6);
+    }
     if (this.shake > 0.01) {
       this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, 0));
       this.shake *= Math.pow(0.01, dt);
@@ -1382,6 +1396,8 @@ export class OpenWorldStage implements Stage {
     this.fogColor.lerp(this.fogTarget, Math.min(1, dt * 1.5));
     (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
     (this.scene.background as THREE.Color).copy(this.fogColor);
+    this.horizon.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.horizon.setFog(this.fogColor);
     const fogRange: Record<string, [number, number]> = { meadow: [90, 460], sakura: [80, 420], forest: [25, 200], snow: [60, 340], volcano: [50, 300], marsh: [20, 190], desert: [90, 480], citadel: [60, 360] };
     const [fn, ff] = fogRange[reg.id];
     const f = this.scene.fog as THREE.Fog;
@@ -1590,6 +1606,8 @@ export class OpenWorldStage implements Stage {
     this.hero.root.visible = false;
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);
+    this.horizon.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.horizon.setFog(this.fogColor);
     this.sun.position.copy(target).add(tmp.set(40, 90, 25));
     this.sun.target.position.copy(target);
     const sc = this.sun.shadow.camera;

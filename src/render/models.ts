@@ -73,6 +73,48 @@ export function peakGeometry(snow: boolean) {
   return mergeColored([[base, '#857a70'], [cap, snow ? '#ffffff' : '#ece9e4'], [side, '#776c63']]);
 }
 
+/**
+ * A proper mountain for the open world: many segments, a ragged ridge line
+ * from layered noise, rock bands and a jagged snow cap (vertex coloured).
+ */
+export function mountainGeometry(seed = 1) {
+  const g = new THREE.ConeGeometry(0.5, 0.9, 40, 18).translate(0, 0.45, 0);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const rock = new THREE.Color('#857a70');
+  const dark = new THREE.Color('#5f564f');
+  const snow = new THREE.Color('#f4f7fb');
+  const c = new THREE.Color();
+  const h = (a: number, b: number) => {
+    const x = Math.sin(a * 12.9898 + b * 78.233 + seed * 3.1) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const a = Math.atan2(z, x);
+    const t = y / 0.9; // 0 at the foot, 1 at the tip
+    // ridges: layered angular waves, stronger towards the middle of the slope
+    const ridge = 0.16 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 7 + seed * 2.3) + 0.05 * Math.sin(a * 13 + y * 9) + 0.04 * (h(Math.round(a * 6), Math.round(y * 14)) - 0.5);
+    const k = 1 + ridge * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    pos.setX(i, x * k);
+    pos.setZ(i, z * k);
+    // a lopsided, broken summit
+    if (t > 0.82) pos.setY(i, y - (h(Math.round(a * 4), 3) * 0.06) * (t - 0.82) * 5);
+    const capLine = 0.6 + 0.08 * Math.sin(a * 5 + seed) + 0.05 * Math.sin(a * 11);
+    c.copy(rock).lerp(dark, 0.5 + 0.5 * Math.sin(y * 30 + a * 2));
+    if (t > capLine) c.copy(snow);
+    else if (t > capLine - 0.06) c.lerp(snow, 0.5);
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 export function reedGeometry() {
   const parts: [THREE.BufferGeometry, string][] = [];
   for (let i = 0; i < 4; i++) {

@@ -16,6 +16,14 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 - **The twist.** The Witty Alien drops by three times, plays the real Alien Gambit and turns out to be the true final boss. You also play a game of checkers on his home planet in the middle of that fight.
 - **Six endings.** Three paths (Peacemaker, Champion, Devourer) × the Witty Alien's fate. The ending screen tells you which one you got and how many of the six you have seen.
 
+### Exploration (Zelda / God of War / Wukong style)
+- **Over-the-shoulder camera** with lock-on (F) and a recentre key (C).
+- **Hearts and stamina:** heart containers, a stamina wheel, sprint, dodge rolls and a **paraglider** (Space in mid-air).
+- **Combat feel:** telegraphed enemy wind-ups, **perfect dodges** with slow motion, slash trails and hit-stop.
+- **40 Lost Pawns** hidden five to a realm; every eight you return grow a new heart. Breakable pots hide gold.
+- **A living world:** painterly terrain, ridged mountains, sun-lit clouds, a **day/night cycle**, birds and fireflies, an ambient soundscape and per-realm colour grading.
+- **Souls-style fog gates** at every throne, shrine light pillars and fast travel, a parchment map, and a photo mode (P).
+
 ### Side content
 - **Colosseum** puzzle races against eight gladiators who keep pace with your score.
 - **Five wandering lore merchants**, from the Turk to the Knook.
@@ -29,13 +37,16 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 
 | World | |
 |---|---|
-| WASD | move |
+| WASD | move (Shift: sprint) |
 | Mouse / right-drag | look |
 | Click | strike |
-| Space | jump |
-| Q / Ctrl / right-click | dodge |
+| Space | jump; again in mid-air to glide |
+| Q / Ctrl / right-click | dodge (during a red wind-up: perfect dodge) |
+| F | lock on |
+| C | camera behind Levy |
 | E | interact |
-| R | elixir |
+| R | healing gourd |
+| P | photo mode |
 | M | map |
 | J / Tab | journal |
 | Esc | menu |
@@ -55,7 +66,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` type-checks and produces a static site in `dist/`. `npm test` runs the Vitest suite.
+`npm run build` type-checks and produces a static site in `dist/`. `npm test` runs the Vitest suite, and `npm run smoke:world` (with the dev server running) plays through the open world in a headless browser.
 
 ## Project layout
 

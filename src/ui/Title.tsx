@@ -12,13 +12,14 @@ import { playMusic, sfx, unlockAudio } from '../audio/audio';
 const REPO_URL = 'https://github.com/yohaann196/gamb1t';
 const TRAILER_URL = `${REPO_URL}/blob/main/media/v1-beta-trailer-1.mp4`;
 const CHANGELOG = [
+  'Open-world overhaul: over-the-shoulder camera, painterly terrain, real mountains, sun-lit skies',
+  'Day and night, birds and fireflies, a living soundscape and per-realm colour',
+  'Zelda hearts, stamina wheel, paraglider, lock-on and perfect dodges',
+  '40 Lost Pawns (every 8 is a new heart), breakable pots, fog gates, photo mode',
+  "Boss health bars, checkmate finishers, live opponent clocks",
   'Real soundtrack: 25 tracks, a theme for every realm',
-  'Witty Alien: the real Alien Gambit, the twist and the true final boss',
-  'Checkers on Planet Draughtonia, mid-boss-fight',
-  'Colosseum puzzle races against eight gladiators',
-  'Five wandering lore merchants and twelve chess secrets',
+  'Witty Alien, the Alien Gambit and a planet of checkers',
   'Six endings, 100 trophies and a training ground',
-  'Troop injuries removed; rivals are no longer polite',
 ];
 const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
 

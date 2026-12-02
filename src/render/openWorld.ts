@@ -944,9 +944,10 @@ export class OpenWorldStage implements Stage {
       const bx = base[i * 3];
       const t = base[i * 3 + 2]; // 0 at the neck, 1 at the tail
       // back (-z) and up with speed, down at rest; a travelling wave along it
-      const back = -t * (0.25 + 0.95 * lift);
-      const down = -t * (0.85 - 0.75 * lift);
-      const wave = Math.sin(time * (6 + sp * 10) - t * 6) * 0.12 * t * (0.3 + sp);
+      // at rest it hangs off the shoulders and away from the back, swaying a little
+      const back = -0.1 - t * (0.42 + 0.8 * lift);
+      const down = -t * (0.7 - 0.62 * lift);
+      const wave = Math.sin(time * (2.2 + sp * 13) - t * 6) * (0.05 + 0.12 * sp) * t;
       pos.setXYZ(i, bx + wave * 0.6, down + Math.cos(time * 9 - t * 5) * 0.05 * t * sp, back + wave * 0.2);
     }
     pos.needsUpdate = true;
@@ -2345,7 +2346,7 @@ function buildFogGate(animated: { mat: THREE.ShaderMaterial }[]) {
 /** Levy's long red scarf (animated in updateScarf). */
 function buildScarf() {
   const seg = 12;
-  const w = 0.16;
+  const w = 0.12;
   const positions: number[] = [];
   const base: number[] = [];
   const idx: number[] = [];
@@ -2366,7 +2367,8 @@ function buildScarf() {
   geo.userData.base = new Float32Array(base);
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: '#c42e4c', side: THREE.DoubleSide, gradientMap: undefined }));
-  m.position.set(0, 1.42, -0.14);
+  m.position.set(0.08, 1.45, -0.16);
+  m.scale.set(1, 1, 0.85);
   m.castShadow = true;
   m.frustumCulled = false;
   return m;

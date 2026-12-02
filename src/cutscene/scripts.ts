@@ -5,7 +5,7 @@ import type { Relic } from '../data/relics';
 import type { MomentId } from '../chess/detectors';
 import type { PieceType } from '../core/types';
 import { Rng } from '../core/rng';
-import { ALIEN, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, PASSANT, SIGHTINGS, type Gladiator, type Guard } from '../adventure/story';
+import { ALIEN, AMBUSHES, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, ORBIT, PASSANT, SIGHTINGS, TWIST, type Gladiator, type Guard } from '../adventure/story';
 import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
 import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
@@ -662,6 +662,12 @@ export interface EndingCast {
   absorbed: string[];
   /** Witty Alien joined the party */
   alien?: boolean;
+  /** how the true final battle ended */
+  witty?: 'redeemed' | 'caged';
+  /** Champion of the Colosseum */
+  champion?: boolean;
+  /** chess secrets found / total */
+  secrets?: [number, number];
 }
 
 export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'champion', cast: EndingCast = { spared: [], absorbed: [] }): CutsceneScript {
@@ -686,13 +692,25 @@ export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'c
     for (const id of cast.absorbed.slice(0, 2)) if (BOSS_STORY[id]?.epiAbsorbed) shots.push({ type: 'flashback', text: BOSS_STORY[id].epiAbsorbed, actor: L2(id, 'sad'), duration: 3.2, transition: 'ink' });
   }
   shots.push({ type: 'flashback', text: PASSANT.epilogue, actor: { portrait: PASSANT.spec, name: PASSANT.name, color: PASSANT.color, expr: 'smile' }, duration: 4.2, transition: 'ink' });
-  if (cast.alien) shots.push(say({ name: ALIEN.name, portrait: ALIEN.spec, color: ALIEN.color }, 'smile', 'Documentary complete. Title: "The Human Who Dethroned Everyone." Rated five stars on my planet. Which is the only planet that matters.', { bg: 'sky', aura: ALIEN.color, duration: 4, particles: 'sparkles', tint: ALIEN.color }));
+  if (cast.witty === 'redeemed') shots.push({ type: 'flashback', text: 'Witty Alien returned four hundred kings to four hundred worlds. Then he came back, because the Sixty-Four had the best chat in the galaxy. He co-streams on Thursdays.', actor: { portrait: ALIEN.spec, name: ALIEN.name, color: ALIEN.color, expr: 'smile' }, duration: 4, transition: 'ink' });
+  if (cast.witty === 'caged') shots.push({ type: 'flashback', text: 'Witty Alien orbits the far side of the moon in his own saucer, on autopilot. Some nights he sends a single message down to the board: "Caro-Kann?"', actor: { portrait: ALIEN.spec, name: ALIEN.name, color: ALIEN.color, expr: 'sad' }, duration: 4, transition: 'ink' });
+  if (cast.champion) shots.push({ type: 'scene', bg: 'dunes', title: 'CHAMPION OF THE COLOSSEUM', caption: 'Eight gladiators fell. The crowd still chants your name on puzzle night.', duration: 3, particles: 'sparkles', tint: '#ffd166', transition: 'wipe' });
+  if (cast.secrets && cast.secrets[0] > 0) shots.push({ type: 'scene', bg: 'board', title: `SECRETS OF THE SIXTY-FOUR: ${cast.secrets[0]}/${cast.secrets[1]}`, caption: cast.secrets[0] >= cast.secrets[1] ? 'Every trap, every meme, every legend. You know all of chess history.' : 'Some secrets of the board remain undiscovered...', duration: 3, particles: 'motes', transition: 'wipe' });
+  if (cast.alien && !cast.witty) shots.push(say({ name: ALIEN.name, portrait: ALIEN.spec, color: ALIEN.color }, 'smile', 'Documentary complete. Title: "The Human Who Dethroned Everyone." Rated five stars on my planet. Which is the only planet that matters.', { bg: 'sky', aura: ALIEN.color, duration: 4, particles: 'sparkles', tint: ALIEN.color }));
   shots.push({ type: 'lineup', actors: ['capablanqua', 'morphey', 'polgara', 'alekhin', 'yifang'].map((id) => L2(id, 'smile')), title: 'AND THE WANDERERS OF THE BOARD', caption: 'Who still challenge every traveller to one more game.', duration: 3.4, particles: 'sparkles', transition: 'wipe' });
   shots.push(
     say(hero, kind === 'devourer' ? 'smug' : 'smile', 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', { bg: kind === 'devourer' ? 'blood' : 'sunset', move: 'pull', duration: 4, particles: kind === 'devourer' ? 'embers' : 'petals', transition: 'wipe' }),
     { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4.2, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
     { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Thank you for playing.', duration: 3.6, particles: 'petals', transition: 'iris' },
   );
+  if (cast.witty) {
+    // post-credits
+    shots.push(
+      { type: 'scene', bg: 'void', title: 'MEANWHILE...', caption: 'Somewhere far beyond the ninth dimension.', duration: 2.6, particles: 'motes', transition: 'iris' },
+      { type: 'silhouette', actor: { portrait: ALIEN.spec, name: '???', color: '#9b5de5', expr: 'smirk' }, text: '???', sub: 'A larger saucer. A longer shelf.', duration: 2.6 },
+      { type: 'title', text: 'TO BE CONTINUED?', sub: 'Witty had a big brother. He plays the Bongcloud.', color: '#9b5de5', bg: 'void', duration: 3.4, transition: 'flash' },
+    );
+  }
   return { id: `ending-${kind}`, accent: '#ffd166', shots };
 }
 
@@ -1400,6 +1418,146 @@ export function holyHellCutscene(hero: Actor): CutsceneScript {
       { type: 'shout', text: 'HOLY HELL', sub: 'THEIR ARMY IS FROZEN · +30 ENERGY', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: PASSANT.color, chat: chatBurst('en_passant', 9) },
       say(legendAct('mugnus'), 'shock', 'That move is ILLEGAL. I outlawed it. I OUTLAWED it!', { bg: 'throne', crop: 'face', shake: 10, duration: 2.2, transition: 'cut' }),
       say(hero, 'smirk', 'Google it.', { bg: 'gold', duration: 1.6 }),
+    ],
+  };
+}
+
+// ================================================================== Witty: the twist, ambushes, orbit, checkers
+
+export function wittyTwistCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  const M = legendAct('mugnus');
+  const P = passantA();
+  return {
+    id: 'witty-twist',
+    accent: A.color,
+    shots: [
+      say(M, 'sad', TWIST.mugnusDying, { bg: 'throne', aura: '#9ad1ff', move: 'pull', duration: 4, particles: 'ash' }),
+      say(hero, 'shock', TWIST.hero, { bg: 'tone', crop: 'eyes', duration: 2.6, transition: 'cut' }),
+      { type: 'flash', color: A.color, duration: 0.3 },
+      { type: 'scene', bg: 'storm', title: 'A GREEN LIGHT OVER THE CITADEL', caption: 'The reforged Crown rises into a tractor beam.', piece: 'k', pieceColor: 'w', duration: 3, particles: 'sparkles', tint: A.color, transition: 'iris' },
+      { type: 'silhouette', actor: a2(A, 'smirk'), text: 'WITTY ALIEN', sub: 'The voice from the sky', duration: 2.6 },
+      say(A, 'smug', TWIST.alienArrive, { bg: 'void', aura: A.color, move: 'push', duration: 4, particles: 'motes', tint: A.color, chat: chatBurst('twist', 8) }),
+      say(A, 'smirk', TWIST.alienReveal, { bg: 'void', aura: A.color, glow: '#eaffd9', move: 'pull', duration: 4.4, particles: 'motes', tint: A.color }),
+      { type: 'lineup', actors: BOSS_ORDER.map((id) => L2(id, 'sad')), silhouette: true, title: 'THE SHELF OF KINGS', caption: TWIST.shelf, duration: 4, particles: 'ash', transition: 'ink' },
+      say(hero, 'angry', TWIST.heroBetrayed, { bg: 'blood', shake: 10, duration: 3, transition: 'flash' }),
+      say(A, 'smile', TWIST.alienFriend, { bg: 'void', duration: 2.8 }),
+      say(P, 'grit', TWIST.passant, { bg: 'aura', aura: PASSANT.color, duration: 3.6, particles: 'shards', tint: PASSANT.color }),
+      say(hero, 'determined', TWIST.vow, { bg: 'sunset', crop: 'face', glow: hero.color, move: 'push', duration: 3, particles: 'embers' }),
+      { type: 'title', text: 'THE TRUE FINAL BOSS', sub: 'Follow the beam at the edge of the Citadel. Witty Alien waits in orbit.', color: A.color, bg: 'void', duration: 3.4, particles: 'sparkles', tint: A.color, transition: 'flash' },
+    ],
+  };
+}
+
+export function ambushIntroCutscene(hero: Actor, i: number): CutsceneScript {
+  const A = alienActor;
+  const X = AMBUSHES[i % AMBUSHES.length];
+  return {
+    id: 'witty-ambush',
+    accent: A.color,
+    shots: [
+      { type: 'impact', text: '奇襲', sub: 'ALIEN AMBUSH', duration: 1 },
+      say(A, 'smug', X.intro, { bg: 'speed', aura: A.color, move: 'push', duration: 3, particles: 'sparkles', tint: A.color, chat: chatBurst('alien', 5) }),
+      say(hero, i % 2 ? 'grit' : 'shock', ['Witty, I am in the MIDDLE of something!', 'Again?! Okay, fine. One game.', 'Do you ever sleep?'][i % 3], { bg: 'tone', duration: 1.8, transition: 'cut' }),
+      { type: 'clash', left: a2(hero, 'shout'), right: a2(A, 'shout'), text: '襲撃', duration: 1.4 },
+    ],
+  };
+}
+
+export function ambushOutroCutscene(hero: Actor, i: number, won: boolean): CutsceneScript {
+  const A = alienActor;
+  const X = AMBUSHES[i % AMBUSHES.length];
+  return {
+    id: 'witty-ambush-out',
+    accent: A.color,
+    shots: won
+      ? [{ type: 'slash', text: '撃退', sub: 'AMBUSH REPELLED', duration: 1.2 }, say(A, 'sad', X.win, { bg: 'void', aura: A.color, duration: 2.6, chat: chatBurst('win', 4) })]
+      : [{ type: 'impact', text: '敗北', sub: 'BEAMED', duration: 1 }, say(A, 'smug', X.loss, { bg: 'void', duration: 2.4, chat: chatBurst('loss', 4) })],
+  };
+}
+
+export function orbitIntroCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'orbit',
+    accent: A.color,
+    shots: [
+      { type: 'scene', bg: 'void', title: 'ORBIT', caption: 'Above the Sixty-Four, a chessboard floats among the stars.', piece: 'k', pieceColor: 'w', duration: 3, particles: 'motes', tint: A.color, transition: 'iris' },
+      say(A, 'smug', ORBIT.intro, { bg: 'void', aura: A.color, move: 'pull', duration: 3.8, particles: 'motes', tint: A.color }),
+      talk(hero, 'angry', ORBIT.reply, 'left', A, 'smug', 'blood'),
+      talk(A, 'smirk', ORBIT.alienAnswer, 'right', hero, 'determined', 'void'),
+      { type: 'panels', layout: 'quad', duration: 2.6, shake: 5, panels: [
+        { portrait: hero.portrait, expr: 'determined', crop: 'eyes', bg: 'speed', glow: hero.color },
+        { portrait: A.portrait, expr: 'smirk', crop: 'eyes', bg: 'aura', bgColor: A.color },
+        { piece: 'k', pieceColor: 'w', bg: 'gold', sfx: '王' },
+        { portrait: PASSANT.spec, expr: 'shout', crop: 'face', bg: 'aura', bgColor: PASSANT.color, sfx: '!' },
+      ] },
+      { type: 'clash', left: a2(hero, 'shout'), right: a2(A, 'shout'), text: '最終決戦', duration: 2 },
+      { type: 'board', mode: 'orbit', duration: 1.6, caption: 'The true final battle' },
+    ],
+  };
+}
+
+export function orbitOutroCutscene(hero: Actor, won: boolean): CutsceneScript {
+  const A = alienActor;
+  if (!won) return { id: 'orbit-out', accent: A.color, shots: [{ type: 'impact', text: '敗北', sub: 'ONE MORE KING FOR THE SHELF', duration: 1.2 }, say(A, 'smug', ORBIT.loss, { bg: 'void', duration: 3, chat: chatBurst('loss', 5) })] };
+  return {
+    id: 'orbit-out',
+    accent: A.color,
+    shots: [
+      { type: 'slash', text: '決着', sub: 'THE ALIEN FALLS', duration: 1.6 },
+      say(A, 'sad', ORBIT.win, { bg: 'void', aura: A.color, move: 'pull', duration: 4, particles: 'ash', tint: A.color, chat: chatBurst('boss_win', 8) }),
+      { type: 'lineup', actors: BOSS_ORDER.map((id) => L2(id, 'smile')), title: 'THE KINGS RETURN', caption: 'The shelf is empty. Every king goes home.', duration: 3.6, particles: 'sparkles', transition: 'iris' },
+    ],
+  };
+}
+
+export function wittyFateCutscene(hero: Actor, fate: 'redeemed' | 'caged'): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: `witty-${fate}`,
+    accent: A.color,
+    shots:
+      fate === 'redeemed'
+        ? [
+            say(hero, 'smile', 'You were the best co-host I ever had. Even if you were also the villain.', { bg: 'sunset', duration: 2.8 }),
+            say(A, 'smile', ORBIT.redeemed, { bg: 'sky', aura: A.color, duration: 3.6, particles: 'sparkles', tint: A.color, chat: chatBurst('alien', 6) }),
+            { type: 'shout', text: '和解', sub: 'WITTY ALIEN IS REDEEMED', actor: a2(A, 'smile'), bg: 'gold', duration: 2, particles: 'sparkles', tint: A.color },
+          ]
+        : [
+            say(hero, 'grit', 'You lied to everyone. The Seven, Passant, chat. Me. Into the saucer, Witty. Autopilot. Far side of the moon.', { bg: 'storm', duration: 3.2 }),
+            say(A, 'sad', ORBIT.caged, { bg: 'void', aura: A.color, duration: 3.4, particles: 'motes', tint: A.color, chat: chatBurst('absorb', 5) }),
+            { type: 'shout', text: '封印', sub: 'WITTY ALIEN IS SEALED AWAY', actor: a2(A, 'sad'), bg: 'void', duration: 2, particles: 'ash', tint: A.color },
+          ],
+  };
+}
+
+export function checkersIntroCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'checkers-in',
+    accent: '#c77dff',
+    shots: [
+      say(A, 'shout', ORBIT.checkersIntro, { bg: 'aura', aura: A.color, move: 'push', shake: 8, duration: 4, particles: 'sparkles', tint: A.color }),
+      { type: 'flash', color: A.color, duration: 0.35 },
+      { type: 'scene', bg: 'void', title: 'PLANET DRAUGHTONIA', caption: 'Violet dunes. Crystal spires. Two moons. Twelve discs a side.', duration: 3, particles: 'sparkles', tint: '#c77dff', transition: 'iris' },
+      say(hero, 'shock', ORBIT.checkersHero, { bg: 'tone', crop: 'face', duration: 2.6, chat: chatBurst('checkers', 7) }),
+      { type: 'title', text: 'CHECKERS', sub: 'Jumps are compulsory. Reach the far side to crown a king. Take or block every disc to win.', color: '#c77dff', bg: 'void', duration: 3.2 },
+    ],
+  };
+}
+
+export function checkersOutroCutscene(hero: Actor, result: 'win' | 'loss' | 'draw'): CutsceneScript {
+  const A = alienActor;
+  const win = result === 'win';
+  return {
+    id: 'checkers-out',
+    accent: '#c77dff',
+    shots: [
+      { type: win ? 'slash' : 'impact', text: win ? '王手' : '敗北', sub: win ? 'CHECKERS CHAMPION · HIS ARMY LOSES TWO PIECES · +40 ENERGY' : result === 'draw' ? 'A DRAW ON DRAUGHTONIA · BACK TO CHESS' : 'HIS ARMY IS REINFORCED', duration: 1.6 },
+      say(A, win ? 'shock' : 'smug', win ? ORBIT.checkersWin : result === 'draw' ? 'A draw? On my planet that means we both get a snack. No snack for you. Back to chess!' : ORBIT.checkersLoss, { bg: 'void', aura: A.color, duration: 3, chat: chatBurst('checkers', 5) }),
+      { type: 'flash', color: A.color, duration: 0.3 },
+      { type: 'board', mode: 'orbit', duration: 1.4, caption: 'Back to chess' },
     ],
   };
 }

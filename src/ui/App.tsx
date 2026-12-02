@@ -8,6 +8,7 @@ import { BattleHUD } from './BattleHUD';
 import { PuzzleHUD } from './PuzzleHUD';
 import { CutsceneOverlay } from './Cutscene';
 import { RaceHUD } from './RaceHUD';
+import { CheckersHUD } from './CheckersHUD';
 import { ChatPanel, QuipBubble } from './Chat';
 import { quitToTitle } from '../app/flow';
 import { HERO } from '../adventure/state';
@@ -43,6 +44,7 @@ export function App() {
       {screen === 'battle' && <BattleHUD />}
       {screen === 'puzzle' && <PuzzleHUD />}
       {screen === 'race' && <RaceHUD />}
+      {screen === 'checkers' && <CheckersHUD />}
       {screen === 'ending' && <Ending />}
       <Modals />
       <ChatPanel />

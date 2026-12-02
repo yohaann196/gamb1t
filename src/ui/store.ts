@@ -4,7 +4,7 @@ import { loadSettings, storeSettings, type Settings } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import type { AdventureState } from '../adventure/state';
 
-export type Screen = 'title' | 'newgame' | 'world' | 'battle' | 'puzzle' | 'race' | 'dungeon' | 'ending';
+export type Screen = 'title' | 'newgame' | 'world' | 'battle' | 'puzzle' | 'race' | 'checkers' | 'dungeon' | 'ending';
 
 export type Modal =
   | { kind: 'prefight'; battle: BattleInfo }

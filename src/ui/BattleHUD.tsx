@@ -161,7 +161,7 @@ export function BattleHUD() {
   for (let i = 0; i < session.sanHistory.length; i += 2) moves.push(session.sanHistory.slice(i, i + 2));
   const boss = info.kind === 'boss' || info.kind === 'final';
   const phases = info.phases.length;
-  const accent = opp?.color ?? '#ff5d73';
+  const accent = opp?.color ?? info.opponentColor ?? '#ff5d73';
 
   return (
     <>

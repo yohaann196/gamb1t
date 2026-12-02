@@ -133,6 +133,12 @@ export interface AdventureState {
   cosmetics: Record<CosmeticSlot, string>;
   /** Witty Alien questline: sightings won (0-3), 4 = mothership beaten, he's your companion */
   alien: number;
+  /** the post-Mugnus twist has happened (Witty Alien stole the Crown) */
+  twist?: boolean;
+  /** how the true final battle ended for Witty */
+  wittyFate?: 'redeemed' | 'caged';
+  /** random Witty ambushes fought */
+  ambushes?: number;
   /** quest pinned to the HUD tracker */
   tracked?: string;
   /** consumable goods bought from the wandering merchants */

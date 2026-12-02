@@ -714,6 +714,8 @@ export class OpenWorldStage implements Stage {
 
   /** Is this UFO sighting the one Witty Alien is waiting at? */
   ufoAvailable(e: WorldEntity, state: AdventureState) {
+    // after the twist only the orbital beam remains, until Witty is dealt with
+    if (state.twist) return e.data === '3' && !state.wittyFate;
     const thrones = Object.keys(state.bosses).length;
     return thrones >= 1 && (state.alien ?? 0) < 4 && e.data === String(state.alien ?? 0);
   }
@@ -722,7 +724,7 @@ export class OpenWorldStage implements Stage {
 
   /** Witty Alien's little saucer, following GothamChess around. */
   private updateCompanion(dt: number, time: number) {
-    const on = (this.state.alien ?? 0) >= 4;
+    const on = (this.state.alien ?? 0) >= 4 && (!this.state.twist || this.state.wittyFate === 'redeemed');
     if (on && !this.companion) {
       this.companion = buildUFO(0.28, false);
       this.companion.position.copy(this.pos).add(new THREE.Vector3(1.5, 3.2, 1.5));
@@ -1433,6 +1435,7 @@ export class OpenWorldStage implements Stage {
         return gd ? `Challenge ${gd.name}, ${gd.title}` : '';
       }
       case 'ufo':
+        if (this.state.twist) return 'Step into the beam: chase Witty Alien into orbit';
         return e.data === '3' ? 'Step into the tractor beam: board the mothership' : 'Investigate the strange lights';
       case 'colosseum': {
         const r = this.state.arenaRank ?? 0;

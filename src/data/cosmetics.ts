@@ -83,6 +83,8 @@ export const BOARD_SKINS: Record<string, { light: string; dark: string; frame: s
   'board-obsidian': { light: '#5a4a4a', dark: '#1a0f0f', frame: '#0a0505', emissive: '#3a0a00' },
   'board-neon': { light: '#2a2a4a', dark: '#14142a', frame: '#ff4d6d', emissive: '#ff4d6d' },
   'board-alien': { light: '#d8ffd0', dark: '#2f6b3a', frame: '#1b2b22', emissive: '#3aff5a' },
+  /** Planet Draughtonia's checkerboard (not collectable) */
+  'board-draughtonia': { light: '#efe3ff', dark: '#4b2a7a', frame: '#1e0f33', emissive: '#2a0f4a' },
 };
 
 /** Piece body colours (white side, black side) for each piece skin. */

@@ -486,6 +486,39 @@ export class BattleSession {
     this.emit();
   }
 
+  /** Apply a boss effect right now (scripted events such as the Checkers Planet). */
+  applyNow(e: PhaseEffect) {
+    this.applyEffect(e);
+    this.boardRev++;
+    this.emit();
+  }
+
+  /** Knock out up to `count` of the enemy's best pieces (never the king or queen). */
+  removeEnemyPieces(count: number): string[] {
+    const out: string[] = [];
+    const cands: Square[] = [];
+    for (const row of this.chess.board()) for (const p of row) if (p && p.color === this.enemy && p.type !== 'k' && p.type !== 'q') cands.push(p.square);
+    cands.sort((a, b) => VAL[this.chess.get(b)!.type] - VAL[this.chess.get(a)!.type]);
+    for (const sq of cands) {
+      if (out.length >= count) break;
+      const type = this.chess.get(sq)!.type;
+      const trial = new Chess(this.chess.fen());
+      trial.remove(sq);
+      const fen = this.fixCastling(trial.fen());
+      if (!this.legalAfterPlacement(fen, this.chess.turn())) continue;
+      this.chess = new Chess(fen);
+      const slot = this.slots[sq]?.split(':')[1];
+      if (slot && slot !== 'heights' && slot !== 'summon') this.lost[this.enemy].push(slot);
+      this.capturedPieces[this.enemy].push(type);
+      delete this.slots[sq];
+      this.frozen.delete(sq);
+      out.push(sq);
+    }
+    this.boardRev++;
+    this.emit();
+    return out;
+  }
+
   /** Cancel some of the current phase's effects (they will not be applied). */
   breakEffects(kinds: string[]) {
     for (const k of kinds) this.broken.add(k);

@@ -3,10 +3,11 @@ import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
 import { OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
-import { ALIEN, ALIEN_QUIPS, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
+import { ALIEN, ALIEN_QUIPS, ORBIT_PHASE_ONE, ORBIT_PHASES, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
 import { FORMATS, type FormatId } from '../chess/formats';
 import { wittyScript, isCaroKann } from '../chess/alien';
-import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
+import { SECRET_BY_ID, SECRETS, type SecretId } from '../chess/secrets';
+import { CheckersSession } from '../checkers/session';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -23,7 +24,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -44,6 +45,7 @@ import {
 let world: OpenWorldStage | null = null;
 let dungeon: { stage: DungeonStage; entity: WorldEntity } | null = null;
 export let battle: { session: BattleSession; stage: BattleStage; info: BattleInfo; superPassant?: boolean; outcome?: { result: SessionResult; lines: string[] } } | null = null;
+export let checkers: { session: CheckersSession; stage: BattleStage; done: (r: 'win' | 'loss' | 'draw') => void } | null = null;
 export let puzzle: { session: PuzzleSession; stage: BattleStage; title: string; subtitle: string; enemy: { name: string; spec: ReturnType<typeof npcSpec> | null; piece?: PieceType } | null; onDone: (solved: boolean) => void } | null = null;
 let cutsceneResolve: (() => void) | null = null;
 let playClock = 0;
@@ -315,9 +317,17 @@ function save() {
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
 }
 
+let lastAmbush = 0;
 function enterRegion(id: BiomeId) {
   const s = A();
   const r = REGION_BY_ID[id];
+  // the "annoying secondary boss": after the mothership, Witty sometimes drops in
+  if ((s.alien ?? 0) >= 4 && !s.twist && s.visited.includes(id) && Date.now() - lastAmbush > 240000 && Math.random() < 0.3) {
+    lastAmbush = Date.now();
+    setTimeout(() => {
+      if (ui().screen === 'world' && !ui().cutscene && !ui().modal) void wittyAmbush();
+    }, 1500);
+  }
   ui().set({ regionName: r.name });
   if (ui().screen === 'world') playMusic(r.music);
   // never mark a realm as visited while another scene covers it, so its intro is not lost
@@ -656,6 +666,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (p.sky) stage.setSkyPreset(p.sky);
     playMusic(idx >= 1 ? 'battle' : 'tense');
     if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx, oppLegend!.id, idx === info.phases.length - 1));
+    else if (opts.alien) await playCutscene(phaseCutscene(foeActor(info), p.name, p.line, idx, undefined, idx === info.phases.length - 1));
+    if (opts.alien && p.name === 'Planet of Checkers') await checkersPhase(session, stage);
     if (oppLegend?.id === 'mugnus' && p.name === 'En Passant Is Illegal') {
       await playCutscene(passantFinaleCutscene(heroActor()));
       session.ki = Math.min(100, session.ki + 50);
@@ -968,6 +980,7 @@ async function startGuard(e: WorldEntity) {
 async function startSighting(e: WorldEntity) {
   const s = A();
   const i = +e.data;
+  if (s.twist) return i === 3 && !s.wittyFate ? startOrbit(e) : freezeWorld(false);
   if (i !== (s.alien ?? 0)) return freezeWorld(false);
   const mothership = i === 3;
   if (firstTime(`ufo-stage-${i}`))
@@ -1007,6 +1020,121 @@ async function startSighting(e: WorldEntity) {
     },
     onLoss: async () => {
       await playCutscene(mothership ? mothershipOutroCutscene(heroActor(), false) : sightingOutroCutscene(heroActor(), i, false));
+    },
+  });
+}
+
+/** The true final boss: Witty Alien in orbit. */
+async function startOrbit(e: WorldEntity) {
+  const s = A();
+  if (firstTime('orbit-beam'))
+    await playCutscene({
+      id: 'orbit-beam',
+      accent: ALIEN.color,
+      shots: [{ type: 'world', focus: e.id, move: 'rise', duration: 3, text: 'The beam pulls you up, past the clouds, past the sky...', transition: 'iris' }],
+    });
+  const info = baseInfo('final', 'plains', 'orbit', Math.max(s.rating + 220, bossRating(s, 'mugnus') - 40), ALIEN.name, null);
+  info.playerColor = 'b';
+  info.opponentPortrait = ALIEN.spec;
+  info.opponentColor = ALIEN.color;
+  setFormat(info, 'final');
+  info.phaseOne = ORBIT_PHASE_ONE;
+  info.phases = ORBIT_PHASES.map((p) => ({ ...p, effects: p.effects.map((x) => ({ ...x })) })) as any;
+  info.notes.push('!The true final battle. Phase III takes you to Planet Draughtonia for a game of checkers.');
+  info.notes.push('Witty plays White. Phase I is the Alien Gambit itself.');
+  fight(info, {
+    final: true,
+    theme: 'sky',
+    alien: true,
+    intro: orbitIntroCutscene(heroActor()),
+    onWin: async () => {
+      await playCutscene(orbitOutroCutscene(heroActor(), true));
+      const fate = (s.alien ?? 0) >= 4 ? 'redeemed' : 'caged';
+      s.wittyFate = fate;
+      await playCutscene(wittyFateCutscene(heroActor(), fate));
+      world?.refresh(s);
+      return finale();
+    },
+    onLoss: async () => {
+      await playCutscene(orbitOutroCutscene(heroActor(), false));
+    },
+  });
+}
+
+/** Phase III of the orbit battle: a full game of checkers on Witty's home planet. */
+async function checkersPhase(session: BattleSession, chessStage: BattleStage) {
+  const s = A();
+  await playCutscene(checkersIntroCutscene(heroActor()));
+  ui().set({ holdClock: true });
+  const depth = { squire: 2, knight: 3, lord: 4, grandmaster: 5, legend: 6 }[s.difficulty as string] ?? 4;
+  const cs = new CheckersSession(depth);
+  const stage = new BattleStage({ terrain: 'plains', whiteColor: HERO.color, blackColor: ALIEN.color, orientation: 'w', seed: 64, theme: 'planet', boardSkin: 'board-draughtonia' });
+  stage.setCheckers(cs.board);
+  cs.onAnimate = (m) =>
+    new Promise((res) => {
+      sfx(m.caps.length ? 'capture' : 'move');
+      stage.animateCheckers(m, () => res());
+    });
+  cs.onEvent = (kind, side) => {
+    if (kind === 'crown') {
+      sfx('promote');
+      ui().toast(side === 'p' ? 'KINGED! Your disc can now move backwards.' : 'Witty crowned a king!', side === 'p' ? 'relic' : 'bad');
+      chatReact('checkers', 3);
+    } else if (kind === 'multi') {
+      impactFrame(0.7);
+      chatReact('checkers', 3);
+    }
+  };
+  const result = await new Promise<'win' | 'loss' | 'draw'>((resolve) => {
+    checkers = { session: cs, stage, done: resolve };
+    runtime.setStage(stage);
+    ui().set({ screen: 'checkers' });
+    playMusic('battle');
+    setTimeout(() => cs.start(), 600);
+  });
+  checkers = null;
+  runtime.setStage(chessStage);
+  stage.dispose();
+  ui().set({ screen: 'battle' });
+  await playCutscene(checkersOutroCutscene(heroActor(), result));
+  if (result === 'win') {
+    session.removeEnemyPieces(2);
+    session.ki = Math.min(100, session.ki + 40);
+    window.dispatchEvent(new CustomEvent('gamb1t-energy', { detail: { delta: 40, why: 'Checkers champion' } }));
+  } else if (result === 'loss') session.applyNow({ kind: 'restore', count: 2 });
+  chessStage.setPosition(session.fen);
+  ui().set({ holdClock: false });
+  playMusic('battle');
+}
+
+/** Called by the checkers result panel. */
+export function leaveCheckers() {
+  const c = checkers;
+  if (c?.session.result) c.done(c.session.result);
+}
+
+/** After the mothership (and before the twist), Witty pops up now and then for a quick game. */
+async function wittyAmbush() {
+  const s = A();
+  const i = s.ambushes ?? 0;
+  freezeWorld(true);
+  const info = baseInfo('duel', 'plains', `ambush-${i}`, Math.max(300, s.rating + 40), ALIEN.name, null);
+  info.playerColor = 'b';
+  info.opponentPortrait = ALIEN.spec;
+  info.opponentColor = ALIEN.color;
+  setFormat(info, 'blitz');
+  info.notes.push('!Witty Alien ambush! He plays White, 1.e4, and he is still hoping for a Caro-Kann.');
+  fight(info, {
+    alien: true,
+    intro: ambushIntroCutscene(heroActor(), i),
+    onWin: async () => {
+      s.ambushes = i + 1;
+      await playCutscene(ambushOutroCutscene(heroActor(), i, true));
+      ui().openModal({ kind: 'reward', title: 'Ambush repelled', lines: [`+${addGold(45)} gold`, ...(lastOutcome?.lines ?? [])], color: ALIEN.color });
+    },
+    onLoss: async () => {
+      s.ambushes = i + 1;
+      await playCutscene(ambushOutroCutscene(heroActor(), i, false));
     },
   });
 }
@@ -1212,6 +1340,18 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
 
 async function finale() {
   const s = A();
+  if (!s.twist) {
+    // Mugnus falls... and the real villain shows up
+    s.twist = true;
+    chatReact('twist', 8);
+    await playCutscene(wittyTwistCutscene(heroActor()));
+    s.tracked = 'orbit';
+    world?.refresh(s);
+    save();
+    ui().toast('Witty Alien has stolen the Crown. Follow the green beam at the edge of the Citadel.', 'relic');
+    freezeWorld(false);
+    return;
+  }
   const choices = Object.entries(s.bosses).filter(([id]) => id !== 'mugnus').map(([, c]) => c);
   const kind = choices.every((c) => c === 'spared') ? 'peacemaker' : choices.every((c) => c === 'absorbed') ? 'devourer' : 'champion';
   s.ending = kind;
@@ -1220,6 +1360,9 @@ async function finale() {
     spared: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'spared').map(([id]) => id),
     absorbed: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'absorbed').map(([id]) => id),
     alien: (s.alien ?? 0) >= 4,
+    witty: s.wittyFate,
+    champion: (s.arenaRank ?? 0) >= GLADIATORS.length,
+    secrets: [(s.secrets ?? []).length, SECRETS.length] as [number, number],
   };
   await playCutscene(endingCutscene(heroActor(), kind, cast));
   ui().set({ screen: 'ending' });
@@ -1405,3 +1548,6 @@ export function warmEngine() {
 }
 
 export { useUI, RELIC_BY_ID };
+
+/** test hook: run the end-of-story sequence */
+export const __finale = () => finale();

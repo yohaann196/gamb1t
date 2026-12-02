@@ -420,3 +420,46 @@ export const ALIEN_QUIPS: Record<string, string[]> = {
   win: ['W. That is what your chat says, yes? W.', 'Excellent. I am adding this to my documentary.'],
   idle: ['Did you know on my planet the knight moves in a straight line? Boring planet.', 'I have been to 400 planets and you are the only species that invented the Bongcloud. Respect.', 'Should I abduct a merchant? For discounts?'],
 };
+
+// ================================================================== the twist: Witty was behind everything
+
+export const TWIST = {
+  mugnusDying: 'You fool. You think we broke the Crown because we were greedy? A voice from the sky promised each of us the whole board. Green light. Always green light.',
+  hero: 'Green light...? No. No no no. Chat, tell me it is not who I think it is.',
+  alienArrive: 'Thank you, Gotham! Truly. Seven kings, seven shards, all gathered into one shiny Crown. I could never have collected them myself. I am terrible at chess.',
+  alienReveal: 'I whispered to the Seven. I told each of them the others were plotting. They shattered the Crown fighting over it. And you, my favourite human, put it back together. For me.',
+  shelf: 'It goes on the shelf. Next to the other kings. Every world I visit, I take its king. Yours will be my favourite.',
+  heroBetrayed: 'Everything. The sightings. The mothership. The "air support." You were scouting me the whole time?!',
+  alienFriend: 'I did enjoy the commentary. That part was real. Mostly. Okay, maybe fifty percent.',
+  passant: 'I knew that light. It was there the night en passant was outlawed. He wrote the law, Gotham. Not the Seven. HIM.',
+  vow: 'Then I am going up there. Seven legends, one alien. Let us finish the stream.',
+};
+
+export const AMBUSHES = [
+  { intro: 'SURPRISE! Did you miss me? Do not answer, I can read your eval bar. Quick game. Very quick. I have a planet to run.', win: 'Ow. My pride. I will be back. With a better gambit. Probably the same gambit.', loss: 'And THAT is why they call me the Ninth Dimension\'s finest. Ciao, human!' },
+  { intro: 'Beep boop, it is me again. I was in the neighbourhood. I am always in the neighbourhood. Play me.', win: 'Fine. FINE. You win this round. My saucer needs a polish anyway.', loss: 'Another human added to my documentary. Chapter title: "Too Slow."' },
+  { intro: 'Ha! You thought I was gone? I was hiding in a cloud. That cloud. Okay, a different cloud. Let us play!', win: 'You are getting better. That is bad for me. Good for you. Mostly bad for me.', loss: 'Victory! I shall celebrate by doing a little hover. *hovers*' },
+];
+
+export const ORBIT = {
+  intro: 'Welcome to orbit, Gotham. Look at my shelf. Kings from four hundred worlds. And today, a king from the Sixty-Four.',
+  reply: 'You manipulated seven legends into a war, outlawed en passant, and made me your delivery boy. I am taking that Crown back.',
+  alienAnswer: 'Then play me. Five phases. Everything I have learned from your planet... and some things I learned from mine.',
+  win: 'I... lost. To a human. In orbit. Fine. Take the Crown. Take the kings. I will tell the other planets you are not to be messed with.',
+  loss: 'Your king looks wonderful on the shelf. Right between a squid king and a king who was mostly a rock. Try again, Gotham.',
+  checkersIntro: 'PHASE THREE! On my home planet, we do not play your silly "chess". We play the superior game. Welcome to Planet Draughtonia. We play... CHECKERS.',
+  checkersHero: 'Checkers?! Witty, I have played chess for twenty years. I have played checkers for twenty minutes!',
+  checkersWin: 'You beat me at CHECKERS? On my own planet?! I am going back to chess. Chess is safer.',
+  checkersLoss: 'King me! King me! I am the king! Back to chess, human. My army has been... reinforced.',
+  redeemed: 'You know... the commentary really was real. All of it. Maybe I do not need a shelf. Maybe I need a co-streamer.',
+  caged: 'You are putting ME in MY OWN saucer? On autopilot? To the far side of the moon? ...Okay, that is actually very fair.',
+};
+
+/** The true final boss: Witty Alien in orbit. Phase I is the Alien Gambit itself. */
+export const ORBIT_PHASE_ONE = { name: 'The Alien Gambit', desc: 'He plays White and 1.e4. Answer with the Caro-Kann and he will sacrifice a knight on f7.' };
+export const ORBIT_PHASES = [
+  { name: 'Tractor Beam', atMaterial: 0.8, effects: [{ kind: 'freeze', count: 2, turns: 3 }], line: 'Tractor beam! Your two best pieces are now floating. Gently. Uselessly.', sky: 'night' },
+  { name: 'Planet of Checkers', atMaterial: 0.6, effects: [], line: 'Hold on to your king. We are going on a little trip.' },
+  { name: 'Warp Drive', atMaterial: 0.4, effects: [{ kind: 'fury', moves: 1 }, { kind: 'drain', factor: 1.5 }], line: 'Warp drive! I move faster than light. Your clock moves faster than you.' },
+  { name: 'Shelf of Kings', atMaterial: 0.2, effects: [{ kind: 'restore', count: 2 }, { kind: 'steal', seconds: 20 }], line: 'Kings of four hundred worlds, lend me your armies!' },
+] as const;

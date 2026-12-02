@@ -108,6 +108,20 @@ describe('cutscene scripts', () => {
     valid(S.chestCutscene(hero));
     valid(S.endingCutscene(hero, 'peacemaker', { spared: ['tahl'], absorbed: [], alien: true }));
     valid(S.alienGambitCutscene(hero));
+    valid(S.wittyTwistCutscene(hero));
+    for (let i = 0; i < 4; i++) {
+      valid(S.ambushIntroCutscene(hero, i));
+      valid(S.ambushOutroCutscene(hero, i, true));
+      valid(S.ambushOutroCutscene(hero, i, false));
+    }
+    valid(S.orbitIntroCutscene(hero));
+    valid(S.orbitOutroCutscene(hero, true));
+    valid(S.orbitOutroCutscene(hero, false));
+    valid(S.wittyFateCutscene(hero, 'redeemed'));
+    valid(S.wittyFateCutscene(hero, 'caged'));
+    valid(S.checkersIntroCutscene(hero));
+    for (const r of ['win', 'loss', 'draw'] as const) valid(S.checkersOutroCutscene(hero, r));
+    valid(S.endingCutscene(hero, 'champion', { spared: ['tahl'], absorbed: ['fyscher'], alien: true, witty: 'redeemed', champion: true, secrets: [3, 12] }));
     valid(S.martianGambitCutscene(hero));
     valid(S.alienDropCutscene(hero));
     valid(S.holyHellCutscene(hero));

@@ -97,6 +97,25 @@ export function computeQuests(s: AdventureState): Quest[] {
     target: s.shards.length >= 6 && !s.bosses.mugnus ? { x: citadel.x, z: citadel.z, label: 'The Citadel' } : undefined,
   });
 
+  if (s.twist) {
+    const beam = ents.find((e) => e.kind === 'ufo' && e.data === '3');
+    q.push({
+      id: 'orbit',
+      group: 'Main',
+      title: 'The Voice from the Sky',
+      hook: s.wittyFate ? `Witty Alien was ${s.wittyFate}.` : 'Witty Alien was behind everything, and he stole the Crown. Chase him into orbit.',
+      color: '#7ddc6b',
+      progress: [1 + (s.wittyFate ? 1 : 0), 2],
+      done: !!s.wittyFate,
+      icon: '星',
+      steps: [
+        { text: 'Learn who really shattered the Crown', done: true },
+        { text: 'Follow the beam into orbit and defeat Witty Alien', done: !!s.wittyFate },
+      ],
+      target: !s.wittyFate && beam ? { x: beam.x, z: beam.z, label: 'The orbital beam' } : undefined,
+    });
+  }
+
   // ---- Passant's story
   const seen = (k: string) => s.cutscenesSeen.includes(k);
   const restored = thrones.filter((r) => seen(`passant-${r.boss}`)).length;

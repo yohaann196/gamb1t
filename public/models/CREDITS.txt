@@ -1,0 +1,4 @@
+Character models: Quaternius (https://quaternius.com), released under CC0 1.0
+(public domain dedication). Optimised GLB copies (meshopt) as distributed in the
+CC0 "@netforge/asset-library-files" package (library/lowpoly/adventurer.glb,
+hooded_adventurer.glb, monarch.glb). No attribution is required by CC0; credited anyway.

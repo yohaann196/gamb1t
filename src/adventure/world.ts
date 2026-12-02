@@ -250,8 +250,11 @@ export function getWorld(): WorldData {
   return world;
 }
 
-/** Bilinear terrain height at a world position. */
-export function heightAt(x: number, z: number): number {
+/** Terrain mesh resolution: the rendered surface uses every MESH_STEP-th grid point. */
+export const MESH_STEP = 2;
+
+/** Raw bilinear sample of the full-resolution height grid (used while generating the world). */
+export function gridHeightAt(x: number, z: number): number {
   const w = getWorld();
   const gx = (x + HALF) / w.cell;
   const gz = (z + HALF) / w.cell;
@@ -266,6 +269,33 @@ export function heightAt(x: number, z: number): number {
   const c = H[(j + 1) * g + i];
   const d = H[(j + 1) * g + i + 1];
   return a * (1 - fx) * (1 - fz) + b * fx * (1 - fz) + c * (1 - fx) * fz + d * fx * fz;
+}
+
+/**
+ * Height of the *rendered* terrain surface: the same vertices and the same
+ * triangle split as the terrain mesh, so feet, props and enemies sit exactly on
+ * the ground you see (no sinking, no hovering).
+ */
+export function heightAt(x: number, z: number): number {
+  const w = getWorld();
+  const g = w.grid;
+  const n = Math.floor((g - 1) / MESH_STEP) + 1;
+  const cell = WORLD_SIZE / (n - 1);
+  const gx = (x + HALF) / cell;
+  const gz = (z + HALF) / cell;
+  const i = Math.max(0, Math.min(n - 2, Math.floor(gx)));
+  const j = Math.max(0, Math.min(n - 2, Math.floor(gz)));
+  const fx = Math.max(0, Math.min(1, gx - i));
+  const fz = Math.max(0, Math.min(1, gz - j));
+  const H = w.heights;
+  const at = (ii: number, jj: number) => H[jj * MESH_STEP * g + ii * MESH_STEP];
+  const ha = at(i, j);
+  const hb = at(i, j + 1);
+  const hc = at(i + 1, j + 1);
+  const hd = at(i + 1, j);
+  // PlaneGeometry splits each quad along the b-d diagonal
+  if (fx + fz <= 1) return ha + (hd - ha) * fx + (hb - ha) * fz;
+  return hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fz);
 }
 
 export function biomeAt(x: number, z: number): BiomeId {

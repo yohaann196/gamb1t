@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { Stage } from './stage';
 import { buildSky, SKY_PRESETS } from './sky';
 import { NO_INK_LAYER, toon, toonUnique } from './toon';
-import { HeroModel } from './hero';
-import { HERO } from '../adventure/state';
+import { Character } from './character';
+import { HERO_LOOK } from './looks';
 import { buildChest, beacon, buildDungeonGate } from './adventureModels';
 import { pieceGeometry } from './pieces';
 import { mergeColored } from './models';
@@ -42,7 +42,7 @@ interface Tile {
 export class DungeonStage implements Stage {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 800);
-  private hero = new HeroModel(HERO.portrait, HERO.color);
+  private hero = new Character(HERO_LOOK);
   private sky = buildSky(SKY_PRESETS.dawn, 500);
   private tiles: Tile[] = [];
   private keys = new Set<string>();

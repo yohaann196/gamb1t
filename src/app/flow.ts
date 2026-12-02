@@ -2,6 +2,7 @@ import type { BattleInfo, BattleTerrain, PieceType } from '../core/types';
 import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
 import { OpenWorldStage } from '../render/openWorld';
+import { preloadCharacters } from '../render/character';
 import { DungeonStage } from '../render/dungeonStage';
 import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
@@ -132,6 +133,7 @@ const npcActor = (name: string): Actor => ({ name, portrait: npcSpec(hashString(
 export async function startNewGame(opt: { rating: number; difficulty: string }) {
   ui().set({ busy: 'Forging the realm...' });
   await new Promise((r) => setTimeout(r, 40));
+  await preloadCharacters();
   getWorld();
   const s = newAdventure(opt);
   ui().set({ adv: s, busy: null });

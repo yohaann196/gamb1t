@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { preloadCharacters } from './render/character';
 import './ui/style.css';
 import { App } from './ui/App';
 import { runtime } from './app/runtime';
@@ -10,6 +11,8 @@ import { saveGame } from './core/save';
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 runtime.init(canvas);
+// start fetching the character models immediately
+preloadCharacters();
 createRoot(document.getElementById('ui')!).render(<App />);
 // autosave when the tab closes (outside battles/puzzles, whose results are applied on completion)
 window.addEventListener('beforeunload', () => {

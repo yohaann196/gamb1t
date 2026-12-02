@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import type { Stage } from './stage';
 import { buildSky, SKY_PRESETS } from './sky';
 import { NO_INK_LAYER, toon } from './toon';
-import { HeroModel } from './hero';
+import { Character } from './character';
+import { HERO_LOOK, legendLook } from './looks';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
 import {
   beacon, buildArena, buildBarrier, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
   darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
 } from './adventureModels';
-import { biomeOf, getWorld, GRID, HALF, heightAt, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
-import { HERO, type AdventureState } from '../adventure/state';
+import { biomeOf, getWorld, GRID, HALF, heightAt, MESH_STEP, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
+import type { AdventureState } from '../adventure/state';
 import { LEGEND_BY_ID } from '../data/legends';
 import { Rng } from '../core/rng';
 import { sfx } from '../audio/audio';
@@ -73,7 +74,7 @@ export class OpenWorldStage implements Stage {
   private sky = buildSky(SKY_PRESETS.day, 900);
   private sun = new THREE.DirectionalLight('#fff1d6', 1.9);
   private hemi = new THREE.HemisphereLight('#d8ecff', '#4a3f35', 0.9);
-  private hero: HeroModel;
+  private hero: Character;
   private colliders = new Colliders();
   private enemies: EnemyInst[] = [];
   private landmarks = new Map<string, THREE.Group>();
@@ -149,7 +150,7 @@ export class OpenWorldStage implements Stage {
     this.animated.push({ mat: this.barrier.material as THREE.ShaderMaterial });
     this.buildParticles();
 
-    this.hero = new HeroModel(HERO.portrait, HERO.color);
+    this.hero = new Character(HERO_LOOK);
     this.hero.attach(this.scene);
     this.attract = !!opts?.attract;
     if (this.attract) {
@@ -172,7 +173,7 @@ export class OpenWorldStage implements Stage {
 
   private buildTerrain() {
     const w = getWorld();
-    const step = 2;
+    const step = MESH_STEP;
     const n = Math.floor((GRID - 1) / step) + 1;
     const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, n - 1, n - 1);
     geo.rotateX(-Math.PI / 2);
@@ -469,8 +470,8 @@ export class OpenWorldStage implements Stage {
         case 'wanderer': {
           const L = LEGEND_BY_ID[e.data];
           g = new THREE.Group();
-          const npc = new HeroModel(L.portrait, L.color);
-          npc.root.scale.setScalar(1.05);
+          const npc = new Character(legendLook(L.id, L.portrait));
+          npc.play('calm');
           g.add(npc.root);
           g.userData.npc = npc;
           g.add(beacon(L.color, 10, 0.5));
@@ -626,6 +627,7 @@ export class OpenWorldStage implements Stage {
     }
     this.pos.set(x, heightAt(x, z), z);
     this.vel.set(0, 0, 0);
+    this.lastSafe.copy(this.pos);
     if (yaw !== undefined) {
       this.facing = yaw;
       this.yaw = yaw + Math.PI;
@@ -670,7 +672,7 @@ export class OpenWorldStage implements Stage {
     if (locked || this.dragging) {
       const k = locked ? 0.0024 : 0.005;
       this.yaw -= e.movementX * k;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k, -0.35, 1.15);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k, -0.3, 0.95);
     }
   }
 
@@ -779,6 +781,159 @@ export class OpenWorldStage implements Stage {
     return p;
   }
 
+  /** Can the hero stand at (x, z)? (not deep water, not inside an obstacle, not off the world) */
+  private standable(x: number, z: number, pad = 0.35) {
+    if (heightAt(x, z) < WATER_LEVEL - 1.3) return false;
+    if (Math.hypot(x, z) > HALF - 20) return false;
+    for (const c of this.colliders.near(x, z)) if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return false;
+    return true;
+  }
+
+  /** Is the step from the current position to (x, z) climbable? */
+  private passable(x: number, z: number) {
+    const from = heightAt(this.pos.x, this.pos.z);
+    const to = heightAt(x, z);
+    const d = Math.hypot(x - this.pos.x, z - this.pos.z) || 1e-4;
+    // going down is always fine; going up is fine unless it is a sheer cliff
+    if (to > from + 0.35 && (to - from) / d > 2.2 && to > this.pos.y + 0.6) return false;
+    // never walk *deeper* into deep water, but always allow walking out of it
+    if (to < WATER_LEVEL - 1.3 && to < from) return false;
+    return true;
+  }
+
+  /**
+   * Move with sliding: try the full step, then each axis, then glancing angles,
+   * and push out of trees and rocks without ever wedging the hero between two.
+   */
+  private moveHorizontal(dx: number, dz: number) {
+    if (!dx && !dz) return;
+    const tryAt = (x: number, z: number) => {
+      if (!this.passable(x, z)) return false;
+      // push out of obstacles
+      for (let it = 0; it < 3; it++) {
+        let moved = false;
+        for (const c of this.colliders.near(x, z)) {
+          const ox = x - c.x;
+          const oz = z - c.z;
+          const d = Math.hypot(ox, oz);
+          const min = c.r + 0.4;
+          if (d < min) {
+            const nx = d > 1e-4 ? ox / d : 1;
+            const nz = d > 1e-4 ? oz / d : 0;
+            x = c.x + nx * min;
+            z = c.z + nz * min;
+            moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+      // the world's edge and the citadel barrier
+      const r = Math.hypot(x, z);
+      if (r > HALF - 20) {
+        x *= (HALF - 20) / r;
+        z *= (HALF - 20) / r;
+      }
+      if (this.state.shards.length < 6 && r < 93) {
+        const a = Math.atan2(z, x);
+        x = Math.cos(a) * 93.5;
+        z = Math.sin(a) * 93.5;
+        if (this.shake < 0.1) {
+          this.shake = 0.3;
+          (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 3;
+          this.cb.onBlocked(`The Citadel's barrier repels you. Crown shards: ${this.state.shards.length}/6`);
+        }
+      }
+      if (!this.passable(x, z) || !this.standable(x, z, 0.2)) return false;
+      this.pos.x = x;
+      this.pos.z = z;
+      return true;
+    };
+    const px = this.pos.x;
+    const pz = this.pos.z;
+    if (tryAt(px + dx, pz + dz)) return;
+    const len = Math.hypot(dx, dz);
+    // slide along the obstacle / contour at glancing angles
+    for (const ang of [0.5, -0.5, 1.0, -1.0, 1.4, -1.4]) {
+      const c = Math.cos(ang);
+      const sn = Math.sin(ang);
+      const k = Math.cos(ang) * 0.9;
+      if (tryAt(px + (dx * c - dz * sn) * k, pz + (dx * sn + dz * c) * k)) return;
+    }
+    if (tryAt(px + dx, pz)) return;
+    if (tryAt(px, pz + dz)) return;
+    // completely blocked: kill the velocity into the wall
+    this.vel.x *= 0.2;
+    this.vel.z *= 0.2;
+    void len;
+  }
+
+  private lastSafe = new THREE.Vector3();
+  private safeT = 0;
+  private stuckT = 0;
+  private stuckFrom = new THREE.Vector3();
+
+  /** Remember good footing, and rescue the hero from anything that traps them. */
+  private recoverIfStuck(dt: number, trying: boolean) {
+    const h = heightAt(this.pos.x, this.pos.z);
+    // remember solid, dry, open footing
+    this.safeT -= dt;
+    if (this.grounded && h > WATER_LEVEL + 0.2 && this.safeT <= 0 && this.standable(this.pos.x, this.pos.z, 0.5)) {
+      this.lastSafe.copy(this.pos);
+      this.safeT = 0.5;
+    }
+    // fell into deep water / under the world: back to the last good spot
+    if (h < WATER_LEVEL - 1.6 || this.pos.y < h - 2 || !Number.isFinite(this.pos.x)) {
+      this.respawnSafe();
+      return;
+    }
+    // pressing a direction but going nowhere for a while: nudge free
+    if (trying && this.rollT <= 0) {
+      this.stuckT += dt;
+      if (this.stuckT > 0.9) {
+        if (this.pos.distanceTo(this.stuckFrom) < 0.6) this.unstick();
+        this.stuckT = 0;
+        this.stuckFrom.copy(this.pos);
+      }
+    } else {
+      this.stuckT = 0;
+      this.stuckFrom.copy(this.pos);
+    }
+  }
+
+  private unstick() {
+    // the nearest open, walkable spot around the hero, preferring the way they want to go
+    const want = this.inputDir();
+    let best: [number, number] | null = null;
+    let bestScore = Infinity;
+    for (let r = 1; r <= 6; r += 1)
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+        const x = this.pos.x + Math.cos(a) * r;
+        const z = this.pos.z + Math.sin(a) * r;
+        if (!this.standable(x, z, 0.5) || heightAt(x, z) < WATER_LEVEL - 0.5) continue;
+        const along = want.lengthSq() ? Math.cos(a) * want.x + Math.sin(a) * want.z : 0;
+        const score = r - along * 1.5 + Math.abs(heightAt(x, z) - this.pos.y) * 0.3;
+        if (score < bestScore) {
+          bestScore = score;
+          best = [x, z];
+        }
+      }
+    if (best) {
+      this.pos.set(best[0], heightAt(best[0], best[1]), best[1]);
+      this.vel.set(0, 0, 0);
+    } else this.respawnSafe();
+  }
+
+  private respawnSafe() {
+    const p = this.lastSafe.lengthSq() > 0 ? this.lastSafe : null;
+    if (p) this.pos.copy(p);
+    else this.teleport(this.pos.x, this.pos.z);
+    this.pos.y = heightAt(this.pos.x, this.pos.z);
+    this.vel.set(0, 0, 0);
+    this.grounded = true;
+    this.shake = 0.2;
+    sfx('whoosh');
+  }
+
   update(dt: number, time: number) {
     this.time = time;
     dt = Math.min(dt, 0.05);
@@ -813,47 +968,20 @@ export class OpenWorldStage implements Stage {
     }
     // gravity
     this.vel.y -= 26 * dt;
-    let nx = this.pos.x + this.vel.x * dt;
-    let nz = this.pos.z + this.vel.z * dt;
-    // slopes: resist climbing cliffs
-    const hNow = heightAt(this.pos.x, this.pos.z);
-    const hNext = heightAt(nx, nz);
-    const horiz = Math.hypot(nx - this.pos.x, nz - this.pos.z);
-    if (this.grounded && horiz > 0 && (hNext - hNow) / horiz > 1.25) {
-      nx = this.pos.x;
-      nz = this.pos.z;
-      this.vel.x *= 0.3;
-      this.vel.z *= 0.3;
-    }
-    // water / world edge
-    if (heightAt(nx, nz) < WATER_LEVEL - 0.35 || Math.hypot(nx, nz) > HALF - 20) {
-      nx = this.pos.x;
-      nz = this.pos.z;
-    }
-    // barrier
-    if (s.shards.length < 6 && Math.hypot(nx, nz) < 93) {
-      const a = Math.atan2(nz, nx);
-      nx = Math.cos(a) * 93.5;
-      nz = Math.sin(a) * 93.5;
-      if (this.shake < 0.1) {
-        this.shake = 0.3;
-        (this.barrier.material as THREE.ShaderMaterial).uniforms.power.value = 3;
-        this.cb.onBlocked(`The Citadel's barrier repels you. Crown shards: ${s.shards.length}/6`);
+    // uphill slows you down, water makes you wade
+    const hHere = heightAt(this.pos.x, this.pos.z);
+    const inWater = hHere < WATER_LEVEL - 0.2;
+    if (this.grounded && (this.vel.x || this.vel.z)) {
+      const sp = Math.hypot(this.vel.x, this.vel.z);
+      const ahead = heightAt(this.pos.x + (this.vel.x / sp) * 1.2, this.pos.z + (this.vel.z / sp) * 1.2);
+      const grade = (ahead - hHere) / 1.2;
+      const k = (grade > 0.45 ? THREE.MathUtils.clamp(1 - (grade - 0.45) * 0.55, 0.45, 1) : 1) * (inWater ? 0.6 : 1);
+      if (k < 1) {
+        this.vel.x *= 1 - (1 - k) * Math.min(1, dt * 10);
+        this.vel.z *= 1 - (1 - k) * Math.min(1, dt * 10);
       }
     }
-    // colliders
-    for (const c of this.colliders.near(nx, nz)) {
-      const dx = nx - c.x;
-      const dz = nz - c.z;
-      const d = Math.hypot(dx, dz);
-      const min = c.r + 0.4;
-      if (d < min && d > 1e-4) {
-        nx = c.x + (dx / d) * min;
-        nz = c.z + (dz / d) * min;
-      }
-    }
-    this.pos.x = nx;
-    this.pos.z = nz;
+    this.moveHorizontal(this.vel.x * dt, this.vel.z * dt);
     this.pos.y += this.vel.y * dt;
     const ground = heightAt(this.pos.x, this.pos.z);
     if (this.pos.y <= ground) {
@@ -864,7 +992,20 @@ export class OpenWorldStage implements Stage {
       this.pos.y = ground;
       this.vel.y = 0;
       this.grounded = true;
-    } else if (this.pos.y > ground + 0.3) this.grounded = false;
+    } else if (this.grounded && this.pos.y - ground < 0.9 && this.vel.y <= 0) {
+      // stick to the ground when running downhill instead of bouncing off every bump
+      this.pos.y = ground;
+      this.vel.y = 0;
+    } else if (this.pos.y > ground + 0.05) this.grounded = false;
+    // very steep ground: slide down it instead of standing on a wall
+    if (this.grounded && this.rollT <= 0) {
+      const e = 0.8;
+      const gx = (heightAt(this.pos.x + e, this.pos.z) - heightAt(this.pos.x - e, this.pos.z)) / (2 * e);
+      const gz = (heightAt(this.pos.x, this.pos.z + e) - heightAt(this.pos.x, this.pos.z - e)) / (2 * e);
+      const steep = Math.hypot(gx, gz);
+      if (steep > 1.7) this.moveHorizontal(-gx * dt * 4, -gz * dt * 4);
+    }
+    this.recoverIfStuck(dt, dir.lengthSq() > 0);
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     if (this.grounded && this.speed > 1 && this.rollT <= 0) {
       this.stepT -= dt * (this.sprinting ? 1.6 : 1.15);
@@ -882,7 +1023,8 @@ export class OpenWorldStage implements Stage {
       /* finish strike */
     } else if (!this.grounded) this.hero.play(this.vel.y > 0 ? 'jump' : 'fall');
     else if (this.speed > 9) this.hero.play('sprint');
-    else if (this.speed > 0.8) this.hero.play('run');
+    else if (this.speed > 3.2) this.hero.play('run');
+    else if (this.speed > 0.6) this.hero.play('walk');
     else if (this.hero.anim !== 'rest') this.hero.play('idle');
     this.hero.root.position.copy(this.pos);
     this.hero.root.rotation.y = this.facing;
@@ -1039,7 +1181,7 @@ export class OpenWorldStage implements Stage {
       if (g) {
         const b = g.getObjectByName('beacon');
         if (b) b.rotation.y = time * 0.5;
-        const npc = g.userData.npc as HeroModel | undefined;
+        const npc = g.userData.npc as Character | undefined;
         if (npc) {
           npc.update(dt, 0, this.scene);
           g.rotation.y = Math.atan2(this.pos.x - g.position.x, this.pos.z - g.position.z);

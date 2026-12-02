@@ -1697,3 +1697,26 @@ body.cosmetic-font .phase-banner {
 .music-credits { margin-top: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04); }
 .music-credits summary { cursor: pointer; font-weight: 700; }
 .mc-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #c9c3d8; }
+
+/* ===================== ending screen ===================== */
+.end-card { width: min(860px, 94vw); max-height: 94vh; overflow-y: auto; padding: 26px 30px; border-radius: 18px; border: 3px solid; background: linear-gradient(180deg, rgba(26, 16, 42, 0.97), rgba(10, 6, 18, 0.97)); text-align: center; color: #f4efe6; box-shadow: 0 20px 60px rgba(0,0,0,0.6); animation: tpIn 0.8s ease-out both; }
+.end-kicker { font: 900 13px Inter, sans-serif; letter-spacing: 4px; color: #c9c3d8; }
+.end-title { font: 900 clamp(32px, 5vw, 52px) Cinzel, serif; margin: 6px 0 0; text-shadow: 0 0 24px currentColor; }
+.end-sub { font: 700 18px Cinzel, serif; color: #e9e2f5; margin-top: 2px; }
+.end-text { max-width: 620px; margin: 12px auto; line-height: 1.6; font-size: 15px; color: #d9d2c5; }
+.end-why { display: inline-flex; flex-direction: column; gap: 3px; text-align: left; font-size: 13px; padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,0.05); }
+.end-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+.end-slot { padding: 9px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.25); opacity: 0.6; text-align: left; }
+.end-slot.got { opacity: 1; }
+.end-slot.now { box-shadow: 0 0 0 2px #fff inset, 0 0 18px rgba(255,255,255,0.25); }
+.es-n { font: 400 18px Bangers, Impact, sans-serif; color: #8a8399; }
+.es-name { font: 700 13.5px Cinzel, serif; }
+.es-sub { font-size: 11.5px; color: #a8a0b8; line-height: 1.35; }
+.end-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 4px 0 16px; font-size: 12px; }
+.credits-roll { position: fixed; inset: 0; background: #05030a; z-index: 60; overflow: hidden; cursor: pointer; }
+.cr-inner { position: absolute; left: 0; right: 0; top: 100%; text-align: center; color: #e9e2f5; font: 500 16px Inter, sans-serif; line-height: 1.9; animation: roll 40s linear forwards; }
+.cr-inner h1 { font: 900 64px Cinzel, serif; color: #ffd166; }
+.cr-sec { margin-top: 26px; font: 700 14px Inter, sans-serif; letter-spacing: 3px; color: #ffd166; text-transform: uppercase; }
+.cr-small { font-size: 12px; color: #8a8399; }
+@keyframes roll { to { transform: translateY(-260%); } }
+.ending { background: radial-gradient(ellipse at center, rgba(8,4,16,0.55), rgba(5,3,10,0.88)); }

@@ -1,4 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { ENDINGS, endingFor, recordEnding, seenEndings } from '../adventure/endings';
+import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
+import { LEGEND_BY_ID } from '../data/legends';
 import { useUI } from './store';
 import { Title } from './Title';
 import { NewGame } from './NewGame';
@@ -67,25 +70,73 @@ export function App() {
 
 function Ending() {
   const adv = useUI((s) => s.adv)!;
-  const TITLE: Record<string, string> = { peacemaker: 'The Peacemaker King', devourer: 'The Devourer', champion: 'The New Champion' };
-  const spared = Object.values(adv.bosses).filter((x) => x === 'spared').length;
+  const e = endingFor(adv);
+  const [seen] = useState(() => {
+    recordEnding(e.id);
+    return seenEndings();
+  });
+  const [credits, setCredits] = useState(false);
+  const spared = Object.entries(adv.bosses).filter(([id, x]) => id !== 'mugnus' && x === 'spared').map(([id]) => LEGEND_BY_ID[id]?.name.split(' ').slice(-1)[0]);
+  const absorbed = Object.entries(adv.bosses).filter(([id, x]) => id !== 'mugnus' && x === 'absorbed').map(([id]) => LEGEND_BY_ID[id]?.name.split(' ').slice(-1)[0]);
   return (
     <div className="interactive ending">
-      <div className="panel" style={{ padding: 30, textAlign: 'center', width: 600 }}>
-        <Portrait spec={HERO.portrait} expr="smile" size={180} style={{ margin: '0 auto' }} />
-        <div className="title-font" style={{ letterSpacing: '0.3em', color: '#ffd166', marginTop: 12 }}>ALL SEVEN THRONES FALLEN</div>
-        <h1 style={{ color: '#ffd166', fontSize: 42, margin: '6px 0 0' }}>{TITLE[adv.ending ?? 'champion']}</h1>
-        <div className="muted">{HERO.name}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '18px 0', fontSize: 13 }}>
+      <div className="end-card" style={{ borderColor: e.color }}>
+        <div className="end-kicker">ENDING {e.n} OF {ENDINGS.length}</div>
+        <h1 className="end-title" style={{ color: e.color }}>{e.title}</h1>
+        <div className="end-sub">{e.subtitle}</div>
+        <p className="end-text">{e.text}</p>
+        <div className="end-why">
+          <div><b>Spared:</b> {spared.length ? spared.join(', ') : 'nobody'}</div>
+          <div><b>Absorbed:</b> {absorbed.length ? absorbed.join(', ') : 'nobody'}</div>
+          <div><b>Witty Alien:</b> {adv.wittyFate === 'redeemed' ? 'befriended on the mothership, then redeemed' : 'never befriended, sealed away in orbit'}</div>
+        </div>
+        <div className="end-grid">
+          {ENDINGS.map((x) => {
+            const got = seen.includes(x.id);
+            return (
+              <div key={x.id} className={`end-slot ${x.id === e.id ? 'now' : ''} ${got ? 'got' : ''}`} style={{ borderColor: got ? x.color : undefined }}>
+                <div className="es-n">{x.n}</div>
+                <div className="es-name" style={{ color: got ? x.color : undefined }}>{got ? x.title : '???'}</div>
+                <div className="es-sub">{got ? x.subtitle : x.hint}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="end-stats">
           <Stat label="Final rating" value={adv.rating} />
           <Stat label="Fights won" value={adv.stats.wins} />
           <Stat label="Puzzles solved" value={adv.stats.puzzles} />
-          <Stat label="Legends spared" value={spared} />
+          <Stat label="Secrets found" value={(adv.secrets ?? []).length} />
+          <Stat label="Colosseum rank" value={adv.arenaRank ?? 0} />
           <Stat label="Relics" value={adv.relics.length} />
-          <Stat label="Times fallen" value={adv.stats.deaths} />
         </div>
-        <button className="btn gold big" onClick={() => { deleteSave('auto'); quitToTitle(); }}>Return to title</button>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+          <button className="btn big" onClick={() => setCredits(true)}>Credits</button>
+          <button className="btn gold big" onClick={() => { deleteSave('auto'); quitToTitle(); }}>Return to title</button>
+        </div>
       </div>
+      {credits && (
+        <div className="credits-roll" onClick={() => setCredits(false)}>
+          <div className="cr-inner">
+            <h1>GAMB1T</h1>
+            <div className="cr-sec">A game about dethroning the Seven</div>
+            <div className="cr-sec">Music</div>
+            {Object.values(TRACKS).map((t) => (
+              <div key={t.file}>"{t.title}" · {MUSIC_ARTIST}</div>
+            ))}
+            <div className="cr-small">{MUSIC_LICENSE}</div>
+            <div className="cr-sec">3D characters</div>
+            <div>Quaternius (CC0)</div>
+            <div className="cr-sec">Chess engine</div>
+            <div>Stockfish (GPLv3) · chess.js</div>
+            <div className="cr-sec">Puzzles</div>
+            <div>Lichess puzzle database (CC0)</div>
+            <div className="cr-sec">Starring</div>
+            <div>GothamChess · Passant · Witty Alien · the Seven · and you</div>
+            <div className="cr-small" style={{ marginTop: 30 }}>All legends are parody characters with changed names. Click to close.</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

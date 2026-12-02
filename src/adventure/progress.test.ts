@@ -120,3 +120,16 @@ describe('no injuries', () => {
     for (const r of RELICS) expect(r.effectText.toLowerCase()).not.toMatch(/wound|injur/);
   });
 });
+
+describe('endings', () => {
+  it('six endings, one for every path and Witty fate', async () => {
+    const { ENDINGS, endingFor } = await import('./endings');
+    expect(ENDINGS.length).toBe(6);
+    expect(new Set(ENDINGS.map((e) => e.id)).size).toBe(6);
+    const s: any = newAdventure({ rating: 1200, difficulty: 'lord', seed: 9 });
+    s.ending = 'devourer';
+    s.wittyFate = 'redeemed';
+    expect(endingFor(s).id).toBe('devourer-redeemed');
+    expect(endingFor(s).n).toBe(5);
+  });
+});

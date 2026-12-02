@@ -34,7 +34,12 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       if (w && !dungeon) {
         drawStaminaWheel(wheelRef.current, w);
         drawCompass(compassRef.current, w.yaw, w.pos.x, w.pos.z);
-        drawSpeedLines(linesRef.current, w.sprinting ? Math.min(1, (w.speed - 8) / 5) : 0);
+        const st = useUI.getState().settings;
+        const rm = st.reduceMotion;
+        w.reduceMotion = rm;
+        w.lookSensitivity = st.sensitivity || 1;
+        w.invertY = !!st.invertY;
+        drawSpeedLines(linesRef.current, w.sprinting && !rm ? Math.min(1, (w.speed - 8) / 5) : 0);
       } else if (d) drawSpeedLines(linesRef.current, 0);
       raf = requestAnimationFrame(loop);
     };

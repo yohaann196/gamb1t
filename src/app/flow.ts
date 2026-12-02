@@ -162,10 +162,27 @@ export function cutsceneWorldShot(focus: string, move: 'orbit' | 'push' | 'rise'
 /** Pulse the impact-frame shader (manga inversion) for a few frames. */
 export function impactFrame(strength = 1) {
   const g = runtime.pipeline?.grade;
-  if (!g) return;
+  if (!g || ui().settings.reduceMotion) return;
   g.uniforms.impact.value = strength;
   setTimeout(() => (g.uniforms.impact.value = strength * 0.4), 60);
   setTimeout(() => (g.uniforms.impact.value = 0), 120);
+}
+
+/** God of War-style finisher: slow motion, a low push-in on the mating piece, a flash and a title. */
+async function checkmateFinisher(stage: BattleStage, sq: string) {
+  if (ui().settings.reduceMotion) return;
+  runtime.timeScale = 0.3;
+  stage.playCinematic('low', sq, 2.4);
+  sfx('impact');
+  impactFrame(1);
+  const el = document.createElement('div');
+  el.className = 'finisher';
+  el.innerHTML = '<div class="fin-k">詰み</div><div class="fin-t">CHECKMATE</div>';
+  document.body.appendChild(el);
+  await new Promise((r) => setTimeout(r, 1700));
+  runtime.timeScale = 1;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 500);
 }
 
 /** True the first time a cutscene key is seen (and records it). */
@@ -833,6 +850,10 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   const animate = session.onAnimate;
   session.onAnimate = async (m) => {
     await animate(m);
+    if (session.chess.isCheckmate() && m.color === session.player) {
+      await checkmateFinisher(stage, m.to);
+      return;
+    }
     if (m.captured !== 'q' || !oppLegend || session.chess.isCheckmate()) return;
     const foeA = legendActor(oppLegend);
     if (m.color === session.player && !queenSeen.taken) {

@@ -204,6 +204,24 @@ export function BattleHUD() {
         <Fighter right spec={oppSpec} name={info.opponentName.split(',')[0]} sub={opp?.title ?? `${info.opponentRating}`} hp={session.hp(them)} color={accent} captured={session.capturedPieces[me]} capColor={me} active={session.turn === them && session.status !== 'over'} thinking={thinking && session.turn === them} expr={bubble ? (bubble.mood === 'smug' ? 'smug' : 'shock') : session.phaseIdx >= 0 ? 'angry' : 'smirk'} phases={boss ? phases : 0} phaseIdx={session.phaseIdx} />
       </div>
       {info.phases.length > 0 && <BossAbility info={info} session={session} color={accent} />}
+      {boss && session.status !== 'over' && !cutsceneOn && (
+        <div className="boss-bar" style={{ ['--bb' as string]: accent }}>
+          <div className="bb-name">
+            {info.opponentName.split(',')[0]}
+            {opp?.title && <span className="bb-title">{opp.title}</span>}
+          </div>
+          <div className="bb-track">
+            <div className="bb-trail" style={{ width: `${session.hp(them) * 100}%` }} />
+            <div className="bb-fill" style={{ width: `${session.hp(them) * 100}%` }} />
+            {info.phases
+              .filter((ph) => ph.atMaterial < 1)
+              .map((ph, i) => (
+                <span key={i} className={`bb-notch ${session.hp(them) <= ph.atMaterial ? 'passed' : ''}`} style={{ left: `${ph.atMaterial * 100}%` }} title={ph.name} />
+              ))}
+          </div>
+          {session.phaseIdx >= 0 && info.phases[session.phaseIdx] && <div className="bb-phase">{info.phases[session.phaseIdx].name}</div>}
+        </div>
+      )}
       {bubble && <div className="speech" style={{ position: 'fixed', top: 118, right: 40, zIndex: 11 }}>{bubble.text}</div>}
       {intro && !cutsceneOn && <BadgeIntro badges={badges} onDone={() => setIntro(false)} />}
 
@@ -229,7 +247,7 @@ export function BattleHUD() {
       </div>
 
       {adv.stats.fights < 2 && session.status !== 'over' && (
-        <div className="panel" style={{ position: 'fixed', bottom: 14, left: 14, padding: '8px 14px', fontSize: 12, zIndex: 10, maxWidth: 360 }}>
+        <div className="panel" style={{ position: 'fixed', bottom: boss ? 100 : 14, left: 14, padding: '8px 14px', fontSize: 12, zIndex: 10, maxWidth: 360 }}>
           Click a piece, then a highlighted square. Capture, check and sacrifice to earn <b style={{ color: '#7df9ff' }}>⚡ Energy</b>, then spend it on techniques with <span className="hint-key">1</span><span className="hint-key">2</span><span className="hint-key">3</span>. Right-drag orbits the camera.
         </div>
       )}

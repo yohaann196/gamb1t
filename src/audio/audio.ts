@@ -244,3 +244,90 @@ export function nowPlaying(): TrackId | null {
 function applyMusicVolume() {
   if (current) current.el.volume = musicVolume();
 }
+
+// ---------------------------------------------------------------- ambience
+
+/**
+ * A quiet living soundscape under the music: a wind bed everywhere, birdsong
+ * by day, crickets at night, a low rumble in the Ember Peaks and a drone in
+ * the haunted forest. Everything is synthesised and very soft.
+ */
+let amb: { wind: GainNode; windF: BiquadFilterNode; rumble: GainNode; drone: GainNode; timer: number } | null = null;
+let ambState = { region: '', night: 0, on: false };
+
+function startAmbience() {
+  const c = ac();
+  if (!c || !master || amb) return;
+  const out = c.createGain();
+  out.gain.value = 0.5;
+  out.connect(master);
+  const noise = c.createBufferSource();
+  noise.buffer = noiseBuffer(c, 4);
+  noise.loop = true;
+  const windF = c.createBiquadFilter();
+  windF.type = 'bandpass';
+  windF.frequency.value = 420;
+  windF.Q.value = 0.6;
+  const wind = c.createGain();
+  wind.gain.value = 0;
+  noise.connect(windF).connect(wind).connect(out);
+  noise.start();
+  const rumbleSrc = c.createBufferSource();
+  rumbleSrc.buffer = noiseBuffer(c, 4);
+  rumbleSrc.loop = true;
+  const rf = c.createBiquadFilter();
+  rf.type = 'lowpass';
+  rf.frequency.value = 90;
+  const rumble = c.createGain();
+  rumble.gain.value = 0;
+  rumbleSrc.connect(rf).connect(rumble).connect(out);
+  rumbleSrc.start();
+  const o1 = c.createOscillator();
+  const o2 = c.createOscillator();
+  o1.frequency.value = 55;
+  o2.frequency.value = 82.6;
+  o1.type = o2.type = 'sine';
+  const drone = c.createGain();
+  drone.gain.value = 0;
+  o1.connect(drone);
+  o2.connect(drone);
+  drone.connect(out);
+  o1.start();
+  o2.start();
+  // birds and crickets: little scheduled calls
+  const timer = window.setInterval(() => {
+    if (!ambState.on || !sfxGain) return;
+    const r = ambState.region;
+    const day = ambState.night < 0.5;
+    const birdy = day && (r === 'meadow' || r === 'sakura' || r === 'marsh' || r === 'desert');
+    if (birdy && Math.random() < 0.35) {
+      const f = 1800 + Math.random() * 1600;
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) tone(f * (1 + Math.random() * 0.2), 0.07, 'sine', 0.025, i * 0.11, f * 1.3, out);
+    }
+    if (!day && r !== 'volcano' && r !== 'citadel' && Math.random() < 0.7) {
+      for (let i = 0; i < 4; i++) tone(4200, 0.025, 'square', 0.006, i * 0.05, undefined, out);
+    }
+  }, 900);
+  amb = { wind, windF, rumble, drone, timer };
+}
+
+/** Called by the open world a few times a second. */
+export function setAmbience(region: string | null, night: number, sprinting = false) {
+  ambState = { region: region ?? '', night, on: !!region };
+  if (!region) {
+    if (amb) {
+      const c = ac()!;
+      for (const g of [amb.wind, amb.rumble, amb.drone]) g.gain.setTargetAtTime(0, c.currentTime, 0.4);
+    }
+    return;
+  }
+  startAmbience();
+  const c = ac();
+  if (!c || !amb) return;
+  const windy = region === 'snow' ? 0.09 : region === 'desert' ? 0.07 : 0.04;
+  amb.wind.gain.setTargetAtTime(windy + (sprinting ? 0.03 : 0), c.currentTime, 0.6);
+  amb.windF.frequency.setTargetAtTime(region === 'snow' ? 700 : 420, c.currentTime, 1);
+  amb.rumble.gain.setTargetAtTime(region === 'volcano' ? 0.22 : 0, c.currentTime, 0.8);
+  amb.drone.gain.setTargetAtTime(region === 'forest' ? 0.025 : region === 'citadel' ? 0.02 : 0, c.currentTime, 1);
+}

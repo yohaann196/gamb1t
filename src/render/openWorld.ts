@@ -18,7 +18,7 @@ import { biomeOf, getWorld, GRID, HALF, heightAt, MESH_STEP, REGION_BY_ID, REGIO
 import type { AdventureState } from '../adventure/state';
 import { LEGEND_BY_ID } from '../data/legends';
 import { Rng } from '../core/rng';
-import { sfx } from '../audio/audio';
+import { setAmbience, sfx } from '../audio/audio';
 
 export interface OpenWorldCallbacks {
   onPrompt(e: WorldEntity | null, label: string | null): void;
@@ -58,6 +58,9 @@ const BIOME_COL: Record<string, string> = {
 };
 
 const tmp = new THREE.Vector3();
+const DUSK_SUN = new THREE.Color('#ff9a62');
+const MOON = new THREE.Color('#9fb4ff');
+const NIGHT_FOG = new THREE.Color('#1b2340');
 
 let softTex: THREE.Texture | null = null;
 /** A soft round sprite texture (glows, dust). */
@@ -162,6 +165,20 @@ export class OpenWorldStage implements Stage {
   private slashes: { m: THREE.Mesh; life: number }[] = [];
   private dust: { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }[] = [];
   private hitStop = 0;
+  private birds!: THREE.InstancedMesh;
+  private birdData: { a: number; r: number; h: number; sp: number; ph: number }[] = [];
+  private fireflies!: THREE.Points;
+  private nightK = 0;
+  private ambT = 0;
+  /** time of day, 0..1 (0.5 = noon); a full day takes 16 minutes */
+  dayT = 0.36;
+  private baseSun = new THREE.Color('#fff1d6');
+  private baseSunI = 1.9;
+  private baseHemiI = 0.9;
+  /** accessibility: no shake, no hit-stop */
+  reduceMotion = false;
+  lookSensitivity = 1;
+  invertY = false;
   private strikeFlip = false;
   gliding = false;
   private glider!: THREE.Group;
@@ -210,6 +227,7 @@ export class OpenWorldStage implements Stage {
     this.animated.push({ mat: this.barrier.material as THREE.ShaderMaterial });
     this.buildParticles();
     this.buildCollectibles(state);
+    this.buildWildlife();
 
     this.hero = new Character(this.heroLook(state));
     this.glider = buildGlider();
@@ -819,6 +837,70 @@ export class OpenWorldStage implements Stage {
     }
   }
 
+  /** Birds wheeling overhead by day, fireflies drifting at night and in the dark woods. */
+  private buildWildlife() {
+    const wing = new THREE.BufferGeometry();
+    wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, -0.9, 0.12, -0.1, 0, 0, -0.15, 0, 0, 0.25, 0.9, 0.12, -0.1, 0, 0, -0.15], 3));
+    wing.computeVertexNormals();
+    this.birds = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: '#2a2530', side: THREE.DoubleSide }), 14);
+    this.birds.frustumCulled = false;
+    this.birds.layers.set(NO_INK_LAYER);
+    const rng = new Rng(55);
+    for (let i = 0; i < 14; i++) this.birdData.push({ a: rng.next() * 6.28, r: 18 + rng.next() * 22, h: 22 + rng.next() * 14, sp: 0.18 + rng.next() * 0.12, ph: rng.next() * 6.28 });
+    this.scene.add(this.birds);
+    const n = 70;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos.set([(rng.next() - 0.5) * 50, rng.next() * 4, (rng.next() - 0.5) * 50], i * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.fireflies = new THREE.Points(g, new THREE.PointsMaterial({ map: softDot(), color: '#d8ff7a', size: 0.55, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.fireflies.frustumCulled = false;
+    this.fireflies.layers.set(NO_INK_LAYER);
+    this.scene.add(this.fireflies);
+  }
+
+  private updateWildlife(dt: number, time: number, regId: string) {
+    const day = 1 - this.nightK;
+    const birdsOn = day > 0.5 && regId !== 'volcano' && regId !== 'citadel' && regId !== 'forest';
+    this.birds.visible = birdsOn;
+    if (birdsOn) {
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const e = new THREE.Euler();
+      const sc = new THREE.Vector3();
+      const p = new THREE.Vector3();
+      // a flock that loosely follows Levy at a distance
+      const cx = this.pos.x + 30;
+      const cz = this.pos.z - 20;
+      this.birdData.forEach((b, i) => {
+        b.a += dt * b.sp;
+        p.set(cx + Math.cos(b.a) * b.r, heightAt(cx, cz) + b.h + Math.sin(time * 0.5 + b.ph) * 2, cz + Math.sin(b.a) * b.r);
+        e.set(0, -b.a, 0);
+        q.setFromEuler(e);
+        const flap = 0.35 + 0.65 * Math.abs(Math.sin(time * 7 + b.ph));
+        sc.set(1, flap, 1);
+        m.compose(p, q, sc);
+        this.birds.setMatrixAt(i, m);
+      });
+      this.birds.instanceMatrix.needsUpdate = true;
+    }
+    const ffK = Math.max(this.nightK, regId === 'forest' || regId === 'marsh' ? 0.7 : 0);
+    const mat = this.fireflies.material as THREE.PointsMaterial;
+    mat.opacity += (ffK * 0.95 - mat.opacity) * Math.min(1, dt * 2);
+    this.fireflies.visible = mat.opacity > 0.02;
+    if (this.fireflies.visible) {
+      this.fireflies.position.set(this.pos.x, heightAt(this.pos.x, this.pos.z) + 0.6, this.pos.z);
+      const pp = this.fireflies.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pp.count; i++) {
+        pp.setY(i, 0.3 + ((Math.sin(time * 0.7 + i * 1.7) + 1) * 1.6));
+        pp.setX(i, pp.getX(i) + Math.sin(time * 0.9 + i) * dt * 0.6);
+        pp.setZ(i, pp.getZ(i) + Math.cos(time * 0.8 + i * 1.3) * dt * 0.6);
+      }
+      pp.needsUpdate = true;
+      mat.size = 0.45 + Math.sin(time * 3) * 0.08;
+    }
+  }
+
   /** A crescent of light in front of Levy for every strike. */
   private spawnSlash() {
     const geo = new THREE.RingGeometry(1.0, 1.65, 28, 1, Math.PI * 0.08, Math.PI * 0.84);
@@ -1069,9 +1151,9 @@ export class OpenWorldStage implements Stage {
     if (this.frozen) return;
     const locked = !!document.pointerLockElement;
     if (locked || this.dragging) {
-      const k = locked ? 0.0024 : 0.005;
+      const k = (locked ? 0.0024 : 0.005) * this.lookSensitivity;
       this.yaw -= e.movementX * k;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k, -0.3, 0.95);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * k * (this.invertY ? -1 : 1), -0.3, 0.95);
       if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.lookIdle = 0;
     }
   }
@@ -1086,6 +1168,7 @@ export class OpenWorldStage implements Stage {
 
   onDeactivate() {
     this.keys.clear();
+    setAmbience(null, 0);
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -1412,6 +1495,10 @@ export class OpenWorldStage implements Stage {
     const s = this.state;
     if (this.attract) return this.updateAttract(dt, time);
     // hit-stop: a few frames of near-freeze when a blow lands
+    if (this.reduceMotion) {
+      this.hitStop = 0;
+      this.shake = 0;
+    }
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       dt *= 0.08;
@@ -1550,7 +1637,10 @@ export class OpenWorldStage implements Stage {
     if (this.cine) this.updateCinematic(dt);
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);
-    this.sun.position.copy(this.pos).add(tmp.set(40, 70, 25));
+    {
+      const a = (this.dayT - 0.25) * Math.PI * 2;
+      this.sun.position.copy(this.pos).add(tmp.set(Math.cos(a) * 60, 25 + Math.max(0.15, Math.sin(a)) * 60, 25));
+    }
     this.sun.target.position.copy(this.pos);
 
     // --- region
@@ -1564,6 +1654,9 @@ export class OpenWorldStage implements Stage {
       this.sun.intensity = reg.sky === 'night' ? 0.9 : reg.sky === 'storm' ? 1.3 : 1.9;
       const sunCol: Record<string, string> = { meadow: '#fff1d6', sakura: '#ffe4ec', forest: '#b9c8ff', snow: '#e6f0ff', volcano: '#ff9a5a', marsh: '#d8e6c8', desert: '#ffd49a', citadel: '#c9c2ff' };
       this.sun.color.set(sunCol[reg.id]);
+      this.baseSun.copy(this.sun.color);
+      this.baseSunI = this.sun.intensity;
+      this.baseHemiI = this.hemi.intensity;
       const pm = this.particles.material as THREE.PointsMaterial;
       const pc: Record<string, [string, number]> = { sakura: ['#ffb7d0', 0.28], snow: ['#ffffff', 0.26], volcano: ['#ff8a3d', 0.2], forest: ['#9dff8a', 0.2], marsh: ['#d8f0a8', 0.18], desert: ['#f4d58d', 0.12], meadow: ['#fff7c2', 0.12], citadel: ['#c9b8ff', 0.18] };
       pm.color.set(pc[reg.id][0]);
@@ -1572,7 +1665,34 @@ export class OpenWorldStage implements Stage {
       this.hemi.groundColor.set(hemiGround[reg.id]);
       if (!this.attract) this.cb.onRegion(reg);
     }
+    // --- time of day: the sun crosses the sky, dusk and a starry night roll in
+    this.dayT = (this.dayT + dt / (16 * 60)) % 1;
+    const cycles = reg.sky === 'day' || reg.sky === 'dawn' || reg.sky === 'snow' || reg.sky === 'dusk';
+    const t = this.dayT;
+    // night weight: 0 by day, 1 deep at night, soft edges around dusk (0.72-0.82) and dawn (0.18-0.28)
+    const nightK = cycles ? (t > 0.82 || t < 0.18 ? 1 : t > 0.72 ? (t - 0.72) / 0.1 : t < 0.28 ? (0.28 - t) / 0.1 : 0) : 0;
+    const duskK = cycles ? Math.max(0, 1 - Math.abs(t - 0.74) / 0.07) + Math.max(0, 1 - Math.abs(t - 0.24) / 0.06) * 0.7 : 0;
+    const base = SKY_PRESETS[reg.sky] ?? SKY_PRESETS.day;
+    const sunAng = (t - 0.25) * Math.PI * 2; // rises at 0.25, sets at 0.75
+    const sunDir = tmp.set(Math.cos(sunAng) * 0.8, Math.max(0.08, Math.sin(sunAng)), -0.45);
+    if (cycles) {
+      if (nightK > 0.5) this.sky.setBlend(SKY_PRESETS.dusk, SKY_PRESETS.night, Math.min(1, (nightK - 0.5) * 2), sunDir);
+      else if (duskK > 0 || nightK > 0) this.sky.setBlend(base, SKY_PRESETS.dusk, Math.min(1, Math.max(duskK, nightK * 2)), sunDir);
+      else this.sky.setBlend(base, base, 0, sunDir);
+    }
+    this.nightK = nightK;
+    this.updateWildlife(dt, time, reg.id);
+    this.ambT -= dt;
+    if (this.ambT <= 0) {
+      this.ambT = 0.5;
+      setAmbience(this.frozen ? null : reg.id, nightK, this.sprinting);
+    }
+    const daylight = 1 - nightK * 0.62;
+    this.sun.intensity = this.baseSunI * daylight;
+    this.hemi.intensity = this.baseHemiI * (1 - nightK * 0.35);
+    this.sun.color.copy(this.baseSun).lerp(DUSK_SUN, Math.min(1, duskK) * 0.7).lerp(MOON, nightK);
     this.fogColor.lerp(this.fogTarget, Math.min(1, dt * 1.5));
+    if (nightK > 0) this.fogColor.lerp(NIGHT_FOG, nightK * 0.75 * Math.min(1, dt * 1.5));
     (this.scene.fog as THREE.Fog).color.copy(this.fogColor);
     (this.scene.background as THREE.Color).copy(this.fogColor);
     this.horizon.position.set(this.camera.position.x, 0, this.camera.position.z);

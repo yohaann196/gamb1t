@@ -20,7 +20,7 @@ export const SKY_PRESETS: Record<string, SkyOptions> = {
 };
 
 /** Gradient sky dome with painterly stylised clouds and stars. Rendered without ink. */
-export function buildSky(opts: SkyOptions, radius = 400): THREE.Mesh & { setPreset(o: SkyOptions): void; tick(t: number): void } {
+export function buildSky(opts: SkyOptions, radius = 400): THREE.Mesh & { setPreset(o: SkyOptions): void; tick(t: number): void; setBlend(a: SkyOptions, b: SkyOptions, k: number, sunDir?: THREE.Vector3): void } {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -82,7 +82,7 @@ export function buildSky(opts: SkyOptions, radius = 400): THREE.Mesh & { setPres
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), mat) as unknown as THREE.Mesh & { setPreset(o: SkyOptions): void; tick(t: number): void };
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), mat) as unknown as THREE.Mesh & { setPreset(o: SkyOptions): void; tick(t: number): void; setBlend(a: SkyOptions, b: SkyOptions, k: number, sunDir?: THREE.Vector3): void };
   mesh.layers.set(NO_INK_LAYER);
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
@@ -92,6 +92,15 @@ export function buildSky(opts: SkyOptions, radius = 400): THREE.Mesh & { setPres
     mat.uniforms.bottom.value.set(o.bottom);
     mat.uniforms.sun.value.set(o.sun ?? '#ffffff');
     mat.uniforms.night.value = o === SKY_PRESETS.night ? 1 : 0;
+  };
+  const ca = new THREE.Color();
+  const cb = new THREE.Color();
+  /** Blend two presets (time of day); optionally move the sun. */
+  mesh.setBlend = (a: SkyOptions, b: SkyOptions, k: number, sunDir?: THREE.Vector3) => {
+    for (const key of ['top', 'horizon', 'bottom'] as const) mat.uniforms[key].value.copy(ca.set(a[key])).lerp(cb.set(b[key]), k);
+    mat.uniforms.sun.value.copy(ca.set(a.sun ?? '#ffffff')).lerp(cb.set(b.sun ?? '#ffffff'), k);
+    mat.uniforms.night.value = (a === SKY_PRESETS.night ? 1 - k : 0) + (b === SKY_PRESETS.night ? k : 0);
+    if (sunDir) mat.uniforms.sunDir.value.copy(sunDir).normalize();
   };
   mesh.tick = (t: number) => {
     mat.uniforms.time.value = t;

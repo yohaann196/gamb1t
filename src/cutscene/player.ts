@@ -1143,8 +1143,12 @@ export class CutscenePlayer {
       ctx.lineWidth = size * 0.08;
       ctx.strokeStyle = '#000';
       ctx.strokeText(s.text, W / 2, H - bar - H * 0.12);
-      ctx.fillStyle = c;
+      ctx.save();
+      ctx.shadowColor = c;
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = '#ffffff';
       ctx.fillText(s.text, W / 2, H - bar - H * 0.12);
+      ctx.restore();
       if (s.sub) {
         ctx.font = `700 ${size * 0.3}px Inter, sans-serif`;
         ctx.fillStyle = '#fff';
@@ -1243,8 +1247,21 @@ export class CutscenePlayer {
     const ctx = this.ctx;
     const cut = 0.22;
     const t = this.t / this.duration(s);
-    // background revealed behind the split
+    // background revealed behind the split: a dark void with a burst of colour
     this.bg('void', { x: 0, y: 0, w: W, h: H }, undefined);
+    {
+      const acc = this.script.accent ?? '#ff3355';
+      const g = ctx.createRadialGradient(W / 2, H * 0.46, 10, W / 2, H * 0.46, Math.max(W, H) * 0.6);
+      g.addColorStop(0, acc);
+      g.addColorStop(0.35, 'rgba(40,8,20,0.6)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.globalAlpha = t > cut ? Math.min(0.85, (t - cut) * 3) : 0;
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      this.focusLines(W / 2, H * 0.46, { x: 0, y: 0, w: W, h: H }, '#000', 0.7);
+      ctx.restore();
+    }
     if (s.text && t > cut) {
       const a = Math.min(1, (t - cut) * 5);
       ctx.globalAlpha = a;
@@ -1369,8 +1386,23 @@ export class CutscenePlayer {
     ctx.filter = 'grayscale(1) sepia(0.85) contrast(1.1)';
     if (s.actor) {
       const img = getImg(s.actor.portrait, s.actor.expr ?? 'neutral', {});
-      this.drawImgCrop(img, 'bust', { x: W * 0.25, y: H * 0.05, w: W * 0.5, h: H * 0.9 }, 1 + k * 0.05);
+      this.drawImgCrop(img, 'bust', { x: W * 0.3, y: H * 0.03, w: W * 0.4, h: H * 0.6 }, 1 + k * 0.05, 0, 0, 'height');
     } else if (s.piece) this.drawPiece(s.piece, 'w', { x: W * 0.3, y: H * 0.1, w: W * 0.4, h: H * 0.7 });
+    else {
+      // an ink-brush ensō circle, drawn stroke by stroke
+      const R = Math.min(W, H) * 0.26;
+      const sweep = Math.min(1, k * 2.2) * Math.PI * 1.85;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 26; i++) {
+        const a0 = -Math.PI * 0.4 + (sweep * i) / 26;
+        const a1 = -Math.PI * 0.4 + (sweep * (i + 1)) / 26;
+        ctx.strokeStyle = 'rgba(40,24,12,0.75)';
+        ctx.lineWidth = R * (0.16 - 0.1 * (i / 26)) * (0.8 + 0.2 * Math.sin(i * 1.7));
+        ctx.beginPath();
+        ctx.arc(W / 2, H * 0.42, R, a0, a1 + 0.02);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
     // film grain & scratches
     ctx.fillStyle = 'rgba(60,40,20,0.15)';
@@ -1401,7 +1433,7 @@ export class CutscenePlayer {
       ctx.fillStyle = '#fff6e0';
       ctx.shadowColor = '#000';
       ctx.shadowBlur = 8;
-      ctx.fillText(part, W / 2, H * 0.82 + (i - lines.length / 2) * fs * 1.4);
+      ctx.fillText(part, W / 2, H * 0.76 + i * fs * 1.4);
     });
     ctx.shadowBlur = 0;
   }
@@ -1424,8 +1456,9 @@ export class CutscenePlayer {
     if (s.title) {
       const a = Math.min(1, Math.max(0, (this.t - 0.3) * 2.5));
       ctx.globalAlpha = a;
-      const size = this.fitSize(s.title, H * 0.085, W * 0.86, (z) => `900 ${z}px Cinzel, serif`);
-      ctx.font = `900 ${size}px Cinzel, serif`;
+      const sf = (z: number) => (/\d/.test(s.title!) ? `${z * 1.3}px Bangers, Impact, sans-serif` : `900 ${z}px Cinzel, serif`);
+      const size = this.fitSize(s.title, H * 0.085, W * 0.86, sf);
+      ctx.font = sf(size);
       ctx.textAlign = 'center';
       ctx.lineWidth = size * 0.08;
       ctx.strokeStyle = '#000';
@@ -1666,35 +1699,59 @@ export class CutscenePlayer {
   private drawRelic(color: string, r: Rect) {
     const ctx = this.ctx;
     const cx = r.x + r.w / 2;
-    const cy = r.y + r.h / 2;
-    const s = Math.min(r.w, r.h) * 0.28 * (1 + Math.sin(this.t * 3) * 0.04);
+    const cy = r.y + r.h / 2 + Math.sin(this.t * 2) * 6;
+    const s = Math.min(r.w, r.h) * 0.3;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(cx, cy, s * 0.2, cx, cy, s * 2.4);
+    const g = ctx.createRadialGradient(cx, cy, s * 0.2, cx, cy, s * 2.6);
     g.addColorStop(0, color);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(r.x, r.y, r.w, r.h);
+    // light rays
+    ctx.translate(cx, cy);
+    ctx.rotate(this.t * 0.25);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(s * 3, -s * 0.12);
+      ctx.lineTo(s * 3, s * 0.12);
+      ctx.fill();
+    }
     ctx.restore();
+    // the gem: a cut brilliant seen from the side
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(this.t * 0.4);
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const rr = i % 2 ? s * 0.6 : s;
-      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.beginPath();
-    ctx.arc(-s * 0.2, -s * 0.2, s * 0.18, 0, 6.283);
-    ctx.fill();
+    const w = s;
+    const top = -s * 0.55;
+    const girdle = -s * 0.1;
+    const tip = s * 1.0;
+    const facets: [number, number][][] = [
+      [[-w * 0.55, top], [w * 0.55, top], [w * 0.3, girdle], [-w * 0.3, girdle]],
+      [[-w * 0.55, top], [-w * 0.3, girdle], [-w, girdle]],
+      [[w * 0.55, top], [w, girdle], [w * 0.3, girdle]],
+      [[-w, girdle], [-w * 0.3, girdle], [0, tip]],
+      [[-w * 0.3, girdle], [w * 0.3, girdle], [0, tip]],
+      [[w * 0.3, girdle], [w, girdle], [0, tip]],
+    ];
+    const shades = [0.35, 0.15, -0.1, -0.05, 0.2, -0.3];
+    facets.forEach((f, i) => {
+      ctx.beginPath();
+      ctx.moveTo(f[0][0], f[0][1]);
+      for (const [x, y] of f.slice(1)) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.fillStyle = shades[i] > 0 ? `rgba(255,255,255,${shades[i]})` : `rgba(0,0,0,${-shades[i]})`;
+      ctx.fill();
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    });
+    this.star(-w * 0.25, top + s * 0.12, s * 0.16 * (0.7 + 0.3 * Math.sin(this.t * 6)), '#ffffff');
     ctx.restore();
   }
 
@@ -1824,18 +1881,36 @@ export class CutscenePlayer {
   private drawTitle(s: Extract<Shot, { type: 'title' }>, W: number, H: number, k: number) {
     const ctx = this.ctx;
     this.bg(s.bg ?? 'dark', { x: 0, y: 0, w: W, h: H }, s.color);
+    if (s.actor) {
+      // the character towers behind the name, sliding in from the right
+      const slide = ease(this.t / 0.5);
+      ctx.save();
+      ctx.globalAlpha = 0.9 * slide;
+      const img = this.frameImg(s.actor.portrait, s.actor.expr ?? 'smirk', { flip: true });
+      this.drawImgCrop(img, 'bust', { x: W * 0.52, y: H * 0.04, w: W * 0.48, h: H * 0.96 }, 1 + this.t * 0.03, (1 - slide) * W * 0.2, 0, 'height');
+      const fade = ctx.createLinearGradient(0, 0, W, 0);
+      fade.addColorStop(0.4, 'rgba(7,4,13,0.95)');
+      fade.addColorStop(0.7, 'rgba(7,4,13,0.1)');
+      fade.addColorStop(1, 'rgba(7,4,13,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
     const bar = H * 0.14;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, bar);
     ctx.fillRect(0, H - bar, W, bar);
     const appear = Math.min(1, k * 5);
     let size = Math.min(W * 0.075, H * 0.12);
-    size = this.fitSize(s.text, size, W * 0.86, (z) => `900 ${z}px Cinzel, serif`);
+    const tx = s.actor ? W * 0.28 : W / 2;
+    const tFont = (z: number) => (/\d/.test(s.text) ? `${z * 1.25}px Bangers, Impact, sans-serif` : `900 ${z}px Cinzel, serif`);
+    size = this.fitSize(s.text, size, s.actor ? W * 0.5 : W * 0.86, tFont);
     ctx.save();
-    ctx.translate(W / 2, H * 0.47);
+    ctx.translate(tx, H * 0.47);
     ctx.scale(1 + (1 - appear) * 0.5, 1 + (1 - appear) * 0.5);
     ctx.globalAlpha = appear;
-    ctx.font = `900 ${size}px Cinzel, serif`;
+    ctx.font = tFont(size);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,0,80,0.6)';
@@ -1848,8 +1923,11 @@ export class CutscenePlayer {
     ctx.fillStyle = s.color ?? '#ffd166';
     ctx.fillText(s.text, 0, 0);
     if (s.sub) {
-      const sub = this.fitSize(s.sub, size * 0.32, W * 0.8, (z) => `600 ${z}px Inter, sans-serif`);
+      const sub = this.fitSize(s.sub, size * 0.32, s.actor ? W * 0.5 : W * 0.8, (z) => `600 ${z}px Inter, sans-serif`);
       ctx.font = `600 ${sub}px Inter, sans-serif`;
+      ctx.lineWidth = sub * 0.3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.strokeText(s.sub, 0, size * 0.95);
       ctx.fillStyle = '#fff';
       ctx.fillText(s.sub, 0, size * 0.95);
     }

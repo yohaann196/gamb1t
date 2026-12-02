@@ -13,7 +13,8 @@ import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
   lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
-  loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, type Actor,
+  loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
+  type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
 import { loadPuzzles, pickPuzzle, studyPuzzle, type Puzzle } from '../puzzles/puzzles';
@@ -207,11 +208,12 @@ function enterRegion(id: BiomeId) {
   const r = REGION_BY_ID[id];
   ui().set({ regionName: r.name });
   if (ui().screen === 'world') playMusic(r.music);
-  if (!s.visited.includes(id)) {
+  // never mark a realm as visited while another scene covers it, so its intro is not lost
+  if (!s.visited.includes(id) && !ui().cutscene && !ui().modal) {
     s.visited.push(id);
     ui().set({ titleCard: { kanji: r.kanji, chapter: r.chapter, name: r.name, blurb: r.blurb, color: r.boss ? LEGEND_BY_ID[r.boss].color : '#ffd166' } });
     sfx('sting');
-    if (r.boss && ui().screen === 'world' && !ui().cutscene && !ui().modal && firstTime(`realm-${id}`)) playCutscene(realmEntryCutscene(heroActor(), id, r.boss, r.chapter, r.blurb));
+    if (r.boss && ui().screen === 'world' && firstTime(`realm-${id}`)) playCutscene(realmEntryCutscene(heroActor(), id, r.boss, r.chapter, r.blurb));
   }
 }
 
@@ -493,6 +495,23 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
         });
       }
     });
+  // queen captures in legend fights get a reaction shot (once each per battle)
+  const queenSeen = { lost: false, taken: false };
+  const animate = session.onAnimate;
+  session.onAnimate = async (m) => {
+    await animate(m);
+    if (m.captured !== 'q' || !oppLegend || session.chess.isCheckmate()) return;
+    const foeA = legendActor(oppLegend);
+    if (m.color === session.player && !queenSeen.taken) {
+      queenSeen.taken = true;
+      stage.playCinematic('low', m.to, 1);
+      await playCutscene(queenTakenCutscene(heroActor(), foeA));
+    } else if (m.color !== session.player && !queenSeen.lost) {
+      queenSeen.lost = true;
+      stage.playCinematic('low', m.to, 1);
+      await playCutscene(queenLostCutscene(heroActor(), foeA, oppLegend.id));
+    }
+  };
   session.onMoment = (m) => onMoment(m);
   session.onPhase = async (p, idx) => {
     const boss = oppLegend ? legendActor(oppLegend) : null;
@@ -552,6 +571,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     // survivors gain experience
     for (const t of s.retinue.troops) if (t.injured === 0) addXp(t, r.result === 'win' ? 25 : 10);
     if (wounded.length) lines.push(`Wounded: ${wounded.join(', ')}`);
+    const fallen = lostMine.map((slot) => s.retinue.troops.find((x) => x.slot === slot)).find((t) => t && t.injured === -1);
+    if (fallen) await playCutscene(fallenTroopCutscene(heroActor(), fallen.name, fallen.type));
     s.stats.fights++;
     if (r.result === 'win') s.stats.wins++;
     else if (r.result === 'loss') s.stats.losses++;

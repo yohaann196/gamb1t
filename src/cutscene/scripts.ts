@@ -441,7 +441,7 @@ export function bossIntroCutscene(hero: Actor, boss: Legend, realmName: string, 
     { type: 'scene', bg: st.bg, title: final ? 'THE THRONE OF SIXTY-FOUR' : `THE THRONE OF ${realmName.toUpperCase()}`, caption: boss.title, duration: 2.6, particles: st.particles, tint: st.tint, transition: 'iris' },
     { type: 'silhouette', actor: a2(B, 'smirk'), text: boss.name.toUpperCase(), sub: boss.title, duration: 2.4, transition: 'flash' },
     say(B, 'smug', undefined, { crop: 'eyes', glow: boss.color, bg: 'void', move: 'push', duration: 1.4, shake: 6, transition: 'cut' }),
-    { type: 'title', text: boss.name.toUpperCase(), sub: final ? 'THE KING OF SIXTY-FOUR' : boss.title, color: boss.color, bg: 'dark', duration: 2.1, particles: st.particles, tint: st.tint, transition: 'shatter' },
+    { type: 'title', text: boss.name.toUpperCase(), sub: final ? 'THE KING OF SIXTY-FOUR' : boss.title, color: boss.color, bg: 'dark', duration: 2.4, particles: st.particles, tint: st.tint, transition: 'shatter', actor: a2(B, 'smirk') },
   ];
   st.intro.forEach(([who, expr, text], i) => {
     const sp = who === 'boss' ? B : hero;
@@ -466,7 +466,67 @@ export function phaseCutscene(boss: Actor, phaseName: string, line: string, idx:
       { type: 'flash', color: '#ffffff', duration: 0.25 },
       say(boss, 'grit', undefined, { crop: 'eyes', glow: boss.color, bg: 'void', move: 'push', duration: 1.2, shake: 10 }),
       say(boss, 'shout', line, { aura: boss.color, bg: st?.bg ?? 'aura', move: 'pull', shake: 14, duration: 2.6, particles: 'embers', tint: boss.color, transition: 'cut' }),
+      ...(last
+        ? ([
+            {
+              type: 'panels',
+              layout: 'quad',
+              duration: 2.4,
+              shake: 10,
+              transition: 'flash',
+              panels: [
+                { portrait: boss.portrait, expr: 'angry', crop: 'eyes', bg: 'blood', glow: boss.color },
+                { portrait: boss.portrait, expr: 'shout', crop: 'mouth', bg: 'flame', sfx: 'オオオ' },
+                { piece: 'q', pieceColor: 'b', bg: 'radial', bgColor: boss.color },
+                { portrait: boss.portrait, expr: 'grit', crop: 'face', bg: st?.bg ?? 'storm', aura: boss.color },
+              ],
+            },
+          ] as Shot[])
+        : []),
       { type: 'shout', text: kanji, sub: `PHASE ${idx + 2} · ${phaseName.toUpperCase()}`, actor: { ...a2(boss, 'shout') }, bg: 'aura', duration: 2, particles: 'shards', tint: boss.color, transition: last ? 'shatter' : 'flash' },
+    ],
+  };
+}
+
+/** The enemy takes your queen. */
+export function queenLostCutscene(hero: Actor, foe: Actor, bossId?: string): CutsceneScript {
+  const rng = rngOf();
+  const st = bossId ? BOSS_STORY[bossId] : undefined;
+  return {
+    id: 'queen-lost',
+    accent: foe.color,
+    shots: [
+      { type: 'board', mode: 'low', duration: 1 },
+      { type: 'impact', text: '王妃陥落', sub: 'YOUR QUEEN HAS FALLEN', duration: 1 },
+      say(foe, 'smug', rng.pick(['Your queen is mine.', 'Did you need that piece? Too late.', 'And now... you are alone.']), { bg: st?.bg ?? 'blood', move: 'pull', duration: 2.2, particles: st?.particles, tint: st?.tint, transition: 'cut' }),
+      say(hero, 'shock', rng.pick(['No no no no...', 'That... was my QUEEN.', 'Okay. Okay. We are still fine. We are NOT fine.']), { crop: 'face', bg: 'tone', move: 'push', shake: 6, duration: 2, transition: 'slide' }),
+    ],
+  };
+}
+
+/** You take the enemy's queen. */
+export function queenTakenCutscene(hero: Actor, foe: Actor): CutsceneScript {
+  const rng = rngOf();
+  return {
+    id: 'queen-taken',
+    accent: hero.color,
+    shots: [
+      { type: 'board', mode: 'low', duration: 1 },
+      say(hero, 'smirk', rng.pick(["I'll be taking that.", 'Ladies and gentlemen... the queen is GONE.', 'Was that your queen? It is now mine.']), { bg: 'speed', aura: hero.color, duration: 2, particles: 'sparkles', transition: 'flash' }),
+      say(foe, 'shock', undefined, { crop: 'eyes', bg: 'void', shake: 8, duration: 1.2, transition: 'cut' }),
+      { type: 'shout', text: '王妃撃破', sub: 'ENEMY QUEEN DOWN', bg: 'gold', duration: 1.6, particles: 'shards', tint: '#ffd166' },
+    ],
+  };
+}
+
+/** A soldier of your guard falls for good. */
+export function fallenTroopCutscene(hero: Actor, troop: string, piece: PieceType): CutsceneScript {
+  return {
+    id: 'fallen',
+    accent: '#8d99ae',
+    shots: [
+      { type: 'flashback', text: `${troop} followed you from Caissa's Meadow. They will not follow you any further.`, piece, duration: 3.4, transition: 'ink', particles: 'ash' },
+      say(hero, 'sad', `Rest, ${troop.split(' ').slice(-1)[0]}. I'll finish this. For you.`, { bg: 'storm', move: 'drift', duration: 2.6, particles: 'rain', transition: 'ink' }),
     ],
   };
 }
@@ -571,7 +631,7 @@ export function choiceAftermath(hero: Actor, boss: Legend, choice: 'spared' | 'a
           say(B, 'shock', st.absorb || 'W-what are you doing?!', { bg: 'blood', move: 'pull', shake: 10, duration: 2.6, particles: 'ash', transition: 'cut' }),
           { type: 'slash', text: '吸収', sub: 'ABSORBED', duration: 1.6 },
           say(hero, 'smug', 'Your power is mine now.', { aura: '#ff2244', glow: '#ff2244', bg: 'blood', duration: 2.2, particles: 'embers', tint: '#ff2244', transition: 'flash' }),
-          { type: 'title', text: techName.toUpperCase(), sub: 'Technique absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.4, particles: 'embers', tint: '#ff2244' },
+          { type: 'title', text: techName.toUpperCase(), sub: 'Absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.4, particles: 'embers', tint: '#ff2244', actor: a2(hero, 'smug') },
         ],
       };
 }
@@ -613,6 +673,7 @@ export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'c
     shots.push({ type: 'lineup', actors: cast.absorbed.map((id) => L2(id, 'neutral')), silhouette: true, title: 'THOSE YOU CONSUMED', caption: 'Their power is yours. Their thrones stand empty.', duration: 3.6, particles: 'ash', transition: 'ink' });
     for (const id of cast.absorbed.slice(0, 2)) if (BOSS_STORY[id]?.epiAbsorbed) shots.push({ type: 'flashback', text: BOSS_STORY[id].epiAbsorbed, actor: L2(id, 'sad'), duration: 3.2, transition: 'ink' });
   }
+  shots.push({ type: 'lineup', actors: ['capablanqua', 'morphey', 'polgara', 'alekhin', 'yifang'].map((id) => L2(id, 'smile')), title: 'AND THE WANDERERS OF THE BOARD', caption: 'Who still challenge every traveller to one more game.', duration: 3.4, particles: 'sparkles', transition: 'wipe' });
   shots.push(
     say(hero, kind === 'devourer' ? 'smug' : 'smile', 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', { bg: kind === 'devourer' ? 'blood' : 'sunset', move: 'pull', duration: 4, particles: kind === 'devourer' ? 'embers' : 'petals', transition: 'wipe' }),
     { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4.2, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },

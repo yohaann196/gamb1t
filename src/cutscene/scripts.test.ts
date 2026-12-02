@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import * as S from './scripts';
+import { LEGEND_BY_ID } from '../data/legends';
+import { HERO } from '../adventure/state';
+import { REGIONS, WANDERERS } from '../adventure/world';
+import type { CutsceneScript } from './types';
+
+const hero: S.Actor = { name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as any };
+const actor = (id: string): S.Actor => ({ name: LEGEND_BY_ID[id].name, portrait: LEGEND_BY_ID[id].portrait, color: LEGEND_BY_ID[id].color, lines: LEGEND_BY_ID[id].lines });
+
+function valid(sc: CutsceneScript) {
+  expect(sc.shots.length).toBeGreaterThan(0);
+  for (const shot of sc.shots) {
+    if (shot.type !== 'dialogue') expect((shot as { duration: number }).duration).toBeGreaterThan(0);
+    if (shot.type === 'dialogue' || (shot.type === 'closeup' && shot.text)) expect((shot as { text: string }).text.length).toBeGreaterThan(0);
+    if (shot.type === 'lineup') expect(shot.actors.length).toBeGreaterThan(0);
+  }
+}
+
+describe('cutscene scripts', () => {
+  it('every boss has a full story and every realm boss is covered', () => {
+    for (const r of REGIONS) if (r.boss) expect(S.BOSS_STORY[r.boss], r.boss).toBeTruthy();
+    for (const id of S.BOSS_ORDER) {
+      const st = S.BOSS_STORY[id];
+      expect(st.intro.length).toBeGreaterThanOrEqual(4);
+      expect(st.memory && st.fall && st.lastStand && st.entry).toBeTruthy();
+      if (id !== 'mugnus') expect(st.spare && st.absorb && st.epiSpared && st.epiAbsorbed).toBeTruthy();
+    }
+    for (const w of WANDERERS) expect(S.WANDERER_STORY[w.legend], w.legend).toBeTruthy();
+  });
+
+  it('builds well-formed scripts for every situation', () => {
+    valid(S.prologueCutscene(hero));
+    valid(S.barrierBreakCutscene(hero));
+    for (const id of S.BOSS_ORDER) {
+      const L = LEGEND_BY_ID[id];
+      const reg = REGIONS.find((r) => r.boss === id)!;
+      valid(S.realmEntryCutscene(hero, reg.id, id, reg.chapter, reg.blurb));
+      valid(S.bossIntroCutscene(hero, L, reg.name, id === 'mugnus'));
+      valid(S.bossIntroCutscene(hero, L, reg.name, id === 'mugnus', true));
+      valid(S.phaseCutscene(actor(id), 'Phase', 'A line.', 0, id, false));
+      valid(S.phaseCutscene(actor(id), 'Phase', 'A line.', 1, id, true));
+      valid(S.lastStandCutscene(actor(id), id));
+      valid(S.bossFallCutscene(hero, L, true));
+      valid(S.queenLostCutscene(hero, actor(id), id));
+      if (id !== 'mugnus') {
+        valid(S.choiceAftermath(hero, L, 'spared', 'Tech'));
+        valid(S.choiceAftermath(hero, L, 'absorbed', 'Tech'));
+      }
+    }
+    for (const w of WANDERERS) {
+      valid(S.wandererIntroCutscene(hero, LEGEND_BY_ID[w.legend]));
+      valid(S.wandererOutroCutscene(hero, LEGEND_BY_ID[w.legend], true));
+      valid(S.wandererOutroCutscene(hero, LEGEND_BY_ID[w.legend], false));
+    }
+    for (const kind of ['peacemaker', 'devourer', 'champion'] as const) valid(S.endingCutscene(hero, kind, { spared: ['tahl'], absorbed: ['kasparoth'] }));
+    for (const id of Object.keys(S.MOMENT_TEXT)) {
+      valid(S.momentCutscene(id as any, 'player', hero, actor('tahl'), 'Rxh7+', false, 'tahl'));
+      valid(S.momentCutscene(id as any, 'enemy', hero, actor('tahl'), 'Rxh7+', true));
+    }
+    valid(S.desperationCutscene(hero));
+    valid(S.techniqueCutscene(hero, "Oracle's Eye", '眼', 'oracle', false));
+    valid(S.techniqueCutscene(hero, "Oracle's Eye", '眼', 'oracle', true));
+    valid(S.heroDefeatCutscene(hero, null));
+    valid(S.encounterCutscene(hero, { name: 'Knight Rider', title: 'x', piece: 'n' }, true, true));
+    valid(S.shrineCutscene(hero, true, 'Meadow'));
+    valid(S.loreCutscene('Old words.'));
+    valid(S.promotionCutscene(hero, 'Sir Galen', 'n', 'Elite'));
+    valid(S.milestoneCutscene(hero, 1500));
+    valid(S.fallenTroopCutscene(hero, 'Sir Galen', 'n'));
+  });
+});

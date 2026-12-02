@@ -48,7 +48,7 @@ export interface Actor2 {
 
 export type Shot = ShotBase &
   (
-    | { type: 'title'; text: string; sub?: string; color?: string; bg?: PanelBg; duration: number }
+    | { type: 'title'; text: string; sub?: string; color?: string; bg?: PanelBg; duration: number; actor?: Actor2 }
     | { type: 'panels'; layout: 'single' | 'split' | 'triple' | 'diagonal' | 'stack' | 'quad'; panels: Panel[]; duration: number; shake?: number }
     | { type: 'impact'; text?: string; sub?: string; duration: number }
     | { type: 'dialogue'; speaker: string; portrait: PortraitSpec; expr?: Expression; text: string; side?: 'left' | 'right'; bg?: PanelBg; duration?: number; other?: { portrait: PortraitSpec; expr?: Expression } }

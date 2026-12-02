@@ -87,7 +87,7 @@ export type SfxName =
   | 'move' | 'capture' | 'check' | 'impact' | 'whoosh' | 'sting' | 'flash' | 'click' | 'win' | 'lose'
   | 'relic' | 'turn' | 'march' | 'error' | 'good' | 'bad' | 'hover' | 'promote' | 'step';
 
-export function sfx(name: SfxName) {
+export function sfx(name: SfxName, surface?: string) {
   const c = ac();
   if (!c) return;
   switch (name) {
@@ -153,7 +153,17 @@ export function sfx(name: SfxName) {
       tone(300, 0.25, 'sawtooth', 0.12, 0, 150);
       break;
     case 'step':
-      noise(0.05, 0.12, 700 + Math.random() * 400);
+      // footsteps by surface
+      if (surface === 'snow') noise(0.09, 0.16, 2600 + Math.random() * 600, 0, 'bandpass', 1400);
+      else if (surface === 'desert') noise(0.08, 0.1, 2400 + Math.random() * 500, 0, 'highpass');
+      else if (surface === 'marsh') {
+        noise(0.12, 0.14, 500 + Math.random() * 200, 0, 'lowpass', 220);
+        tone(140, 0.08, 'sine', 0.05, 0.02, 90);
+      } else if (surface === 'volcano') noise(0.05, 0.16, 1500 + Math.random() * 500, 0, 'bandpass');
+      else if (surface === 'stone') {
+        tone(240 + Math.random() * 60, 0.03, 'triangle', 0.06);
+        noise(0.03, 0.1, 3000, 0, 'highpass');
+      } else noise(0.05, 0.12, 700 + Math.random() * 400);
       break;
     case 'promote':
       [523.2, 784, 1046.5].forEach((f, i) => tone(f, 0.4, 'sine', 0.2, i * 0.06));

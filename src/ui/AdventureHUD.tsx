@@ -4,6 +4,7 @@ import { TECH_BY_ID } from '../adventure/state';
 import { trackedTarget } from '../adventure/quests';
 import { useEffect, useRef, useState } from 'react';
 import { useUI } from './store';
+import { runtime } from '../app/runtime';
 import { getDungeon, getWorldStage, skipTraining, useElixir } from '../app/flow';
 import { getWorld, REGION_BY_ID } from '../adventure/world';
 import { LEGEND_BY_ID } from '../data/legends';
@@ -22,6 +23,17 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
   const [locked, setLocked] = useState(false);
   const wheelRef = useRef<HTMLDivElement>(null);
   const reticleRef = useRef<HTMLDivElement>(null);
+  const [photo, setPhoto] = useState(false);
+  const [photoFilter, setPhotoFilter] = useState(0);
+  const photoRef = useRef(false);
+  photoRef.current = photo;
+  useEffect(() => {
+    const canvas = runtime.pipeline?.renderer.domElement ?? null;
+    if (canvas) canvas.style.filter = photo ? PHOTO_FILTERS[photoFilter][1] : '';
+    return () => {
+      if (canvas) canvas.style.filter = '';
+    };
+  }, [photo, photoFilter]);
   const compassRef = useRef<HTMLDivElement>(null);
   const linesRef = useRef<HTMLCanvasElement>(null);
 
@@ -34,6 +46,11 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       setLocked((v) => (v === lk ? v : lk));
       if (w && !dungeon) {
         drawStaminaWheel(wheelRef.current, w);
+        const gr = runtime.pipeline?.grade;
+        if (gr) {
+          gr.uniforms.tint.value.copy(w.gradeTint);
+          gr.uniforms.saturation.value = w.gradeSat;
+        }
         const rt = reticleRef.current;
         if (rt) {
           const ls = w.lockOnScreen();
@@ -54,6 +71,21 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if (useUI.getState().modal || useUI.getState().cutscene) return;
       const k = e.key.toLowerCase();
+      if (k === 'p' && !dungeon) {
+        const w = getWorldStage();
+        if (w) {
+          w.photo = !w.photo;
+          w.frozen = w.photo;
+          if (w.photo && document.pointerLockElement) document.exitPointerLock();
+          setPhoto(w.photo);
+          if (!w.photo) setPhotoFilter(0);
+        }
+        return;
+      }
+      if (photoRef.current && k >= '1' && k <= '5') {
+        setPhotoFilter(+k - 1);
+        return;
+      }
       if (k === 'r') useElixir();
       if (k === 'm' && !dungeon) useUI.getState().openModal({ kind: 'menu', tab: 'map' });
       if ((k === 'tab' || k === 'j') && !dungeon) {
@@ -65,11 +97,30 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
     window.addEventListener('keydown', onKey);
     return () => {
       cancelAnimationFrame(raf);
+      const gr = runtime.pipeline?.grade;
+      if (gr) {
+        gr.uniforms.tint.value.setRGB(1, 1, 1);
+        gr.uniforms.saturation.value = 1.18;
+      }
       window.removeEventListener('keydown', onKey);
     };
   }, [dungeon]);
 
   const hp = adv.hero.hp / adv.hero.maxHp;
+  if (photo)
+    return (
+      <div className="photo-panel">
+        <b>PHOTO MODE</b>
+        <span>Drag to orbit · Wheel to zoom · P to exit</span>
+        <div className="pp-filters">
+          {PHOTO_FILTERS.map(([name], i) => (
+            <span key={name} className={i === photoFilter ? 'on' : ''}>
+              <span className="hint-key">{i + 1}</span> {name}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
   return (
     <>
       <canvas ref={linesRef} className="speedlines" />
@@ -149,7 +200,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         </div>
       )}
       {!locked && !modal && !useUI.getState().cutscene && (
-        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · F: lock on · Tab: quests · M: map</div>
+        <div className="lockhint">Click to look around · Shift: sprint · Space in mid-air: glide · F: lock on · P: photo · Tab: quests · M: map</div>
       )}
       {card && <TitleCardView />}
       <PickupFeed />
@@ -161,6 +212,14 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
     </>
   );
 }
+
+const PHOTO_FILTERS: [string, string][] = [
+  ['Natural', ''],
+  ['Noir', 'grayscale(1) contrast(1.25) brightness(0.95)'],
+  ['Warm', 'sepia(0.45) saturate(1.2) contrast(1.05)'],
+  ['Vivid', 'saturate(1.6) contrast(1.12)'],
+  ['Manga', 'grayscale(1) contrast(2.2) brightness(1.1)'],
+];
 
 function PickupFeed() {
   const feed = useUI((s) => s.feed);

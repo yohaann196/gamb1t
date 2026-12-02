@@ -59,12 +59,7 @@ export function App() {
           <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>
         ))}
       </div>
-      {busy && (
-        <div className="busy">
-          <div className="busy-kanji">六十四</div>
-          <div className="title-font">{busy}</div>
-        </div>
-      )}
+      {busy && <LoadingScreen text={busy} />}
     </>
   );
 }
@@ -164,6 +159,37 @@ function Stat({ label, value }: { label: string; value: number }) {
     <div style={{ padding: 8, background: 'rgba(255,255,255,0.05)', borderRadius: 8 }}>
       <div className="title-font" style={{ fontSize: 22 }}>{value}</div>
       <div className="muted" style={{ fontSize: 11 }}>{label}</div>
+    </div>
+  );
+}
+
+const TIPS = [
+  'Press Space in mid-air to open your paraglider.',
+  'Dodge (Q) during a red wind-up for a perfect dodge, then strike for an ambush start.',
+  'Every eight Lost Pawns you return grow a new heart.',
+  'A red fog gate means the throne is sealed: beat both guards first.',
+  'Press F to lock on to a warrior.',
+  'Clay pots by shrines hide a little gold. Break them.',
+  "Stuck in a battle? Press 1 for Oracle's Eye, then Enter to play its move.",
+  'Light every Shrine of Passant: you can heal, save and fast travel there.',
+  'Press P for photo mode.',
+  'Capturing, checking and sacrificing all fill your Energy.',
+  'Fireflies only come out at night, and in the dark forest.',
+  'The Witty Alien plays the Alien Gambit. Answer 1.e4 with the Caro-Kann and see what happens.',
+];
+
+function LoadingScreen({ text }: { text: string }) {
+  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  return (
+    <div className="busy loading-screen">
+      <div className="ls-kanji">六十四</div>
+      <div className="ls-spinner">
+        <span>♟</span>
+      </div>
+      <div className="ls-text">{text}</div>
+      <div className="ls-tip">
+        <b>TIP</b> {tip}
+      </div>
     </div>
   );
 }

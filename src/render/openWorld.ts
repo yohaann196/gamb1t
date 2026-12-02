@@ -44,6 +44,18 @@ const tmp = new THREE.Vector3();
 const DUSK_SUN = new THREE.Color('#ff9a62');
 const MOON = new THREE.Color('#9fb4ff');
 const NIGHT_FOG = new THREE.Color('#1b2340');
+const NIGHT_GRADE = new THREE.Color(0.8, 0.88, 1.1);
+const GRADE_TMP = new THREE.Color();
+const REALM_GRADE: Record<string, [number, number, number, number]> = {
+  meadow: [1.03, 1.0, 0.95, 1.2],
+  sakura: [1.05, 0.98, 1.02, 1.22],
+  forest: [0.92, 1.0, 1.05, 1.1],
+  snow: [0.95, 1.0, 1.07, 1.05],
+  volcano: [1.1, 0.96, 0.86, 1.18],
+  marsh: [0.95, 1.03, 0.93, 1.05],
+  desert: [1.08, 1.0, 0.86, 1.15],
+  citadel: [0.98, 0.95, 1.08, 1.15],
+};
 
 let softTex: THREE.Texture | null = null;
 /** A soft round sprite texture (glows, dust). */
@@ -160,6 +172,9 @@ export class OpenWorldStage implements Stage {
   private birdData: { a: number; r: number; h: number; sp: number; ph: number }[] = [];
   private fireflies!: THREE.Points;
   private nightK = 0;
+  /** per-realm colour grade for the post pass (applied by the HUD loop) */
+  gradeTint = new THREE.Color(1, 1, 1);
+  gradeSat = 1.18;
   private ambT = 0;
   /** time of day, 0..1 (0.5 = noon); a full day takes 16 minutes */
   dayT = 0.36;
@@ -168,6 +183,8 @@ export class OpenWorldStage implements Stage {
   private baseHemiI = 0.9;
   /** accessibility: no shake, no hit-stop */
   reduceMotion = false;
+  /** photo mode: world paused, free orbit camera */
+  photo = false;
   lookSensitivity = 1;
   invertY = false;
   private strikeFlip = false;
@@ -389,6 +406,12 @@ export class OpenWorldStage implements Stage {
           c += step(0.78, n) * 0.08;
           float foam = smoothstep(0.12, 0.0, depth) * (0.6 + 0.4*sin(time*2.0 + th*6.0));
           float bands = step(0.5, fract(depth*6.0 - time*0.25)) * smoothstep(0.35, 0.05, depth) * 0.25;
+          // sky sheen at grazing angles and glinting sparkles
+          vec3 V = normalize(cameraPosition - vW);
+          float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+          c = mix(c, vec3(0.78, 0.9, 1.0), fres * 0.45);
+          float glint = step(0.93, noise(vW.xz * 1.7 + vec2(time * 0.8, -time * 0.6))) * step(0.6, noise(vW.xz * 0.4 - time * 0.2));
+          c += glint * (0.35 + 0.4 * fres);
           c = mix(c, vec3(1.0), clamp(foam + bands, 0.0, 1.0));
           gl_FragColor = vec4(c, mix(0.92, 0.75, 1.0-depth));
           #include <colorspace_fragment>
@@ -919,6 +942,13 @@ export class OpenWorldStage implements Stage {
     geo.computeVertexNormals();
   }
 
+  private roadIdx() {
+    const w = getWorld();
+    const gx = Math.round((this.pos.x + HALF) / w.cell);
+    const gz = Math.round((this.pos.z + HALF) / w.cell);
+    return THREE.MathUtils.clamp(gz, 0, GRID - 1) * GRID + THREE.MathUtils.clamp(gx, 0, GRID - 1);
+  }
+
   /** A column of light (shrine lit, fast travel arrival). */
   lightPillar(x: number, z: number, color = '#8ff3ff', big = true) {
     const h = big ? 140 : 40;
@@ -1161,6 +1191,10 @@ export class OpenWorldStage implements Stage {
   }
 
   onPointerDown(e: PointerEvent) {
+    if (this.photo) {
+      this.dragging = true;
+      return;
+    }
     if (this.frozen) return;
     if (document.pointerLockElement) {
       if (e.button === 0) this.strike();
@@ -1179,7 +1213,7 @@ export class OpenWorldStage implements Stage {
   }
 
   onPointerMove(e: PointerEvent) {
-    if (this.frozen) return;
+    if (this.frozen && !this.photo) return;
     const locked = !!document.pointerLockElement;
     if (locked || this.dragging) {
       const k = (locked ? 0.0024 : 0.005) * this.lookSensitivity;
@@ -1190,7 +1224,7 @@ export class OpenWorldStage implements Stage {
   }
 
   onWheel(e: WheelEvent) {
-    this.distGoal = THREE.MathUtils.clamp(this.distGoal * (1 + Math.sign(e.deltaY) * 0.1), 2.8, 14);
+    this.distGoal = THREE.MathUtils.clamp(this.distGoal * (1 + Math.sign(e.deltaY) * 0.1), this.photo ? 1.4 : 2.8, this.photo ? 30 : 14);
   }
 
   onActivate() {
@@ -1659,7 +1693,8 @@ export class OpenWorldStage implements Stage {
       this.stepT -= dt * (this.sprinting ? 1.6 : 1.15);
       if (this.stepT <= 0) {
         this.stepT = 0.32;
-        sfx('step');
+        const onPad = this.groundAt(this.pos.x, this.pos.z) > heightAt(this.pos.x, this.pos.z) + 0.2;
+        sfx('step', onPad || getWorld().road[this.roadIdx()] ? 'stone' : (this.region?.id ?? 'meadow'));
         if (this.sprinting) this.puff(this.pos.x, this.pos.y, this.pos.z, 2, 0.6);
       }
     }
@@ -1764,6 +1799,12 @@ export class OpenWorldStage implements Stage {
       else this.sky.setBlend(base, base, 0, sunDir);
     }
     this.nightK = nightK;
+    {
+      const g = REALM_GRADE[reg.id] ?? [1, 1, 1, 1.18];
+      GRADE_TMP.setRGB(g[0], g[1], g[2]).lerp(NIGHT_GRADE, nightK * 0.8);
+      this.gradeTint.lerp(GRADE_TMP, Math.min(1, dt * 1.5));
+      this.gradeSat += (g[3] * (1 - nightK * 0.25) - this.gradeSat) * Math.min(1, dt * 1.5);
+    }
     this.updateWildlife(dt, time, reg.id);
     this.ambT -= dt;
     if (this.ambT <= 0) {

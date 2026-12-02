@@ -104,6 +104,7 @@ export class BattleSession {
   playerIncOff = false;
   enemyIncBonus = 0;
   stopClockMoves = 0;
+  private aiClockTimer: number | null = null;
   /** Mugnus's law: no en passant for the player */
   noEnPassant = false;
   /** effects of the current phase that were broken (Passant) and are not applied */
@@ -248,19 +249,45 @@ export class BattleSession {
     this.bankTimer = null;
   }
 
-  /** Charge the AI a believable thinking time and give the mover their increment. */
-  private chargeAi(fenMoves: number) {
-    if (!this.bank) return false;
+  /** How long the AI "thinks" over this move, in seconds (it runs live off the AI's clock). */
+  private aiThinkTarget(fenMoves: number) {
+    if (!this.bank) return 0.45 + this.rng.range(0, 0.45);
     const base = this.info.clock?.base ?? 300;
     // fast in the opening, slower in the middlegame, a touch of rush when low
     const phase = fenMoves < 10 ? 0.35 : fenMoves < 40 ? 1 : 0.7;
-    let think = (base / 60) * phase * (0.6 + this.rng.next() * 1.1);
-    if (this.bank[this.enemy] < 20) think = Math.min(think, 1 + this.rng.next());
-    if (this.stopClockMoves > 0) {
-      this.stopClockMoves--;
-      think = 0;
-    }
-    this.bank[this.enemy] = Math.max(0, this.bank[this.enemy] - think);
+    let think = (base / 60) * phase * (0.6 + this.rng.next() * 1.1) * 0.6;
+    if (this.bank[this.enemy] < 20) think = Math.min(think, 0.6 + this.rng.next() * 0.6);
+    return Math.max(0.5, Math.min(4.5, think));
+  }
+
+  /** The AI's clock ticks down every frame while it thinks, like a real chess clock. */
+  private startAiClock() {
+    if (!this.bank || this.aiClockTimer !== null) return;
+    const stopped = this.stopClockMoves > 0;
+    let last = performance.now();
+    this.aiClockTimer = window.setInterval(() => {
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      last = now;
+      if (!this.bank || this.status !== 'thinking' || this.isPaused() || stopped) return;
+      this.bank[this.enemy] = Math.max(0, this.bank[this.enemy] - dt);
+      if (this.bank[this.enemy] <= 0) {
+        this.stopAiClock();
+        this.finish({ result: 'win', reason: 'Flagged: their clock ran out' });
+      }
+      this.emit();
+    }, 100);
+  }
+
+  private stopAiClock() {
+    if (this.aiClockTimer !== null) clearInterval(this.aiClockTimer);
+    this.aiClockTimer = null;
+  }
+
+  /** After the AI moves: its thinking already ran off its clock; add the increment. */
+  private chargeAi(_fenMoves: number) {
+    if (!this.bank) return false;
+    if (this.stopClockMoves > 0) this.stopClockMoves--;
     if (this.bank[this.enemy] <= 0) {
       this.finish({ result: 'win', reason: 'Flagged: their clock ran out' });
       return true;
@@ -661,10 +688,21 @@ export class BattleSession {
     this.status = 'thinking';
     this.emit();
     const t0 = performance.now();
+    const target = this.aiThinkTarget(this.sanHistory.length);
+    this.startAiClock();
     const frozenEnemy = new Set([...this.frozen.keys()].filter((sq) => this.chess.get(sq as Square)?.color === this.enemy));
     const choice = await chooseMove(this.chess.fen(), this.sanHistory, this.persona, this.rng, frozenEnemy);
-    const wait = Math.max(0, 450 + this.rng.range(0, 450) - (performance.now() - t0));
-    await new Promise((r) => setTimeout(r, wait));
+    // keep thinking (the clock keeps running) until the believable think time is spent; paused time does not count
+    let pausedMs = 0;
+    for (;;) {
+      if ((this.status as SessionStatus) === 'over') return this.stopAiClock();
+      const left = target * 1000 - (performance.now() - t0 - pausedMs);
+      if (left <= 0) break;
+      const p0 = performance.now();
+      await new Promise((r) => setTimeout(r, Math.min(left, 100)));
+      if (this.isPaused()) pausedMs += performance.now() - p0;
+    }
+    this.stopAiClock();
     if ((this.status as SessionStatus) === 'over') return;
     const legal = this.chess.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion ?? '') === choice.uci) ?? this.chess.moves({ verbose: true })[0];
     if (!legal) return;
@@ -723,6 +761,7 @@ export class BattleSession {
     if (this.status === 'over') return;
     this.stopClock();
     this.stopBank();
+    this.stopAiClock();
     this.status = 'over';
     this.result = r;
     this.emit();

@@ -63,8 +63,17 @@ function fx() {
 
 // ---------------------------------------------------------------- cutscenes
 
+let cutsceneChain: Promise<void> = Promise.resolve();
+
+/** Play a cutscene. Requests made while one is playing wait their turn instead of replacing it. */
 export function playCutscene(script: CutsceneScript): Promise<void> {
   if (ui().settings.cutscenes === 'off') return Promise.resolve();
+  const run = cutsceneChain.then(() => startCutscene(script));
+  cutsceneChain = run.catch(() => {});
+  return run;
+}
+
+function startCutscene(script: CutsceneScript): Promise<void> {
   if (document.pointerLockElement) document.exitPointerLock();
   return new Promise((resolve) => {
     cutsceneResolve = resolve;

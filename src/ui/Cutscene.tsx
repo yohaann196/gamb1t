@@ -40,7 +40,7 @@ export function CutsceneOverlay() {
       runtime.renderPaused = false;
       clearInterval(checkBg);
       window.removeEventListener('keydown', onKey);
-      p.finish();
+      p.dispose();
     };
   }, [script]);
 

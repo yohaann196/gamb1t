@@ -30,11 +30,17 @@ function getImg(spec: PortraitSpec, expr: Expression, o: PortraitOpts = {}): HTM
   return img;
 }
 
-function loaded(img: HTMLImageElement) {
+/**
+ * Resolves once an image has loaded or failed. Listeners stack (never overwrite
+ * each other) and a timeout guarantees a slow image can never stall a cutscene.
+ */
+function loaded(img: HTMLImageElement, timeoutMs = 1500) {
+  if (img.complete) return Promise.resolve();
   return new Promise<void>((res) => {
-    if (img.complete && img.naturalWidth) return res();
-    img.onload = () => res();
-    img.onerror = () => res();
+    const done = () => res();
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    setTimeout(done, timeoutMs);
   });
 }
 
@@ -91,6 +97,25 @@ export class CutscenePlayer {
   }
 
   async start() {
+    try {
+      await this.preload();
+    } catch (e) {
+      console.error('cutscene preload failed', e);
+    }
+    if (this.done) return;
+    this.resize();
+    this.enterShot(true);
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Stop drawing without reporting the cutscene as finished (component teardown). */
+  dispose() {
+    this.done = true;
+    cancelAnimationFrame(this.raf);
+  }
+
+  private async preload() {
     const wanted: HTMLImageElement[] = [];
     const want = (spec: PortraitSpec, expr: Expression, flip?: boolean) => {
       wanted.push(getImg(spec, expr, { flip }), getImg(spec, expr, { flip, blink: true }), getImg(spec, expr, { flip, talk: true }));
@@ -117,16 +142,12 @@ export class CutscenePlayer {
       if (s.type === 'flashback' && s.actor) want(s.actor.portrait, s.actor.expr ?? 'neutral', false);
       if (s.type === 'lineup') for (const a of s.actors) wanted.push(getImg(a.portrait, a.expr ?? 'smirk', {}));
     }
-    await Promise.all(wanted.map(loaded));
+    await Promise.all([...new Set(wanted)].map((img) => loaded(img)));
     try {
-      await document.fonts.ready;
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
     } catch {
       /* ignore */
     }
-    this.resize();
-    this.enterShot(true);
-    this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
   }
 
   private get shot(): Shot | undefined {
@@ -248,8 +269,18 @@ export class CutscenePlayer {
       if (this.done) return;
     }
     this.resize();
-    this.updateParticles(dt);
-    this.draw(dt);
+    try {
+      this.updateParticles(dt);
+      this.draw(dt);
+    } catch (e) {
+      // never freeze on a broken frame: report it once and move on to the next shot
+      if (!this.flags.has('err')) console.error('cutscene shot failed', this.shot?.type, e);
+      this.ctx.restore?.();
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.next();
+      if (this.done) return;
+      this.flags.add('err');
+    }
     this.raf = requestAnimationFrame(this.frame);
   };
 

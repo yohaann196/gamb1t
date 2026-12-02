@@ -8,6 +8,7 @@ import { buildSky, SKY_PRESETS } from './sky';
 import { cactusGeometry, peakGeometry, reedGeometry, rockGeometry, treeGeometry } from './models';
 import { buildUFO, darkTreeGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry } from './adventureModels';
 import { Rng } from '../core/rng';
+import { sqName, type Board as CBoard, type CMove } from '../checkers/checkers';
 import { disposeScene } from './dispose';
 
 export interface BoardPiece {
@@ -26,7 +27,7 @@ export interface BattleStageOptions {
   /** decorative/title mode: no interaction, slow orbit */
   showcase?: boolean;
   /** open-world realm the fight takes place in (dresses the arena) */
-  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel' | 'sky';
+  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel' | 'sky' | 'planet';
   /** cosmetic skins (Collection) */
   boardSkin?: string;
   pieceSkin?: string;
@@ -211,7 +212,7 @@ export class BattleStage implements Stage {
     const t = this.opts.terrain;
     const rng = new Rng(this.opts.seed);
     const groundCol: Record<BattleTerrain, string> = { plains: '#8fc85f', forest: '#5f9e4b', mountain: '#9aa070', marsh: '#6e8f63', desert: '#e3bf74', snow: '#eef3fa' };
-    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c', sky: '#e8eef8' };
+    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c', sky: '#e8eef8', planet: '#5b3a8c' };
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), toon(themeGround[this.opts.theme ?? ''] ?? groundCol[t]));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.92;
@@ -266,6 +267,48 @@ export class BattleStage implements Stage {
       const glow = new THREE.PointLight('#9dff8a', 160, 40);
       glow.position.set(0, 10, 0);
       this.scene.add(glow);
+    } else if (theme === 'planet') {
+      // Planet Draughtonia: violet dunes, crystal spires, a ringed giant and two moons
+      this.scene.background = new THREE.Color('#2a1446');
+      this.scene.fog = new THREE.Fog('#3a1d5e', 26, 95);
+      this.sky.visible = false;
+      const crystal = toon('#7df9ff', { emissive: '#3bd1ff', emissiveIntensity: 0.55 });
+      const pink = toon('#ff7ad9', { emissive: '#ff3bbd', emissiveIntensity: 0.45 });
+      for (let i = 0; i < 46; i++) {
+        const a = rng.range(0, Math.PI * 2);
+        const r = rng.range(10, 36);
+        const h = rng.range(1.5, 7);
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(rng.range(0.4, 1.2), h, 5), i % 3 ? crystal : pink);
+        sp.position.set(Math.cos(a) * r, -0.92 + h / 2, Math.sin(a) * r);
+        sp.rotation.z = rng.range(-0.25, 0.25);
+        sp.castShadow = true;
+        this.scene.add(sp);
+      }
+      place(rockGeometry(), 30, 9, 34, 2, 6);
+      const giant = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(14, 40, 24), new THREE.MeshBasicMaterial({ color: '#ff9e5e' }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(18, 25, 64), new THREE.MeshBasicMaterial({ color: '#ffd6a0', side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+      ring.rotation.x = Math.PI / 2.4;
+      giant.add(body, ring);
+      giant.position.set(-38, 26, -70);
+      giant.rotation.z = 0.35;
+      giant.name = 'planet-giant';
+      giant.traverse((o) => o.layers.set(NO_INK_LAYER));
+      this.scene.add(giant);
+      for (const [x, y, z, r, c] of [[34, 30, -60, 3.6, '#e8f0ff'], [52, 18, -48, 2.2, '#9dff8a']] as const) {
+        const moon = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color: c }));
+        moon.position.set(x, y, z);
+        moon.layers.set(NO_INK_LAYER);
+        this.scene.add(moon);
+      }
+      const ufo = buildUFO(1.6, false);
+      ufo.position.set(10, 9, -12);
+      ufo.name = 'mothership';
+      this.scene.add(ufo);
+      const glow = new THREE.PointLight('#c77dff', 140, 40);
+      glow.position.set(0, 8, 0);
+      this.scene.add(glow);
+      this.sun.color.set('#ffd1f0');
     } else if (theme === 'citadel') {
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -280,7 +323,7 @@ export class BattleStage implements Stage {
         this.scene.add(crown);
       }
     }
-    if (theme && ['sakura', 'forest', 'volcano', 'citadel', 'sky'].includes(theme)) {
+    if (theme && ['sakura', 'forest', 'volcano', 'citadel', 'sky', 'planet'].includes(theme)) {
       /* themed arenas replace the generic terrain dressing */
     } else switch (t) {
       case 'forest':
@@ -340,7 +383,7 @@ export class BattleStage implements Stage {
     }
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const themePcol: Record<string, string> = { sakura: '#ffb7d0', volcano: '#ff8a3d', citadel: '#ffd166', forest: '#9dff8a' };
+    const themePcol: Record<string, string> = { sakura: '#ffb7d0', volcano: '#ff8a3d', citadel: '#ffd166', forest: '#9dff8a', planet: '#7df9ff' };
     const pcol = themePcol[this.opts.theme ?? ''] ?? (t === 'snow' ? '#ffffff' : t === 'desert' ? '#f4d58d' : t === 'marsh' ? '#c6ff7a' : t === 'forest' ? '#ffe08a' : t === 'mountain' ? '#ffffff' : '#fff7c2');
     this.ambientParticles = new THREE.Points(pg, new THREE.PointsMaterial({ color: pcol, size: t === 'snow' ? 0.12 : 0.07, transparent: true, opacity: 0.85, depthWrite: false }));
     this.ambientParticles.layers.set(NO_INK_LAYER);
@@ -619,7 +662,7 @@ export class BattleStage implements Stage {
 
   private explodePiece(g: THREE.Group) {
     const p = g.position.clone();
-    const piece = g.userData.piece as BoardPiece;
+    const piece = (g.userData.piece as BoardPiece | undefined) ?? { type: 'p', color: g.userData.disc?.side === 'p' ? 'w' : 'b' };
     this.boardGroup.remove(g);
     const col = piece.color === 'w' ? '#f4ecdc' : '#3a3346';
     // shards
@@ -858,7 +901,7 @@ export class BattleStage implements Stage {
     const ms = this.scene.getObjectByName('mothership');
     if (ms) {
       ms.rotation.y = time * 0.25;
-      ms.position.y = 15 + Math.sin(time * 0.8) * 0.5;
+      ms.position.y = (this.opts.theme === 'planet' ? 9 : 15) + Math.sin(time * 0.8) * 0.5;
     }
     this.sky.tick(time);
     this.sky.position.copy(this.camera.position);
@@ -979,6 +1022,92 @@ export class BattleStage implements Stage {
       const base = g.position.clone();
       setTimeout(() => this.anims.push({ obj: g, from: base, to: base, t: 0, dur: 0.5, arc: 0.6 }), i++ * 60);
     }
+  }
+
+  // ---------------------------------------------------------------- checkers (Planet Draughtonia)
+
+  private makeDisc(side: 'p' | 'a', king: boolean): THREE.Group {
+    const g = new THREE.Group();
+    const mat = side === 'p' ? this.matsW : this.ringB;
+    const rim = side === 'p' ? this.ringW : this.matsB;
+    const layers = king ? 2 : 1;
+    for (let i = 0; i < layers; i++) {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.14, 28), mat);
+      d.position.y = 0.07 + i * 0.15;
+      d.castShadow = true;
+      d.receiveShadow = true;
+      const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 6, 28), rim);
+      ridge.rotation.x = Math.PI / 2;
+      ridge.position.y = 0.145 + i * 0.15;
+      g.add(d, ridge);
+    }
+    if (king) {
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.12, 5, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd166', side: THREE.DoubleSide }));
+      crown.position.y = 0.42;
+      crown.layers.set(NO_INK_LAYER);
+      g.add(crown);
+    }
+    g.userData.disc = { side, king };
+    return g;
+  }
+
+  /** Show a checkers position (replaces any chess pieces). */
+  setCheckers(b: CBoard) {
+    for (const g of this.pieces.values()) this.boardGroup.remove(g);
+    this.pieces.clear();
+    b.forEach((d, i) => {
+      if (!d) return;
+      const sq = sqName(i);
+      const g = this.makeDisc(d.side, d.king);
+      g.position.copy(squareToXZ(sq));
+      this.boardGroup.add(g);
+      this.pieces.set(sq, g);
+    });
+  }
+
+  /** Hop a disc along its path, shattering every jumped disc. */
+  animateCheckers(m: CMove, done?: () => void) {
+    const fromSq = sqName(m.from);
+    const g = this.pieces.get(fromSq);
+    if (!g) return done?.();
+    this.pieces.delete(fromSq);
+    const hops = m.path.map(sqName);
+    const caps = m.caps.map(sqName);
+    const hop = (k: number) => {
+      if (k >= hops.length) {
+        const last = hops[hops.length - 1];
+        if (m.crown) {
+          this.boardGroup.remove(g);
+          const kg = this.makeDisc(g.userData.disc.side, true);
+          kg.position.copy(squareToXZ(last));
+          this.boardGroup.add(kg);
+          this.pieces.set(last, kg);
+          this.burst(squareToXZ(last), '#ffd166', 30);
+        } else this.pieces.set(last, g);
+        done?.();
+        return;
+      }
+      const to = squareToXZ(hops[k]);
+      this.anims.push({
+        obj: g,
+        from: g.position.clone(),
+        to,
+        t: 0,
+        dur: caps[k] ? 0.34 : 0.26,
+        arc: caps[k] ? 0.9 : 0.25,
+        done: () => {
+          const v = caps[k] ? this.pieces.get(caps[k]) : null;
+          if (v) {
+            this.pieces.delete(caps[k]);
+            this.explodePiece(v);
+            this.shake(0.1);
+          }
+          this.burst(to, '#7df9ff', caps[k] ? 14 : 5, 0.6);
+          hop(k + 1);
+        },
+      });
+    };
+    hop(0);
   }
 
   pieceAt(sq: string) {

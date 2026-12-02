@@ -40,7 +40,9 @@ export type PhaseEffect =
   /** you lose your increment (until the next phase) */
   | { kind: 'noIncrement' }
   /** they gain extra increment (until the next phase) */
-  | { kind: 'bonusInc'; seconds: number };
+  | { kind: 'bonusInc'; seconds: number }
+  /** you may not capture en passant (until the next phase) */
+  | { kind: 'noEnPassant' };
 
 export interface BossPhase {
   name: string;

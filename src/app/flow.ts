@@ -5,6 +5,8 @@ import { OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
 import { ALIEN, ALIEN_QUIPS, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
 import { FORMATS, type FormatId } from '../chess/formats';
+import { wittyScript, isCaroKann } from '../chess/alien';
+import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -21,7 +23,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -41,7 +43,7 @@ import {
 
 let world: OpenWorldStage | null = null;
 let dungeon: { stage: DungeonStage; entity: WorldEntity } | null = null;
-export let battle: { session: BattleSession; stage: BattleStage; info: BattleInfo; outcome?: { result: SessionResult; lines: string[] } } | null = null;
+export let battle: { session: BattleSession; stage: BattleStage; info: BattleInfo; superPassant?: boolean; outcome?: { result: SessionResult; lines: string[] } } | null = null;
 export let puzzle: { session: PuzzleSession; stage: BattleStage; title: string; subtitle: string; enemy: { name: string; spec: ReturnType<typeof npcSpec> | null; piece?: PieceType } | null; onDone: (solved: boolean) => void } | null = null;
 let cutsceneResolve: (() => void) | null = null;
 let playClock = 0;
@@ -559,7 +561,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; alien?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -584,7 +586,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     style: oppLegend?.style ?? 'universal',
     book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
     handicap: info.terrain === 'desert' ? 60 : 0,
-  } as const;
+    script: opts.alien ? wittyScript : undefined,
+  };
   const session = new BattleSession(
     info,
     { ...persona },
@@ -656,9 +659,50 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (oppLegend?.id === 'mugnus' && p.name === 'En Passant Is Illegal') {
       await playCutscene(passantFinaleCutscene(heroActor()));
       session.ki = Math.min(100, session.ki + 50);
-      session.fury = 0;
-      session.resetClockEffects();
+      // Passant breaks the law: the ban (and Mugnus's haste) never take hold
+      session.breakEffects(['noEnPassant', 'fury', 'drain']);
+      passantUnleashed = true;
+      if (battle) battle.superPassant = passantUnleashed;
       chatReact('en_passant');
+    }
+  };
+  let passantUnleashed = false;
+  let gambitPly = 0;
+  let dropped = false;
+  session.onSecret = async (id, by) => {
+    const fresh = !s.secrets.includes(id);
+    if (fresh) s.secrets.push(id);
+    stage.playCinematic('dolly', session.lastMove?.to ?? 'e4', 1.6);
+    if (id === 'alien_gambit') {
+      gambitPly = session.sanHistory.length;
+      stage.shockwave(ALIEN.color);
+      chatReact('alien_gambit', 6);
+      await playCutscene(alienGambitCutscene(heroActor()));
+      return;
+    }
+    if (id === 'martian_gambit') {
+      gambitPly = session.sanHistory.length;
+      chatReact('alien_gambit', 4);
+      await playCutscene(martianGambitCutscene(heroActor()));
+      return;
+    }
+    chatReact('secret', 5);
+    if (!fresh && ui().settings.cutscenes === 'short') return ui().toast(`${SECRET_BY_ID[id].name}!`, 'relic');
+    await playCutscene(secretCutscene(id as SecretId, by, heroActor(), foeActor(info), fresh));
+    if (fresh) ui().toast(`Secret found: ${SECRET_BY_ID[id].name} (${s.secrets.length} found)`, 'relic');
+  };
+  session.onPly = async (ply) => {
+    if (!opts.alien) return;
+    if (ply === 2 && !isCaroKann(session.sanHistory) && firstTime('witty-no-caro')) ui().sayQuip('alien', ALIEN_GAMBIT.noCaro);
+    if (gambitPly && !dropped && ply >= gambitPly + 30) {
+      dropped = true;
+      session.persona.rating = 400;
+      session.persona.script = undefined;
+      info.opponentRating = 400;
+      chatReact('alien_drop', 6);
+      await playCutscene(alienDropCutscene(heroActor()));
+      ui().toast('Witty Alien is now rated 400. Gambit protocol complete.', 'relic');
+      bump();
     }
   };
   session.onTechnique = async (id) => {
@@ -778,6 +822,13 @@ async function onMoment(m: MomentEvent) {
   const foe = foeActor(b);
   if (m.id === 'en_passant' && m.by === 'player') {
     chatReact('en_passant');
+    if (battle.superPassant) {
+      await playCutscene(holyHellCutscene(heroActor()));
+      battle.session.freezeEnemy(3, 2);
+      battle.session.ki = Math.min(100, battle.session.ki + 30);
+      window.dispatchEvent(new CustomEvent('gamb1t-energy', { detail: { delta: 30, why: 'HOLY HELL' } }));
+      return;
+    }
     await playCutscene(passantCameoCutscene(heroActor()));
     return;
   }
@@ -926,17 +977,21 @@ async function startSighting(e: WorldEntity) {
       shots: [{ type: 'world', focus: e.id, move: 'rise', duration: 2.8, text: mothership ? 'A tractor beam hums over the hill. Something enormous is waiting in the clouds.' : 'Strange green lights hover over the clearing...', transition: 'iris' }],
     });
   chatReact('alien');
-  const info = baseInfo('duel', i === 0 ? 'forest' : 'plains', `ufo-${i}`, Math.max(300, s.rating + (mothership ? 160 : 20 + i * 50)), ALIEN.name, null);
+  const info = baseInfo('duel', 'plains', `ufo-${i}`, Math.max(300, s.rating + (mothership ? 160 : 20 + i * 50)), ALIEN.name, null);
+  // Witty always plays White, always 1.e4, and dreams of the Caro-Kann
+  info.playerColor = 'b';
   info.whiteMissing = i === 2 ? ['b1', 'g1'] : [];
   info.opponentPortrait = ALIEN.spec;
   info.opponentColor = ALIEN.color;
   setFormat(info, mothership ? 'boss' : 'blitz');
   if (mothership) info.phaseOne = MOTHERSHIP_PHASE_ONE;
   if (mothership) info.phases = MOTHERSHIP_PHASES.map((p) => ({ ...p, effects: p.effects.map((x) => ({ ...x })) })) as any;
-  info.notes.push(mothership ? 'Chess above the clouds. Alien phases: Tractor Beam, Warp Drive, Cloaking Field.' : ['Alien setup: Chess960.', 'Your techniques are jammed.', 'Your knights were abducted.'][i]);
+  info.notes.push('!Witty Alien plays White and opens 1.e4. Answer with the Caro-Kann (1...c6) if you dare: he has a gambit for that.');
+  info.notes.push(mothership ? 'Chess above the clouds. Alien phases: Tractor Beam and Warp Drive.' : ['First contact: a normal game. Mostly.', 'Your techniques are jammed.', 'Your knights were abducted.'][i]);
   fight(info, {
     theme: mothership ? 'sky' : undefined,
     noTechniques: i === 1,
+    alien: true,
     intro: mothership ? mothershipIntroCutscene(heroActor()) : sightingIntroCutscene(heroActor(), i),
     onWin: async () => {
       s.alien = i + 1;

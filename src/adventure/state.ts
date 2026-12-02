@@ -75,7 +75,7 @@ export const BOSS_PHASES: Record<string, BossPhase[]> = {
     { name: 'Eternal Winter', atMaterial: 0.75, effects: [{ kind: 'freeze', count: 2, turns: 4 }, { kind: 'darkness' }], line: "Let's play. I have all night. You have less.", sky: 'snow' },
     { name: 'The Grind', atMaterial: 0.55, effects: [{ kind: 'restore', count: 2 }, { kind: 'noIncrement' }], line: 'Equal? Only on paper. Your increment is gone. Now the real game begins.', sky: 'storm' },
     { name: 'King of Sixty-Four', atMaterial: 0.35, effects: [{ kind: 'fury', moves: 1 }, { kind: 'reinforce', piece: 'q', count: 1 }, { kind: 'drain', factor: 1.5 }], line: 'I am the King. The board itself obeys me!', sky: 'blood' },
-    { name: 'En Passant Is Illegal', atMaterial: 0.15, effects: [{ kind: 'fury', moves: 1 }, { kind: 'drain', factor: 2 }], line: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.', sky: 'night' },
+    { name: 'En Passant Is Illegal', atMaterial: 0.15, effects: [{ kind: 'noEnPassant' }, { kind: 'fury', moves: 1 }, { kind: 'drain', factor: 2 }], line: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.', sky: 'night' },
   ],
 };
 
@@ -137,6 +137,8 @@ export interface AdventureState {
   tracked?: string;
   /** consumable goods bought from the wandering merchants */
   items: Record<string, number>;
+  /** chess secrets and easter eggs discovered (see chess/secrets.ts) */
+  secrets: string[];
 }
 
 export function newAdventure(opt: { rating: number; difficulty: string; seed?: number }): AdventureState {
@@ -173,6 +175,7 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     cosmetics: { ...DEFAULT_COSMETICS },
     alien: 0,
     items: {},
+    secrets: [],
   };
 }
 
@@ -188,6 +191,7 @@ export function migrateAdventure(raw: any): AdventureState | null {
   s.cosmetics = { ...DEFAULT_COSMETICS, ...(s.cosmetics ?? {}) };
   s.alien ??= 0;
   s.items ??= {};
+  s.secrets ??= [];
   s.version = SAVE_VERSION;
   return s;
 }

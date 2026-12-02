@@ -63,12 +63,14 @@ export function describeEffect(e: PhaseEffect): string {
       return 'Darkness: you only see squares your pieces can reach.';
     case 'clock':
       return `You get only ${e.seconds} seconds per move.`;
+    case 'noEnPassant':
+      return 'En passant is outlawed: you cannot capture en passant.';
   }
 }
 
 /** Short icon for an ability. */
 export function effectIcon(e: PhaseEffect): string {
-  return ({ drain: '⏩', steal: '⏳', stopClock: '⏸', noIncrement: '⊘', bonusInc: '⏱', reinforce: '✚', restore: '↺', freeze: '❄', fury: '⚔', darkness: '◐', clock: '⌛' } as const)[e.kind];
+  return ({ drain: '⏩', steal: '⏳', stopClock: '⏸', noIncrement: '⊘', bonusInc: '⏱', reinforce: '✚', restore: '↺', freeze: '❄', fury: '⚔', darkness: '◐', clock: '⌛', noEnPassant: '⛔' } as const)[e.kind];
 }
 
 /** The badges announced before a battle and kept in the strip during it. */

@@ -1613,3 +1613,6 @@ body.cosmetic-font .phase-banner {
 .race-flash.them { color: #ff5d73; }
 .race-why { font: 800 18px Inter, sans-serif; color: #fff; letter-spacing: 1px; }
 @keyframes raceFlash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%); } }
+
+.ba-desc.broken { color: #8a8399; }
+.ba-desc.broken b { color: #2bd9ff; font-size: 10.5px; letter-spacing: 1px; margin-left: 4px; text-shadow: 0 0 6px #2bd9ff; }

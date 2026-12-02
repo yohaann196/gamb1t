@@ -69,9 +69,9 @@ export function BadgeStrip({ badges }: { badges: Badge[] }) {
 
 /** The boss's phases: current ability spelled out, upcoming phases as locked pips. */
 export function BossAbility({ info, session, color }: { info: BattleInfo; session: BattleSession; color: string }) {
-  const all: { name: string; desc: string[]; icons: string[]; at: number }[] = [
-    { name: info.phaseOne?.name ?? 'Opening', desc: [info.phaseOne?.desc ?? 'No special rules yet.'], icons: ['♟'], at: 1 },
-    ...info.phases.map((p: BossPhase) => ({ name: p.name, desc: p.effects.map(describeEffect), icons: p.effects.map(effectIcon), at: p.atMaterial })),
+  const all: { name: string; desc: string[]; icons: string[]; kinds: string[]; at: number }[] = [
+    { name: info.phaseOne?.name ?? 'Opening', desc: [info.phaseOne?.desc ?? 'No special rules yet.'], icons: ['♟'], kinds: [], at: 1 },
+    ...info.phases.map((p: BossPhase) => ({ name: p.name, desc: p.effects.map(describeEffect), icons: p.effects.map(effectIcon), kinds: p.effects.map((e) => e.kind), at: p.atMaterial })),
   ];
   const cur = session.phaseIdx + 1;
   const ph = all[cur];
@@ -87,9 +87,15 @@ export function BossAbility({ info, session, color }: { info: BattleInfo; sessio
         <span className="ba-name">{ph.name}</span>
         <span className="ba-icons">{ph.icons.join(' ')}</span>
       </div>
-      {ph.desc.map((d, i) => (
-        <div key={i} className="ba-desc">{d}</div>
-      ))}
+      {ph.desc.map((d, i) =>
+        session.broken.has(ph.kinds[i]) ? (
+          <div key={i} className="ba-desc broken">
+            <s>{d}</s> <b>BROKEN BY PASSANT</b>
+          </div>
+        ) : (
+          <div key={i} className="ba-desc">{d}</div>
+        ),
+      )}
       {clockFx.length > 0 && <div className="ba-clock">{clockFx.join(' · ')}</div>}
       <div className="ba-pips">
         {all.map((p, i) => (

@@ -370,7 +370,7 @@ export interface Sighting {
 export const SIGHTINGS: Sighting[] = [
   {
     title: 'Close Encounter of the First Kind',
-    twist: 'Alien setup: the back ranks are scrambled (Chess960).',
+    twist: 'First contact: Witty plays White. And he has been studying the Caro-Kann.',
     intro: "Greetings, Earth streamer. I have studied your planet's chess. Mostly your thumbnails. Tell me, why is everyone's mouth always open in them?",
     reply: '...Witty? Is that you? Why are you green?',
     win: 'Fascinating. Your species is more dangerous than the simulations predicted. I must recalibrate. And recolour.',

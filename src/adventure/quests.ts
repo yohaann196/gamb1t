@@ -4,6 +4,7 @@ import { LEGEND_BY_ID } from '../data/legends';
 import { RELICS } from '../data/relics';
 import { GLADIATORS, GUARDS, SIGHTINGS } from './story';
 import { COSMETICS } from '../data/cosmetics';
+import { SECRETS } from '../chess/secrets';
 
 /**
  * The quest log: every activity in the game, computed from the save. One place
@@ -190,6 +191,18 @@ export function computeQuests(s: AdventureState): Quest[] {
     done: relicCount >= relicsTotal,
     icon: '◆',
     target: rNext ? { x: rNext.x, z: rNext.z, label: 'A relic chest' } : undefined,
+  });
+  const found = s.secrets ?? [];
+  q.push({
+    id: 'secrets',
+    group: 'Side',
+    title: 'Secrets of the Sixty-Four',
+    hook: 'Famous traps, memes and legends of chess history. Play them on the board to find them.',
+    color: '#ff70a6',
+    progress: [found.length, SECRETS.length],
+    done: found.length >= SECRETS.length,
+    icon: '?',
+    steps: SECRETS.map((x) => (found.includes(x.id) ? { text: `${x.name}: ${x.what}`, done: true } : { text: `??? (${x.hint})`, done: false })),
   });
   const peak = s.peakRating ?? s.rating;
   const nextUnlock = COSMETICS.filter((c) => !c.arena && (c.rating ?? 0) > peak).sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0))[0];

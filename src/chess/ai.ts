@@ -8,6 +8,8 @@ export interface Persona {
   book: string[];
   /** extra randomness for heat/desert etc. */
   handicap?: number;
+  /** scripted moves tried before the book and the engine (first legal SAN wins) */
+  script?: (history: string[]) => string[] | null;
 }
 
 export interface AiChoice {
@@ -82,6 +84,14 @@ export async function chooseMove(fen: string, history: string[], persona: Person
     fromBook,
   });
   if (legal.length === 1) return toChoice(legal[0], null);
+
+  // Scripted lines (Witty Alien's gambits)
+  const scripted = persona.script?.(history);
+  if (scripted)
+    for (const san of scripted) {
+      const m = legal.find((x) => x.san === san);
+      if (m) return toChoice(m, null, true);
+    }
 
   // Opening book
   if (history.length < 14 && rng.chance(0.9)) {

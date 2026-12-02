@@ -6,6 +6,7 @@ import { REGIONS, WANDERERS } from '../adventure/world';
 import type { CutsceneScript } from './types';
 import { GLADIATORS, GUARDS } from '../adventure/story';
 import { COSMETICS } from '../data/cosmetics';
+import { SECRETS } from '../chess/secrets';
 
 const hero: S.Actor = { name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as any };
 const actor = (id: string): S.Actor => ({ name: LEGEND_BY_ID[id].name, portrait: LEGEND_BY_ID[id].portrait, color: LEGEND_BY_ID[id].color, lines: LEGEND_BY_ID[id].lines });
@@ -106,5 +107,10 @@ describe('cutscene scripts', () => {
     valid(S.colosseumWalkoutCutscene('x', GLADIATORS[0]));
     valid(S.chestCutscene(hero));
     valid(S.endingCutscene(hero, 'peacemaker', { spared: ['tahl'], absorbed: [], alien: true }));
+    valid(S.alienGambitCutscene(hero));
+    valid(S.martianGambitCutscene(hero));
+    valid(S.alienDropCutscene(hero));
+    valid(S.holyHellCutscene(hero));
+    for (const x of SECRETS) for (const by of ['player', 'enemy'] as const) for (const f of [true, false]) valid(S.secretCutscene(x.id, by, hero, actor('tahl'), f));
   });
 });

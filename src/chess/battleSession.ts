@@ -4,6 +4,7 @@ import { buildBattle, type BattleSetup } from './setup';
 import { chooseMove, type Persona } from './ai';
 import { engine, scoreOf } from './engine';
 import { detectMoments, type MomentId } from './detectors';
+import { detectSecrets, type SecretId } from './secrets';
 import { attacksFrom, hangingPieces, isEndgame, materialOf, nullMoveFen, visibleSquares } from './util';
 import { Rng } from '../core/rng';
 
@@ -101,6 +102,17 @@ export class BattleSession {
   playerIncOff = false;
   enemyIncBonus = 0;
   stopClockMoves = 0;
+  /** Mugnus's law: no en passant for the player */
+  noEnPassant = false;
+  /** effects of the current phase that were broken (Passant) and are not applied */
+  broken = new Set<string>();
+  /** every move of the game, both sides (survives null-move board swaps) */
+  moveLog: Move[] = [];
+  private secretsSeen = new Set<string>();
+  /** lore lines and famous traps (see secrets.ts), once per battle each */
+  onSecret: ((id: SecretId, by: 'player' | 'enemy') => Promise<void>) | null = null;
+  /** called after every move (both sides) with the ply count */
+  onPly: ((ply: number) => Promise<void> | void) | null = null;
   fury = 0;
   extraMoves = 0;
   phaseIdx = -1;
@@ -137,7 +149,9 @@ export class BattleSession {
 
   constructor(info: BattleInfo, persona: Persona, aids: SessionAids, opts: { ki: number; techniques: { id: string; cost: number }[] }) {
     this.info = info;
-    this.setup = buildBattle({ terrain: info.terrain, whiteMissing: info.whiteMissing, blackMissing: info.blackMissing, defender: 'b', seed: info.seed });
+    // whiteMissing/blackMissing are "the player's" / "the enemy's" absent slots
+    const mine = info.playerColor === 'w';
+    this.setup = buildBattle({ terrain: info.terrain, whiteMissing: mine ? info.whiteMissing : info.blackMissing, blackMissing: mine ? info.blackMissing : info.whiteMissing, defender: 'b', seed: info.seed });
     this.chess = new Chess(this.setup.fen);
     this.player = info.playerColor;
     this.enemy = this.player === 'w' ? 'b' : 'w';
@@ -271,7 +285,7 @@ export class BattleSession {
   legalFrom(sq: string): Move[] {
     if (this.status !== 'player' || this.targetMode) return [];
     if (this.frozen.has(sq)) return [];
-    return this.chess.moves({ square: sq as Square, verbose: true });
+    return this.chess.moves({ square: sq as Square, verbose: true }).filter((m) => !(this.noEnPassant && m.flags.includes('e')));
   }
 
   visible(): Set<string> | null {
@@ -297,7 +311,7 @@ export class BattleSession {
   async playerMove(from: string, to: string, promotion?: string, forced = false): Promise<boolean> {
     if (this.status !== 'player' && !forced) return false;
     if (this.frozen.has(from) && !forced) return false;
-    const legal = this.chess.moves({ square: from as Square, verbose: true }).find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')));
+    const legal = this.chess.moves({ square: from as Square, verbose: true }).find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')) && !(this.noEnPassant && !forced && m.flags.includes('e')));
     if (!legal) return false;
     this.stopClock();
     if (this.bank && !this.playerIncOff) this.bank[this.player] += this.increment + (this.aids.incBonus ?? 0);
@@ -372,6 +386,7 @@ export class BattleSession {
       delete this.slots[rf];
     }
     this.sanHistory.push(mv.san);
+    this.moveLog.push(mv);
     this.lastMove = mv;
     for (const c of ['w', 'b'] as const) {
       const bal = materialOf(this.chess, c) - materialOf(this.chess, c === 'w' ? 'b' : 'w');
@@ -409,6 +424,9 @@ export class BattleSession {
   }
 
   private async checkMoments(fenBefore: string, m: Move, evalBeforePlayerPov: number | null, evalAfterPlayerPov: number | null, by: 'player' | 'enemy') {
+    await this.checkSecrets(by);
+    if (this.status === 'over') return;
+    await this.onPly?.(this.sanHistory.length);
     const sign = by === 'player' ? 1 : -1;
     const moments = detectMoments({
       fenBefore,
@@ -444,6 +462,35 @@ export class BattleSession {
     }
   }
 
+  private async checkSecrets(by: 'player' | 'enemy') {
+    if (!this.onSecret) return;
+    const found = detectSecrets(this.moveLog, this.chess).filter((id) => !this.secretsSeen.has(id));
+    for (const id of found) {
+      this.secretsSeen.add(id);
+      const prev = this.status;
+      this.status = 'cutscene';
+      this.emit();
+      await this.onSecret(id, by);
+      if ((this.status as SessionStatus) !== 'over') this.status = prev;
+      this.emit();
+    }
+  }
+
+  /** Freeze up to `count` enemy pieces (not the king) for `turns` of their turns. */
+  freezeEnemy(count: number, turns: number) {
+    const theirs: string[] = [];
+    for (const row of this.chess.board()) for (const p of row) if (p && p.color === this.enemy && p.type !== 'k') theirs.push(p.square);
+    const valued = theirs.sort((a, b) => VAL[this.chess.get(b as Square)!.type] - VAL[this.chess.get(a as Square)!.type]);
+    for (const sq of valued.slice(0, count)) this.frozen.set(sq, turns);
+    this.boardRev++;
+    this.emit();
+  }
+
+  /** Cancel some of the current phase's effects (they will not be applied). */
+  breakEffects(kinds: string[]) {
+    for (const k of kinds) this.broken.add(k);
+  }
+
   // ---------------------------------------------------------------- boss phases
 
   private async checkPhase(initial = false) {
@@ -456,9 +503,10 @@ export class BattleSession {
     const prev = this.status;
     this.status = 'cutscene';
     this.emit();
-    if (this.onPhase) await this.onPhase(next, this.phaseIdx);
+    this.broken.clear();
     this.resetClockEffects();
-    for (const e of next.effects) this.applyEffect(e);
+    if (this.onPhase) await this.onPhase(next, this.phaseIdx);
+    for (const e of next.effects) if (!this.broken.has(e.kind)) this.applyEffect(e);
     this.boardRev++;
     this.status = prev;
     this.emit();
@@ -511,6 +559,7 @@ export class BattleSession {
 
   /** Clear the boss's clock abilities (a new phase replaces them; Passant can break them). */
   resetClockEffects() {
+    this.noEnPassant = false;
     this.drainFactor = 1;
     this.playerIncOff = false;
     this.enemyIncBonus = 0;
@@ -519,6 +568,9 @@ export class BattleSession {
 
   private applyEffect(e: PhaseEffect) {
     switch (e.kind) {
+      case 'noEnPassant':
+        this.noEnPassant = true;
+        break;
       case 'drain':
         this.drainFactor = Math.max(this.drainFactor, e.factor);
         break;
@@ -835,6 +887,7 @@ export class BattleSession {
     this.lost = s.lost;
     this.capturedPieces = s.cap;
     this.sanHistory = s.history;
+    this.moveLog = this.moveLog.slice(0, s.history.length);
     this.rallySnapshot = null;
     this.lastMove = null;
     this.hintArrow = null;

@@ -8,6 +8,7 @@ import { Rng } from '../core/rng';
 import { ALIEN, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, PASSANT, SIGHTINGS, type Gladiator, type Guard } from '../adventure/story';
 import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
+import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
 
 /**
  * Anime cutscene scripts. Every situation in the game has a directed sequence
@@ -1277,6 +1278,128 @@ export function chestCutscene(hero: Actor): CutsceneScript {
     accent: '#ffd166',
     shots: [
       { type: 'panels', layout: 'split', duration: 1.8, panels: [{ relicColor: '#ffd166', bg: 'gold', sfx: 'ガチャ' }, { portrait: hero.portrait, expr: 'smile', crop: 'face', bg: 'speed', flip: true, text: 'Loot! Chat, we are RICH.', speaker: nm(hero) }] },
+    ],
+  };
+}
+
+// ================================================================== the Alien Gambit
+
+export const ALIEN_GAMBIT = {
+  setup: 'The Caro-Kann. You played... the Caro-Kann. Gotham. Do you know what you have done?',
+  sac: 'Knight. Takes. F-SEVEN. Behold: THE ALIEN GAMBIT. Engines call it unsound. Engines have never been to space.',
+  hero: 'He just... gave me a knight. For a PAWN. Chat, is this real? Is the eval bar real?',
+  passant: 'Careful. It is objectively losing for him. It also works one time in a hundred. Today might be the one.',
+  martian: 'Bishop to f5? Ha. Ha ha. You fool. You have entered... THE MARTIAN GAMBIT. Same knight. Same square. More Mars.',
+  noCaro: 'No Caro-Kann? ...Fine. FINE. I will play normal chess. Like a normal Earth person. How boring.',
+  drop: 'Gambit protocol complete. Returning to... normal rating. Wait. Where did my pieces go? Why is the board so big?',
+  dropHero: 'His rating just fell off a cliff. He is literally 400 now. Chat, we are SO back.',
+};
+
+const passantA = (): Actor => ({ name: PASSANT.name, portrait: PASSANT.spec, color: PASSANT.color });
+
+/** The BIG one: Witty actually plays 6.Nxf7. */
+export function alienGambitCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'alien-gambit',
+    accent: A.color,
+    shots: [
+      { type: 'flash', color: A.color, duration: 0.25 },
+      { type: 'scene', bg: 'storm', title: 'A BEAM OF GREEN LIGHT', caption: 'Something lands on f7.', piece: 'n', pieceColor: 'w', duration: 2.4, particles: 'sparkles', tint: A.color, transition: 'iris' },
+      say(A, 'smirk', ALIEN_GAMBIT.setup, { bg: 'void', aura: A.color, move: 'pull', duration: 3, particles: 'motes', tint: A.color }),
+      { type: 'board', mode: 'low', focus: 'f7', duration: 1.6, slowmo: 0.4, caption: '6.Nxf7!?' },
+      { type: 'shout', text: 'THE ALIEN GAMBIT', sub: '1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nf6 5.Ng5 6.Nxf7!?', actor: a2(A, 'shout'), bg: 'aura', duration: 2.6, particles: 'shards', tint: A.color, chat: chatBurst('alien_gambit', 9) },
+      say(A, 'shout', ALIEN_GAMBIT.sac, { bg: 'speed', aura: A.color, glow: '#eaffd9', move: 'push', shake: 12, duration: 3.6, particles: 'sparkles', tint: A.color, transition: 'flash' }),
+      { type: 'panels', layout: 'triple', duration: 2.6, shake: 6, panels: [
+        { piece: 'n', pieceColor: 'w', bg: 'aura', bgColor: A.color, sfx: '異', caption: 'A knight, given away' },
+        { portrait: hero.portrait, expr: 'shock', crop: 'eyes', bg: 'speed', sfx: '!?' },
+        { piece: 'k', pieceColor: 'b', bg: 'blood', sfx: '危', caption: 'Your king is exposed' },
+      ] },
+      say(hero, 'shock', ALIEN_GAMBIT.hero, { bg: 'tone', duration: 2.8, transition: 'slide', chat: chatBurst('alien_gambit', 6) }),
+      say(passantA(), 'smug', ALIEN_GAMBIT.passant, { bg: 'aura', aura: PASSANT.color, duration: 3, particles: 'motes', tint: PASSANT.color }),
+      { type: 'title', text: 'SURVIVE THE GAMBIT', sub: 'He is a knight down. Keep your king safe and you are winning.', color: A.color, bg: 'void', duration: 2.4 },
+    ],
+  };
+}
+
+export function martianGambitCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'martian-gambit',
+    accent: '#ff7b54',
+    shots: [
+      { type: 'scene', bg: 'lava', title: 'THE MARTIAN GAMBIT', caption: '4...Bf5 5.Ng5!? The red planet answers.', piece: 'n', pieceColor: 'w', duration: 2.4, particles: 'embers', tint: '#ff7b54', transition: 'iris' },
+      say(A, 'smug', ALIEN_GAMBIT.martian, { bg: 'void', aura: '#ff7b54', move: 'pull', duration: 3.2, particles: 'embers', tint: '#ff7b54', chat: chatBurst('alien_gambit', 6) }),
+      say(hero, 'smirk', 'The knight on g5 is hanging out with nothing to do. I like my position.', { bg: 'tone', duration: 2.2 }),
+    ],
+  };
+}
+
+/** Fifteen moves after the gambit, Witty goes back to his roots. */
+export function alienDropCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'alien-drop',
+    accent: A.color,
+    shots: [
+      { type: 'impact', text: '400', sub: 'GAMBIT PROTOCOL COMPLETE', duration: 1.2 },
+      say(A, 'shock', ALIEN_GAMBIT.drop, { bg: 'void', aura: A.color, move: 'drift', duration: 3.4, particles: 'motes', tint: A.color, chat: chatBurst('alien_drop', 8) }),
+      { type: 'panels', layout: 'split', duration: 2, panels: [
+        { portrait: A.portrait, expr: 'shock', crop: 'face', bg: 'void', sfx: '↓', caption: 'Rating: 400' },
+        { portrait: hero.portrait, expr: 'smirk', crop: 'face', bg: 'gold', sfx: '笑' },
+      ] },
+      say(hero, 'smirk', ALIEN_GAMBIT.dropHero, { bg: 'gold', duration: 2.4 }),
+    ],
+  };
+}
+
+// ================================================================== secrets / easter eggs
+
+const SECRET_LINES: Record<SecretId, { mine: string; theirs: string; lore: string }> = {
+  alien_gambit: { mine: '', theirs: '', lore: '' },
+  martian_gambit: { mine: '', theirs: '', lore: '' },
+  fools_mate: { mine: 'Two moves. TWO. That is the fastest checkmate in the history of chess.', theirs: 'I just got Fool\'s Mated. In front of chat. Delete the VOD.', lore: 'Two moves: weaken f and g, and the queen walks in on h4.' },
+  scholars_mate: { mine: 'Queen and bishop on f7. The oldest trick in the book. Because it is IN the book.', theirs: 'Scholar\'s Mate. I have taught this trap to ten thousand kids. And I fell for it.', lore: 'Every beginner learns it by losing to it.' },
+  bongcloud: { mine: 'King to e2. The Bongcloud. Disrespect is a valid strategy.', theirs: 'They just played the Bongcloud. On me. I have never been so insulted and so impressed.', lore: 'Once a meme. Then two world champions played it in an official tournament.' },
+  botez_gambit: { mine: 'I... gave away my queen. That was the Botez Gambit. It was on purpose. Chat, it was on purpose.', theirs: 'They just hung their queen. The Botez Gambit! Respect the tradition.', lore: 'Named after two streaming sisters who hung their queens so often it became an opening.' },
+  il_vaticano: { mine: 'Two bishops, two squares apart, two pieces trapped between. IL VATICANO.', theirs: 'Their bishops just did Il Vaticano. I need an exorcist.', lore: 'A legend of the forbidden forums. Few have seen it. Fewer understand it.' },
+  fried_liver: { mine: 'Knight takes f7. The Fried Liver Attack. The king is coming out for dinner.', theirs: 'They hit me with the Fried Liver. My king is about to take a very long walk.', lore: 'Played in the Two Knights for over four hundred years.' },
+  laskers_trap: { mine: 'Pawn takes g1, promotes to a KNIGHT, with check. Lasker\'s Trap.', theirs: 'Lasker\'s Trap. A knight promotion with check. I should have studied my Albin.', lore: 'A trap in the Albin Countergambit, and one of the few where knight promotion is the best move.' },
+  legals_mate: { mine: 'They took my queen. Then I mated them with my little pieces. Légal\'s Mate.', theirs: 'They gave me their queen as bait. Légal\'s Mate. A trap from 1750.', lore: 'Sire de Légal played it in Paris cafés before the French Revolution.' },
+  anastasias_mate: { mine: 'Knight and rook. King trapped on the edge. Anastasia\'s Mate.', theirs: 'Trapped on the edge by a knight and a rook. Anastasia\'s Mate.', lore: 'Named after an 1803 novel in which the pattern appears.' },
+  holy_knight: { mine: 'I promoted to a KNIGHT. With CHECK. Holy knight!', theirs: 'They underpromoted to a knight with check. Who does that? Who ACTUALLY does that?', lore: 'The rarest promotion. Almost always a queen, except when it is very much not.' },
+};
+
+/** A famous trap or meme was played on the board. */
+export function secretCutscene(id: SecretId, by: 'player' | 'enemy', hero: Actor, foe: Actor, first: boolean): CutsceneScript {
+  const S = SECRET_BY_ID[id];
+  const L = SECRET_LINES[id];
+  const speaker = by === 'player' ? hero : foe;
+  const other = by === 'player' ? foe : hero;
+  const shots: Shot[] = [
+    { type: 'flash', color: S.color, duration: 0.2 },
+    { type: 'shout', text: S.name.toUpperCase(), sub: first ? 'SECRET FOUND' : 'AGAIN?!', actor: a2(speaker, 'shout'), bg: 'aura', duration: 2.2, particles: 'sparkles', tint: S.color, chat: chatBurst('secret', 7) },
+    say(speaker, by === 'player' ? 'smug' : 'smirk', by === 'player' ? L.mine : L.theirs, { bg: 'speed', aura: S.color, move: 'push', duration: 2.8, tint: S.color }),
+  ];
+  if (first) {
+    shots.push({ type: 'flashback', text: `${S.what} ${L.lore}`, duration: 3.2 });
+    shots.push(say(other, by === 'player' ? 'shock' : 'grit', by === 'player' ? 'Was... was that a REFERENCE?' : 'Okay. Okay. Noted. Never again.', { bg: 'tone', duration: 1.8, transition: 'cut' }));
+  }
+  return { id: `secret-${id}`, accent: S.color, shots };
+}
+
+/** Passant breaks Mugnus's law; en passant in the final phase becomes a super move. */
+export function holyHellCutscene(hero: Actor): CutsceneScript {
+  const P = passantA();
+  return {
+    id: 'holy-hell',
+    accent: PASSANT.color,
+    shots: [
+      { type: 'flash', color: '#ffffff', duration: 0.25 },
+      { type: 'slash', text: '通過捕獲', sub: 'THE FORBIDDEN CAPTURE', duration: 1.4 },
+      { type: 'shout', text: 'HOLY HELL', sub: 'THEIR ARMY IS FROZEN · +30 ENERGY', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: PASSANT.color, chat: chatBurst('en_passant', 9) },
+      say(legendAct('mugnus'), 'shock', 'That move is ILLEGAL. I outlawed it. I OUTLAWED it!', { bg: 'throne', crop: 'face', shake: 10, duration: 2.2, transition: 'cut' }),
+      say(hero, 'smirk', 'Google it.', { bg: 'gold', duration: 1.6 }),
     ],
   };
 }

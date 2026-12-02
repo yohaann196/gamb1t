@@ -5,7 +5,8 @@
 
 export type ChatEvent =
   | 'death' | 'revive' | 'blunder' | 'sacrifice' | 'en_passant' | 'flag_win' | 'flag_loss' | 'absorb' | 'spare'
-  | 'alien' | 'arena_win' | 'cosmetic' | 'barrier' | 'win' | 'loss' | 'boss_win' | 'check' | 'promotion' | 'guard' | 'start';
+  | 'alien' | 'arena_win' | 'cosmetic' | 'barrier' | 'win' | 'loss' | 'boss_win' | 'check' | 'promotion' | 'guard' | 'start'
+  | 'alien_gambit' | 'alien_drop' | 'secret' | 'checkers' | 'twist';
 
 const USERS = [
   'pawnstorm99', 'xX_bongcloud_Xx', 'caro_kann_enjoyer', 'hangingqueen', 'luft_enthusiast', 'zugzwang_zach', 'NimzoLarsen', 'gothamfan1997',
@@ -34,6 +35,11 @@ const POOLS: Record<ChatEvent, string[]> = {
   promotion: ['QUEEN', 'promotion W', 'pawn glow up', 'new queen just dropped'],
   guard: ['guard down', 'next', 'too easy', 'bodyguard diff'],
   start: ['hi gotham', 'first', 'LETS GO', 'hype', 'pog stream'],
+  alien_gambit: ['THE ALIEN GAMBIT', 'HE ACTUALLY PLAYED IT', 'NXF7 LETS GOOO', '1% CHANCE', 'witty you absolute legend', 'book move', 'theory', 'stockfish disagrees', 'ITS REAL', 'clip it CLIP IT', 'caro kann players in shambles'],
+  alien_drop: ['400 ELO MODE', 'back to his roots', 'he forgot how knights move', 'gambit.exe has stopped working', 'witty diff... wait', 'peak alien', 'LMAOOO', 'rating speedrun'],
+  secret: ['NO WAY', 'easter egg??', 'LORE', 'he knows his history', 'GOOGLE IT', 'chess history W', 'actual theory', 'reference spotted'],
+  checkers: ['CHECKERS??', 'wrong game bro', 'kinged', 'jump jump jump', 'draughts mentioned', 'this is not chess', 'checkers speedrun', 'he is cooking on the other board'],
+  twist: ['WAIT WHAT', 'I KNEW IT', 'witty was the villain all along', 'plot twist of the century', 'betrayal arc', 'the shelf of kings...', 'NOOOO not witty'],
 };
 
 const DONOS: Partial<Record<ChatEvent, string[]>> = {
@@ -42,6 +48,8 @@ const DONOS: Partial<Record<ChatEvent, string[]>> = {
   boss_win: ['$50: DETHRONE THEM ALL', '$20: clip of the year'],
   sacrifice: ['$5: sac the rook every game pls'],
   alien: ['$9.99: tell witty I said hi'],
+  alien_gambit: ['$19.99: ALIEN GAMBIT SUPREMACY', '$1: this is why I play the Caro'],
+  twist: ['$25: I KNEW HE WAS SUS'],
 };
 
 let seed = 1;

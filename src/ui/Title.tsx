@@ -6,6 +6,17 @@ import { listSaves } from '../core/save';
 import { playMusic, sfx, unlockAudio } from '../audio/audio';
 
 
+const FEATURES: [string, string, string][] = [
+  ['♚', '7 Thrones', 'boss battles in phases'],
+  ['⚔', '14 Guards', 'and their grudges'],
+  ['闘', 'The Colosseum', 'puzzle battles'],
+  ['👽', 'Witty Alien', 'the Alien Gambit'],
+  ['⚖', '5 Lore Merchants', 'Turk to Knook'],
+  ['♞', 'Trials', 'six twisted leaps'],
+  ['?', '12 Secrets', 'traps and memes'],
+  ['e.p.', 'Passant', 'holy hell'],
+];
+
 export function Title() {
   const set = useUI((s) => s.set);
   const openModal = useUI((s) => s.openModal);
@@ -66,6 +77,15 @@ export function Title() {
         <div className="muted" style={{ textAlign: 'center', fontSize: 11, marginTop: 6, textShadow: '0 1px 2px #000' }}>
           Seven crowned legends · One challenger
         </div>
+      </div>
+      <div className="title-features">
+        {FEATURES.map(([icon, name, sub]) => (
+          <div key={name} className="tf">
+            <span className="tf-icon">{icon}</span>
+            <b>{name}</b>
+            <span>{sub}</span>
+          </div>
+        ))}
       </div>
     </div>
   );

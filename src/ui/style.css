@@ -1682,3 +1682,13 @@ body.cosmetic-font .phase-banner {
 .q-steps.collect li.done { color: #e9f7ef; text-decoration: none; }
 .q-steps.collect li.done::first-letter { color: #06d6a0; }
 .q-steps.collect li:not(.done) { color: #8d86a0; font-style: italic; }
+
+/* title screen: what awaits */
+.title-features { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 980px; margin-top: 18px; pointer-events: none; }
+.tf { display: flex; flex-direction: column; align-items: center; width: 108px; padding: 8px 6px; border-radius: 10px; background: rgba(12, 8, 22, 0.62); border: 1px solid rgba(255, 209, 102, 0.25); color: #f4ead5; text-align: center; backdrop-filter: blur(3px); animation: tfIn 0.6s ease-out both; }
+.tf:nth-child(2) { animation-delay: 0.08s; } .tf:nth-child(3) { animation-delay: 0.16s; } .tf:nth-child(4) { animation-delay: 0.24s; } .tf:nth-child(5) { animation-delay: 0.32s; } .tf:nth-child(6) { animation-delay: 0.4s; } .tf:nth-child(7) { animation-delay: 0.48s; } .tf:nth-child(8) { animation-delay: 0.56s; }
+@keyframes tfIn { from { opacity: 0; transform: translateY(10px); } }
+.tf-icon { font: 400 22px Bangers, 'Noto Serif JP', sans-serif; color: #ffd166; line-height: 1.1; }
+.tf b { font: 700 12px Cinzel, serif; margin-top: 2px; }
+.tf span:last-child { font: 500 10.5px Inter, sans-serif; color: #c9c3d8; }
+@media (max-width: 700px) { .title-features { display: none; } }

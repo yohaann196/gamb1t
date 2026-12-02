@@ -1,7 +1,7 @@
 /**
- * Procedural audio: synthesized sound effects and a small generative music
- * system (pads + arpeggios over modal chord progressions). No asset files.
+ * Audio: synthesized sound effects, and a real recorded soundtrack (music.ts).
  */
+import { PLAYLISTS, TRACKS, type MusicCue, type TrackId } from './music';
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let sfxGain: GainNode | null = null;
@@ -39,6 +39,7 @@ export function setVolumes(sfx: number, music: number) {
   volumes = { sfx, music };
   if (sfxGain) sfxGain.gain.value = sfx;
   if (musicGain) musicGain.gain.value = music * 0.35;
+  applyMusicVolume();
 }
 
 function noiseBuffer(c: AudioContext, dur: number) {
@@ -162,126 +163,84 @@ export function sfx(name: SfxName) {
 
 // ---------------------------------------------------------------- music
 
-export type Mood = 'title' | 'world' | 'battle' | 'tense' | 'victory' | 'none';
+/**
+ * Real recorded tracks (see music.ts), streamed with HTMLAudioElements and
+ * crossfaded. Moods such as "battle" rotate through a playlist.
+ */
+export type Mood = MusicCue;
 
-const MOODS: Record<Exclude<Mood, 'none'>, { root: number; scale: number[]; prog: number[][]; tempo: number; arp: boolean; drum: boolean }> = {
-  title: { root: 146.8, scale: [0, 2, 3, 5, 7, 8, 10], prog: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], tempo: 70, arp: true, drum: false },
-  world: { root: 130.8, scale: [0, 2, 4, 5, 7, 9, 11], prog: [[0, 2, 4], [3, 5, 0], [5, 0, 2], [4, 6, 1]], tempo: 84, arp: true, drum: false },
-  battle: { root: 110, scale: [0, 2, 3, 5, 7, 8, 10], prog: [[0, 2, 4], [5, 0, 2], [6, 1, 3], [4, 6, 1]], tempo: 120, arp: true, drum: true },
-  tense: { root: 103.8, scale: [0, 1, 3, 5, 7, 8, 10], prog: [[0, 2, 4], [1, 3, 5], [0, 2, 4], [6, 1, 3]], tempo: 100, arp: true, drum: true },
-  victory: { root: 130.8, scale: [0, 2, 4, 5, 7, 9, 11], prog: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0]], tempo: 96, arp: true, drum: false },
-};
+let current: { id: string; el: HTMLAudioElement } | null = null;
+let currentCue: string = 'none';
+const rotation: Record<string, number> = {};
+const fades = new Set<number>();
+/** test/video hook: every track change, with a timestamp */
+export const musicLog: { t: number; track: string }[] = [];
 
-let currentMood: Mood = 'none';
-let musicTimer: number | null = null;
-let step = 0;
-
-function note(root: number, scale: number[], deg: number, oct = 0) {
-  const n = scale.length;
-  const o = Math.floor(deg / n) + oct;
-  const semis = scale[((deg % n) + n) % n] + 12 * o;
-  return root * Math.pow(2, semis / 12);
+function musicVolume() {
+  return Math.min(1, volumes.music * 0.8);
 }
 
-function pad(freq: number, dur: number) {
-  const c = ac();
-  if (!c || !musicGain) return;
-  const t = c.currentTime;
-  const f = c.createBiquadFilter();
-  f.type = 'lowpass';
-  f.frequency.value = 900;
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.12, t + dur * 0.3);
-  g.gain.linearRampToValueAtTime(0.0001, t + dur);
-  f.connect(g).connect(musicGain);
-  for (const det of [-6, 6]) {
-    const o = c.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.value = freq;
-    o.detune.value = det;
-    o.connect(f);
-    o.start(t);
-    o.stop(t + dur + 0.1);
-  }
-}
-
-function pluck(freq: number, when: number, gain = 0.1) {
-  const c = ac();
-  if (!c || !musicGain) return;
-  const t = c.currentTime + when;
-  const o = c.createOscillator();
-  o.type = 'triangle';
-  o.frequency.value = freq;
-  const g = c.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-  o.connect(g).connect(musicGain);
-  o.start(t);
-  o.stop(t + 0.5);
-}
-
-function drum(when: number, kick: boolean) {
-  const c = ac();
-  if (!c || !musicGain) return;
-  const t = c.currentTime + when;
-  if (kick) {
-    const o = c.createOscillator();
-    o.frequency.setValueAtTime(120, t);
-    o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.5, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    o.connect(g).connect(musicGain);
-    o.start(t);
-    o.stop(t + 0.25);
-  } else {
-    const src = c.createBufferSource();
-    src.buffer = noiseBuffer(c, 0.12);
-    const f = c.createBiquadFilter();
-    f.type = 'highpass';
-    f.frequency.value = 5000;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-    src.connect(f).connect(g).connect(musicGain);
-    src.start(t);
-  }
-}
-
-export function playMusic(mood: Mood) {
-  if (mood === currentMood) return;
-  currentMood = mood;
-  if (musicTimer !== null) {
-    clearInterval(musicTimer);
-    musicTimer = null;
-  }
-  if (mood === 'none') return;
-  const m = MOODS[mood];
-  step = 0;
-  const bar = (60 / m.tempo) * 4;
-  const tick = () => {
-    const c = ac();
-    if (!c || c.state !== 'running') return;
-    const chord = m.prog[step % m.prog.length];
-    for (const d of chord) pad(note(m.root, m.scale, d, 0), bar * 1.05);
-    pad(note(m.root, m.scale, chord[0], -1), bar * 1.05);
-    if (m.arp) {
-      const beat = 60 / m.tempo;
-      for (let i = 0; i < 8; i++) {
-        const deg = chord[i % 3] + (i >= 4 ? m.scale.length : 0);
-        pluck(note(m.root, m.scale, deg, 1), (i * beat) / 2, 0.06 + (i % 4 === 0 ? 0.03 : 0));
-      }
+function fade(el: HTMLAudioElement, to: number, ms: number, then?: () => void) {
+  const from = el.volume;
+  const t0 = performance.now();
+  const id = window.setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    el.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+    if (k >= 1) {
+      clearInterval(id);
+      fades.delete(id);
+      then?.();
     }
-    if (m.drum) {
-      const beat = 60 / m.tempo;
-      for (let i = 0; i < 4; i++) {
-        drum(i * beat, i % 2 === 0);
-        drum(i * beat + beat / 2, false);
-      }
-    }
-    step++;
+  }, 50);
+  fades.add(id);
+}
+
+function resolveCue(cue: MusicCue): TrackId | null {
+  if (cue === 'none') return null;
+  if (cue in PLAYLISTS) {
+    const list = PLAYLISTS[cue as keyof typeof PLAYLISTS];
+    const i = (rotation[cue] = ((rotation[cue] ?? -1) + 1) % list.length);
+    return list[i];
+  }
+  return cue as TrackId;
+}
+
+export function playMusic(cue: Mood) {
+  if (cue === currentCue) return;
+  currentCue = cue;
+  const id = resolveCue(cue);
+  if (current && current.id === id) return;
+  musicLog.push({ t: performance.now(), track: id ?? 'none' });
+  const old = current;
+  current = null;
+  if (old) fade(old.el, 0, 1200, () => {
+    old.el.pause();
+    old.el.src = '';
+  });
+  if (!id) return;
+  const el = new Audio(`${import.meta.env.BASE_URL ?? './'}music/${TRACKS[id].file}`);
+  el.loop = true;
+  el.volume = 0;
+  el.preload = 'auto';
+  current = { id, el };
+  const start = () => {
+    el.play().then(() => fade(el, musicVolume(), 1500)).catch(() => {
+      // autoplay blocked until the first click: retry then
+      const retry = () => {
+        window.removeEventListener('pointerdown', retry);
+        if (current?.el === el) el.play().then(() => fade(el, musicVolume(), 1500)).catch(() => {});
+      };
+      window.addEventListener('pointerdown', retry);
+    });
   };
-  tick();
-  musicTimer = window.setInterval(tick, bar * 1000);
+  start();
+}
+
+/** The track that is playing right now (for the credits). */
+export function nowPlaying(): TrackId | null {
+  return (current?.id as TrackId) ?? null;
+}
+
+function applyMusicVolume() {
+  if (current) current.el.volume = musicVolume();
 }

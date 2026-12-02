@@ -1,0 +1,32 @@
+GAMB1T soundtrack
+
+All music by Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+Files were loudness-normalised and re-encoded; no other changes.
+
+title.mp3  "Magistar" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Magistar.mp3
+training.mp3  "Delightful D" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Delightful%20D.mp3
+meadow.mp3  "Fantasia Fantasia" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Fantasia%20Fantasia.mp3
+sakura.mp3  "Big Mojo" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Big%20Mojo.mp3
+forest.mp3  "Ethernight Club" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ethernight%20Club.mp3
+snow.mp3  "Ice Flow" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ice%20Flow.mp3
+volcano.mp3  "Ouroboros" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ouroboros.mp3
+marsh.mp3  "Rising Tide" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rising%20Tide.mp3
+desert.mp3  "Desert of Lost Souls" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Desert%20of%20Lost%20Souls.mp3
+citadel.mp3  "Eternal Terminal" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Eternal%20Terminal.mp3
+battle1.mp3  "Cyborg Ninja" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cyborg%20Ninja.mp3
+battle2.mp3  "Voltaic" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Voltaic.mp3
+battle3.mp3  "Exit the Premises" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Exit%20the%20Premises.mp3
+battle4.mp3  "Cut and Run" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Cut%20and%20Run.mp3
+guard.mp3  "Go Cart" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Go%20Cart.mp3
+boss1.mp3  "Killers" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Killers.mp3
+boss2.mp3  "Undaunted" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Undaunted.mp3
+boss3.mp3  "Urban Gauntlet" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Urban%20Gauntlet.mp3
+final.mp3  "Final Battle of the Dark Wizards" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Final%20Battle%20of%20the%20Dark%20Wizards.mp3
+alien.mp3  "Space Fighter Loop" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Space%20Fighter%20Loop.mp3
+orbit.mp3  "Hiding Your Reality" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hiding%20Your%20Reality.mp3
+checkers.mp3  "Mega Hyper Ultrastorm" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mega%20Hyper%20Ultrastorm.mp3
+race.mp3  "Raving Energy" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Raving%20Energy.mp3
+victory.mp3  "Who Likes to Party" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Who%20Likes%20to%20Party.mp3
+ending.mp3  "Frozen Star" Kevin MacLeod (incompetech.com)  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Frozen%20Star.mp3

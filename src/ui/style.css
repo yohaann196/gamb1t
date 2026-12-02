@@ -1693,3 +1693,7 @@ body.cosmetic-font .phase-banner {
 .tf span:last-child { font: 500 10.5px Inter, sans-serif; color: #c9c3d8; }
 @media (max-width: 700px) { .title-features { display: none; } }
 .ba-super { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: rgba(43, 217, 255, 0.14); border: 1px solid #2bd9ff; color: #bff4ff; font: 800 11.5px Inter, sans-serif; animation: pulse 1.2s infinite alternate; }
+
+.music-credits { margin-top: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04); }
+.music-credits summary { cursor: pointer; font-weight: 700; }
+.mc-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #c9c3d8; }

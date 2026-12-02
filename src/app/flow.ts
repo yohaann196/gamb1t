@@ -326,6 +326,7 @@ async function graduate() {
   addGold(60);
   chatReact('win', 4);
   await playCutscene(graduationCutscene(heroActor()));
+  if (world) playMusic(regionAt(world.pos.x, world.pos.z).id);
   ui().toast('Training complete! Your Quest log (Tab) shows everything the realm has to offer.', 'relic');
   save();
   bump();
@@ -422,7 +423,7 @@ export function enterWorld(fresh = false) {
   runtime.setStage(world);
   ui().set({ screen: 'world', modal: null, modalStack: [] });
   const reg = regionAt(s.hero.x, s.hero.z);
-  playMusic(reg.music);
+  playMusic((s.training ?? -1) >= 0 ? 'training' : reg.id);
   if (!playClock) playClock = window.setInterval(() => ui().adv && ui().screen !== 'title' && (ui().adv!.stats.playMinutes += 1), 60000);
   if (!idleQuips) idleQuips = window.setInterval(() => ui().screen === 'world' && !ui().cutscene && !ui().modal && alienQuip('idle'), 100000);
 }
@@ -467,7 +468,7 @@ function enterRegion(id: BiomeId) {
     }, 1500);
   }
   ui().set({ regionName: r.name });
-  if (ui().screen === 'world') playMusic(r.music);
+  if (ui().screen === 'world') playMusic((s.training ?? -1) >= 0 ? 'training' : r.id);
   // never mark a realm as visited while another scene covers it, so its intro is not lost
   if (!s.visited.includes(id) && !ui().cutscene && !ui().modal) {
     s.visited.push(id);
@@ -816,7 +817,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const boss = oppLegend ? legendActor(oppLegend) : null;
     stage.shockwave(oppLegend?.color ?? '#ff3355');
     if (p.sky) stage.setSkyPreset(p.sky);
-    playMusic(idx >= 1 ? 'battle' : 'tense');
+    // the last phase of a throne boss raises the stakes
+    if (idx === info.phases.length - 1 && info.kind === 'boss') playMusic('final');
     if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx, oppLegend!.id, idx === info.phases.length - 1));
     else if (opts.alien) await playCutscene(phaseCutscene(foeActor(info), p.name, p.line, idx, undefined, idx === info.phases.length - 1));
     if (opts.alien && p.name === 'Planet of Checkers') await checkersPhase(session, stage);
@@ -946,7 +948,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   };
   runtime.setStage(stage);
   ui().set({ screen: 'battle' });
-  playMusic(info.kind === 'boss' || info.kind === 'final' ? 'tense' : 'battle');
+  playMusic(opts.alien ? (info.kind === 'final' ? 'orbit' : 'alien') : info.kind === 'final' ? 'final' : info.kind === 'boss' ? 'boss' : info.kind === 'elite' && info.format === 'blitz' ? 'guard' : 'battle');
   await new Promise((r) => setTimeout(r, 500));
   if (opts.intro) await playCutscene(opts.intro);
   else if (oppLegend) await playCutscene(battleStartCutscene(heroActor(), legendActor(oppLegend), REGION_BY_ID[regionAt(s.hero.x, s.hero.z).id].name, false, oppLegend.id));
@@ -1251,7 +1253,7 @@ async function checkersPhase(session: BattleSession, chessStage: BattleStage) {
     checkers = { session: cs, stage, done: resolve };
     runtime.setStage(stage);
     ui().set({ screen: 'checkers' });
-    playMusic('battle');
+    playMusic('checkers');
     setTimeout(() => cs.start(), 600);
   });
   checkers = null;
@@ -1266,7 +1268,7 @@ async function checkersPhase(session: BattleSession, chessStage: BattleStage) {
   } else if (result === 'loss') session.applyNow({ kind: 'restore', count: 2 });
   chessStage.setPosition(session.fen);
   ui().set({ holdClock: false });
-  playMusic('battle');
+  playMusic('orbit');
 }
 
 /** Called by the checkers result panel. */
@@ -1381,7 +1383,7 @@ async function startRace(g: (typeof GLADIATORS)[number], rank: number, onDone: (
   };
   runtime.setStage(stage);
   ui().set({ modal: null, modalStack: [], screen: 'race' });
-  playMusic('battle');
+  playMusic('race');
   await new Promise((res) => setTimeout(res, 600));
   r.start();
 }
@@ -1528,7 +1530,7 @@ async function finale() {
   };
   await playCutscene(endingCutscene(heroActor(), kind, cast));
   ui().set({ screen: 'ending' });
-  playMusic('victory');
+  playMusic('ending');
 }
 
 // ---------------------------------------------------------------- puzzles
@@ -1561,7 +1563,7 @@ export async function openPuzzle(opts: { puzzle?: Puzzle; target?: number; piece
   puzzle = { session, stage, title: opts.title, subtitle: opts.subtitle, enemy: opts.enemy ?? null, onDone: opts.onDone };
   ui().set({ modal: null, modalStack: [], screen: 'puzzle' });
   runtime.setStage(stage);
-  playMusic('battle');
+  playMusic(dungeon ? 'training' : 'battle');
   bump();
   setTimeout(() => session.start(), 900);
 }
@@ -1619,7 +1621,7 @@ function enterDungeon(e: WorldEntity) {
   dungeon = { stage, entity: e };
   runtime.setStage(stage);
   ui().set({ screen: 'dungeon', prompt: null, titleCard: { kanji: '試', chapter: `The Trial · ${twist.name}`, name: reg.name, blurb: twist.rule, color } });
-  playMusic('title');
+  playMusic('training');
   sfx('flash');
   if (firstTime(`dungeon-${e.id}`)) {
     stage.frozen = true;

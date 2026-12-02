@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
+import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import {
   bossChoice, buy, buyGood, startTraining, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
 } from '../app/flow';
@@ -652,6 +653,15 @@ export function SettingsBody() {
       </div>
       <div className="stat-row"><span>Music</span><input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => set({ music: +e.target.value })} /></div>
       <div className="stat-row"><span>Sound effects</span><input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => set({ sfx: +e.target.value })} /></div>
+      <details className="music-credits">
+        <summary>Music & credits</summary>
+        <div className="muted" style={{ fontSize: 12, margin: '6px 0' }}>All music by {MUSIC_ARTIST}. {MUSIC_LICENSE}. 3D characters: Quaternius (CC0).</div>
+        <div className="mc-list">
+          {Object.values(TRACKS).map((t) => (
+            <span key={t.file}>♪ "{t.title}"</span>
+          ))}
+        </div>
+      </details>
       {useUI.getState().adv && useUI.getState().screen === 'world' && (
         <div className="stat-row"><span>Training ground (Passant's lessons)</span>
           <button className="btn small" onClick={() => { useUI.getState().set({ modal: null, modalStack: [] }); void startTraining(); }}>Replay training</button>

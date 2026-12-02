@@ -148,7 +148,7 @@ function Ending() {
             <div className="cr-sec">Chess engine</div>
             <div>Stockfish (GPLv3) · chess.js</div>
             <div className="cr-sec">Puzzles</div>
-            <div>Lichess puzzle database (CC0)</div>
+            <div>Mined from Stockfish self-play</div>
             <div className="cr-sec">Starring</div>
             <div>GothamChess · Passant · Witty Alien · the Seven · and you</div>
             <div className="cr-small" style={{ marginTop: 30 }}>All legends are parody characters with changed names. Click to close.</div>

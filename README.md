@@ -1,89 +1,105 @@
-[todo, fix readme]
-# GAMB1T — Realm of Sixty-Four
+# GAMB1T — Dethrone the Seven
 
-A 3D medieval-fantasy grand-strategy game where **chess is war**.
+**v1-beta · Story Arc Part 1.** Part 2 is coming soon.
 
-* **Conquer with chess.** March your army onto an enemy castle and the battle is a real game of chess against a Stockfish-powered opponent. Win by checkmate to take the land.
-* **Wounds matter.** Every army *is* a chess set of 16 named troops. Pieces captured in battle may be wounded — wounded troops are missing from your next starting position, so you fight at material odds until they heal. Lose a battle and you don't get the land, and your wounded pile up.
-* **Puzzles train troops.** Drill an army and solve a tactic solved by that piece type: knights train on knight tactics, rooks on rook tactics… Veterans warn you of hanging pieces, Elites grant hint tokens, Legends grant a Rally (takeback).
-* **Anime cutscenes.** Sacrifice a rook, deliver a smothered mate, capture en passant, meet a rival legend, find a relic — the game cuts to manga-style panels with speed lines, impact frames and shouting close-ups.
-* **Play as a legend.** Twelve renamed icons of chess history — King Mugnus, Garri Kasparoth, Mikhail Tahl, Judit Polgara and more — each with a perk, a playing style and an opening book.
-* **Explore.** Walk your hero through the 3D world to find ruins, shrines, wandering masters and seven sealed Crown vaults, each locked behind a famous study (Saavedra, Réti, Lucena, Philidor's Legacy, the Opera Game…).
-* **Non-linear.** A condition-driven event system (envoys, betrayals, coalitions, duels of honour, rebellions, tournaments) and four victory paths: Domination, the Crown, Alliance and Legend.
-* **Your rating is your XP.** Pick a starting rating from 400 to 2800; every battle and puzzle moves it, and the world scales with you.
+A 3D chess action-adventure in the style of Zelda and God of War. You play **Levy "GothamChess" Rozzman**, the last student of a burned academy. You walk a cel-shaded open world, and every fight is a real game of chess against a Stockfish-powered legend. Then something from the sky starts watching.
 
-## Run it
+▶ **[Watch the v1-beta trailer](media/v1-beta-trailer-1.mp4)** (MP4, download from `/media`)
+🎮 **[Play in your browser](https://yohaann196.github.io/gamb1t/)**
+
+> Parody: all real chess personalities appear under changed names (Mugnus, Kasparoth, Nakamora, Tahl…). No affiliation or endorsement is implied.
+
+## What's in v1-beta
+
+### Story
+- **Seven thrones.** Each realm has two guards and a legend boss who fights in phases, with clock tricks and abilities.
+- **The twist.** The Witty Alien drops by three times, plays the real Alien Gambit and turns out to be the true final boss. You also play a game of checkers on his home planet in the middle of that fight.
+- **Six endings.** Three paths (Peacemaker, Champion, Devourer) × the Witty Alien's fate. The ending screen tells you which one you got and how many of the six you have seen.
+
+### Side content
+- **Colosseum** puzzle races against eight gladiators who keep pace with your score.
+- **Five wandering lore merchants**, from the Turk to the Knook.
+- **Trials and famous studies**, plus twelve hidden chess secrets: holy hell, the Bongcloud, Botez and more.
+
+### Trophies and extras
+- **100 trophies**, including easter eggs on the title screen. Collect all 100 to unlock a 10-minute finale.
+- **Real soundtrack:** 25 tracks by Kevin MacLeod, with a theme for every realm.
+
+## Controls
+
+| World | |
+|---|---|
+| WASD | move |
+| Mouse / right-drag | look |
+| Click | strike |
+| Space | jump |
+| Q / Ctrl / right-click | dodge |
+| E | interact |
+| R | elixir |
+| M | map |
+| J / Tab | journal |
+| Esc | menu |
+
+| Battle | |
+|---|---|
+| Click a piece, then a square | move |
+| 1–3 | techniques (Oracle's Eye shows the best move; Enter plays it) |
+| Right-drag / wheel | orbit / zoom |
+| Space / Enter / click | advance cutscenes |
+| Esc | skip |
+
+## Run it locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the printed URL. `npm run build` produces a static site in `dist/` that can be hosted anywhere.
+`npm run build` type-checks and produces a static site in `dist/`. `npm test` runs the Vitest suite.
 
-## Controls
-
-| World | |
-|---|---|
-| Click | select army / region |
-| Click blue hex / red hex | march / attack |
-| WASD, drag | pan · wheel: zoom · Q/E or right-drag: rotate |
-| Tab | cycle armies · Enter: end turn |
-| X | explore with your hero (WASD to walk, F to investigate, Esc to return) |
-
-| Battle | |
-|---|---|
-| Click piece, then square | move |
-| Right-drag / wheel | orbit / zoom the camera |
-| Space / Enter / click | advance cutscenes · Esc: skip |
-
-## Terrain rules
-
-| Terrain | Rule |
-|---|---|
-| Plains | classical chess |
-| Forest | Chess960, no castling |
-| Mountain | defender gets an extra pawn on the third rank |
-| Marsh | fog of war |
-| Desert | no hints; the enemy plays weaker in the heat |
-| Snow | both sides lose their a- and h-pawns |
-
-## Architecture
-
-Everything is generated in code — there are no model, texture or audio assets.
+## Project layout
 
 | Path | |
 |---|---|
-| `src/core` | game state, rules, turns, economy, battles, saves |
-| `src/world` | hex math, procedural map & region generation |
-| `src/ai` | strategic rival AI |
-| `src/chess` | battle setup (odds, 960, terrain), Stockfish worker, humanised AI, move-moment detectors |
-| `src/puzzles` | puzzle pool, sessions, famous studies |
-| `src/narrative` | event engine |
-| `src/cutscene` | procedural anime portraits (SVG) + canvas manga cutscene player and scripts |
-| `src/render` | Three.js cel-shaded pipeline (ink outlines, bloom, grading), terrain, models, world & battle stages |
-| `src/audio` | synthesised SFX and generative music |
-| `src/ui` | React HUD and menus |
+| `src/app` | game flow (`flow.ts`) and the render loop |
+| `src/adventure` | story state, realms, quests, endings, merchants |
+| `src/chess` | battle sessions, formats, abilities, Stockfish worker, secrets detector |
+| `src/checkers` | checkers rules + search (Planet Draughtonia) |
+| `src/puzzles` | puzzle pool, Colosseum race, studies |
+| `src/cutscene` | manga-style cutscene player, scripts, procedural SVG portraits |
+| `src/render` | Three.js cel-shaded pipeline, open world, characters, battle stage |
+| `src/audio` | synthesised SFX + streamed soundtrack |
+| `src/data` | legends, relics, trophies, lore |
+| `src/ui` | React HUD, menus and screens |
+| `public/music` | soundtrack (see `CREDITS.txt`) |
+| `media` | trailer and promo media |
 
-### Puzzles
+## Contributing
 
-`public/data/puzzles.json` is produced by a procedural miner (`scripts/puzzlegen`) that plays noisy Stockfish games, extracts positions where a blunder allows a unique forced win, tags themes (fork, pin, skewer, mate patterns, sacrifices…) and calibrates ratings. Generate more with:
+GAMB1T is open source, and contributions are very welcome: code, art, music, puzzles, story ideas and bug reports. Part 2 is being planned, so now is a great time to jump in.
 
-```bash
-npm run puzzles:generate   # 30 minutes of mining on one core
-npm run puzzles:merge
-```
+1. Fork the repo and create a branch.
+2. `npm install && npm run dev`, then make your change.
+3. Run `npm test` and `npm run build`. Both must pass.
+4. Open a pull request describing what you changed and why. Screenshots or clips help a lot.
 
-## Tests
+Good first contributions:
+- new chess secrets or trophies (`src/chess/secrets.ts`, `src/data/trophies.ts`)
+- new lore merchants
+- cutscene polish
+- balance tuning
+- accessibility
+- performance on low-end machines
 
-```bash
-npm test
-```
+Found a bug? Open an issue with steps to reproduce.
 
-`npm run smoke` (with `npm run dev` running) drives the real game in a headless browser: new campaign, battle, puzzle and turns, failing on any page error.
+## Credits
 
-Unit tests cover map determinism, battle setup legality (including heavy injuries and Chess960), cutscene move detectors, 120-turn AI campaign simulations, and a story-event fuzz test.
+| What | Credit | Licence |
+|---|---|---|
+| Music | Kevin MacLeod ([incompetech.com](https://incompetech.com)); full track list in `public/music/CREDITS.txt` | CC BY 4.0 |
+| Character models | [Quaternius](https://quaternius.com) | CC0 |
+| Chess engine | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0 |
+| Puzzles | procedurally mined from Stockfish self-play (`scripts/puzzlegen`) | — |
 
-## License note
-
-The chess engine is [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0). If you distribute builds, distribute them under GPL-compatible terms.
+Because Stockfish is GPL-3.0, any build you distribute must be distributed under GPL-compatible terms.

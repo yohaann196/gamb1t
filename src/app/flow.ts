@@ -10,6 +10,7 @@ import { SECRET_BY_ID, SECRETS, type SecretId } from '../chess/secrets';
 import { CheckersSession } from '../checkers/session';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { TRAINING, trainingTarget } from '../adventure/training';
+import { FAMOUS_BY_ID } from '../adventure/famous';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -26,7 +27,7 @@ import {
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
-  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  sightingIntroCutscene, sightingOutroCutscene, alienGambitCutscene, martianGambitCutscene, wittyTwistCutscene, ambushIntroCutscene, ambushOutroCutscene, orbitIntroCutscene, orbitOutroCutscene, wittyFateCutscene, checkersIntroCutscene, checkersOutroCutscene, peddlerIntroCutscene, trainingIntroCutscene, trainingStepCutscene, famousGameCutscene, wittyCameoCutscene, wittyCameoOutroCutscene, thronesLessonCutscene, graduationCutscene, alienDropCutscene, secretCutscene, holyHellCutscene, ALIEN_GAMBIT, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -522,6 +523,11 @@ function interact(e: WorldEntity) {
     case 'lore': {
       s.cleared.push(e.id);
       world?.refresh(s);
+      if (e.data.startsWith('famous-')) {
+        const fg = FAMOUS_BY_ID[e.data.slice(7)];
+        playCutscene(famousGameCutscene(heroActor(), fg)).then(() => ui().openModal({ kind: 'lore', title: `${fg.title} · ${fg.where}`, text: `${fg.beats.join(' ')} The move: ${fg.move}. ${fg.moral}` }));
+        return;
+      }
       const text = LORE[e.data] ?? 'The words have worn away.';
       playCutscene(loreCutscene(text)).then(() => ui().openModal({ kind: 'lore', title: 'An Old Inscription', text }));
       return;

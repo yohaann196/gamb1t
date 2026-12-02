@@ -10,6 +10,7 @@ import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
 import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
 import type { Peddler } from '../adventure/peddlers';
+import type { FamousGame } from '../adventure/famous';
 
 /**
  * Anime cutscene scripts. Every situation in the game has a directed sequence
@@ -1669,6 +1670,23 @@ export function graduationCutscene(hero: Actor): CutsceneScript {
       say(P, 'smile', "You are ready. Well. Ready enough. The first throne is east, in the Shogun's realm. And if anyone tells you en passant is illegal...", { bg: 'sunset', aura: PASSANT.color, duration: 3.6, particles: 'petals' }),
       say(hero, 'smirk', '...I tell them to google it.', { bg: 'gold', duration: 2 }),
       { type: 'title', text: "CAÏSSA'S MEADOW", sub: 'Your journey begins.', color: '#ffd166', bg: 'sunset', duration: 2.8, particles: 'petals', transition: 'iris' },
+    ],
+  };
+}
+
+// ================================================================== famous games (lore stones)
+
+export function famousGameCutscene(hero: Actor, g: FamousGame): CutsceneScript {
+  const P = passantA();
+  return {
+    id: `famous-${g.id}`,
+    accent: '#e9c46a',
+    shots: [
+      { type: 'scene', bg: 'board', title: g.title.toUpperCase(), caption: g.where, piece: g.piece, pieceColor: 'w', duration: 3, particles: 'motes', tint: '#e9c46a', transition: 'iris' },
+      ...g.beats.map((b, i) => ({ type: 'flashback', text: b, piece: i === g.beats.length - 1 ? g.piece : undefined, duration: 3.4, transition: 'ink' }) as Shot),
+      { type: 'shout', text: g.move, sub: 'THE MOVE THEY STILL TALK ABOUT', bg: 'gold', duration: 2.2, particles: 'sparkles', tint: '#ffd166' },
+      say(P, 'smile', g.moral, { bg: 'sunset', aura: PASSANT.color, duration: 3, particles: 'petals' }),
+      say(hero, 'smile', 'Chat, we are standing on history. Somebody clip this.', { bg: 'gold', duration: 2, chat: chatBurst('secret', 5) }),
     ],
   };
 }

@@ -6,6 +6,7 @@ import { GLADIATORS, GUARDS, SIGHTINGS } from './story';
 import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
 import { PEDDLERS } from './peddlers';
+import { FAMOUS_GAMES } from './famous';
 import { TRAINING, trainingTarget } from './training';
 
 /**
@@ -226,6 +227,25 @@ export function computeQuests(s: AdventureState): Quest[] {
     icon: '⚖',
     steps: PEDDLERS.map((p) => ({ text: met.includes(p) ? `${p.name}: ${p.title}` : `??? (somewhere in ${REGION_BY_ID[p.region].name})`, done: met.includes(p) })),
     target: pNext ? { x: pNext.x, z: pNext.z, label: 'A wandering merchant' } : undefined,
+  });
+  const echoes = ents.filter((e) => e.kind === 'lore' && e.data.startsWith('famous-'));
+  const eLeft = echoes.filter((e) => !s.cleared.includes(e.id));
+  const eNext = near(s, eLeft);
+  q.push({
+    id: 'echoes',
+    group: 'Side',
+    title: 'Echoes of Immortal Games',
+    hook: 'Five golden stones remember the most famous games ever played.',
+    color: '#e9c46a',
+    progress: [echoes.length - eLeft.length, echoes.length],
+    done: eLeft.length === 0,
+    icon: '♔',
+    steps: FAMOUS_GAMES.map((g) => {
+      const e = echoes.find((x) => x.data === `famous-${g.id}`);
+      const done = !!e && s.cleared.includes(e.id);
+      return { text: done ? `${g.title} (${g.where})` : `??? (a golden stone in ${REGION_BY_ID[g.region].name})`, done };
+    }),
+    target: eNext ? { x: eNext.x, z: eNext.z, label: 'A golden lore stone' } : undefined,
   });
   const found = s.secrets ?? [];
   q.push({

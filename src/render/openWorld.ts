@@ -522,7 +522,7 @@ export class OpenWorldStage implements Stage {
           break;
         }
         case 'lore':
-          g = buildLoreStone();
+          g = buildLoreStone(e.data.startsWith('famous-'));
           break;
         case 'chest':
           g = buildChest();
@@ -1374,6 +1374,13 @@ export class OpenWorldStage implements Stage {
           u.rotation.y = time * 0.6;
         }
         if (e.kind === 'peddler') this.updatePeddler(e, g, dt, time);
+        if (e.kind === 'lore' && !s.cleared.includes(e.id)) {
+          const k = g.getObjectByName('statue');
+          if (k) {
+            k.rotation.y = time * 0.9;
+            k.position.y = 3.3 + Math.sin(time * 1.7) * 0.18;
+          }
+        }
         if (e.kind === 'shrine') {
           const wisp = g.getObjectByName('wisp');
           if (wisp?.visible) {

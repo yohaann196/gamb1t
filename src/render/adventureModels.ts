@@ -205,13 +205,22 @@ export function buildTent(): THREE.Group {
   return g;
 }
 
-export function buildLoreStone(): THREE.Group {
+export function buildLoreStone(golden = false): THREE.Group {
   const g = new THREE.Group();
-  const m = new THREE.Mesh(mergeColored([[new THREE.BoxGeometry(1.4, 2.6, 0.5).translate(0, 1.3, 0), '#7d7a8a'], [new THREE.BoxGeometry(1.0, 1.6, 0.05).translate(0, 1.45, 0.27), '#9ad1ff']]), vc());
+  const stone = golden ? '#c9a227' : '#7d7a8a';
+  const face = golden ? '#fff3b0' : '#9ad1ff';
+  const m = new THREE.Mesh(mergeColored([[new THREE.BoxGeometry(1.4, 2.6, 0.5).translate(0, 1.3, 0), stone], [new THREE.BoxGeometry(1.0, 1.6, 0.05).translate(0, 1.45, 0.27), face]]), vc());
   m.rotation.z = 0.06;
   m.castShadow = true;
   g.add(m);
-  g.add(beacon('#9ad1ff', 6, 0.4));
+  if (golden) {
+    // a floating king above the stone: these remember immortal games
+    const king = new THREE.Mesh(pieceGeometry('k'), toon('#ffd166', { emissive: '#7a5a00', emissiveIntensity: 0.4 }));
+    king.position.y = 3.3;
+    king.name = 'statue';
+    g.add(king);
+  }
+  g.add(beacon(golden ? '#ffd166' : '#9ad1ff', golden ? 9 : 6, 0.4));
   return g;
 }
 

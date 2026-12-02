@@ -1,4 +1,5 @@
 import { PEDDLERS } from './peddlers';
+import { FAMOUS_GAMES } from './famous';
 import { createNoise2D } from 'simplex-noise';
 import { Rng } from '../core/rng';
 import type { BattleTerrain } from '../core/types';
@@ -488,6 +489,19 @@ function placeEntities(w: WorldData) {
       const z = reg.center[1] + Math.sin(a) * rr;
       if (!land(x, z) || !free(x, z, 16)) continue;
       add('peddler', reg.id, x, z, pd.id, 0);
+      break;
+    }
+  }
+  // lore stones that retell the most famous games in history
+  for (const fg of FAMOUS_GAMES) {
+    const reg = REGION_BY_ID[fg.region];
+    for (let t = 0; t < 300; t++) {
+      const a = rng.range(0, Math.PI * 2);
+      const rr = rng.range(25, reg.radius * 0.7);
+      const x = reg.center[0] + Math.cos(a) * rr;
+      const z = reg.center[1] + Math.sin(a) * rr;
+      if (!land(x, z) || !free(x, z, 18)) continue;
+      add('lore', reg.id, x, z, `famous-${fg.id}`, 1);
       break;
     }
   }

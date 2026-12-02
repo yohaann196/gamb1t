@@ -8,6 +8,7 @@ import { GLADIATORS, GUARDS } from '../adventure/story';
 import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
 import { PEDDLERS } from '../adventure/peddlers';
+import { FAMOUS_GAMES } from '../adventure/famous';
 
 const hero: S.Actor = { name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as any };
 const actor = (id: string): S.Actor => ({ name: LEGEND_BY_ID[id].name, portrait: LEGEND_BY_ID[id].portrait, color: LEGEND_BY_ID[id].color, lines: LEGEND_BY_ID[id].lines });
@@ -111,6 +112,7 @@ describe('cutscene scripts', () => {
     valid(S.alienGambitCutscene(hero));
     valid(S.wittyTwistCutscene(hero));
     valid(S.trainingIntroCutscene(hero));
+    for (const g of FAMOUS_GAMES) valid(S.famousGameCutscene(hero, g));
     valid(S.trainingStepCutscene(hero, 0, 'Find Your Feet', 'Walk.'));
     valid(S.wittyCameoCutscene(hero));
     valid(S.wittyCameoOutroCutscene(hero, true));

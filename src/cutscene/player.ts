@@ -1530,12 +1530,23 @@ export class CutscenePlayer {
       const size = this.fitSize(s.title, H * 0.085, W * 0.86, sf);
       ctx.font = sf(size);
       ctx.textAlign = 'center';
-      ctx.lineWidth = size * 0.08;
-      ctx.strokeStyle = '#000';
       const ty = (s.piece ? H * 0.24 : H * 0.44) + (1 - a) * 20;
+      // a soft dark band so the title reads on any backdrop
+      const band = ctx.createLinearGradient(0, ty - size * 1.1, 0, ty + size * 0.6);
+      band.addColorStop(0, 'rgba(0,0,0,0)');
+      band.addColorStop(0.5, 'rgba(8,4,16,0.42)');
+      band.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = band;
+      ctx.fillRect(0, ty - size * 1.1, W, size * 1.7);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = size * 0.13;
+      ctx.strokeStyle = '#07040d';
       ctx.strokeText(s.title, W / 2, ty);
+      ctx.shadowColor = 'rgba(255,209,102,0.55)';
+      ctx.shadowBlur = size * 0.35;
       ctx.fillStyle = '#fff';
       ctx.fillText(s.title, W / 2, ty);
+      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
     if (s.caption) {
@@ -1544,10 +1555,18 @@ export class CutscenePlayer {
       const fs = Math.max(16, Math.min(26, W * 0.019));
       ctx.font = `italic 600 ${fs}px Inter, sans-serif`;
       ctx.textAlign = 'center';
+      const lines = this.wrap(s.caption, W * 0.7);
+      const cy = H - bar - H * 0.1;
+      const cb = ctx.createLinearGradient(0, cy - fs * 1.6, 0, cy + lines.length * fs * 1.4);
+      cb.addColorStop(0, 'rgba(0,0,0,0)');
+      cb.addColorStop(0.45, 'rgba(8,4,16,0.5)');
+      cb.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cb;
+      ctx.fillRect(0, cy - fs * 1.6, W, lines.length * fs * 1.4 + fs * 1.6);
       ctx.fillStyle = '#fff';
       ctx.shadowColor = '#000';
       ctx.shadowBlur = 10;
-      this.wrap(s.caption, W * 0.7).forEach((l, i) => ctx.fillText(l, W / 2, H - bar - H * 0.1 + i * fs * 1.4));
+      lines.forEach((l, i) => ctx.fillText(l, W / 2, cy + i * fs * 1.4));
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }

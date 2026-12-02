@@ -1,3 +1,4 @@
+[todo, fix readme]
 # GAMB1T — Realm of Sixty-Four
 
 A 3D medieval-fantasy grand-strategy game where **chess is war**.

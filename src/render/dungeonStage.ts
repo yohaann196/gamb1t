@@ -35,9 +35,18 @@ interface Tile {
   i: number;
   j: number;
   hole: boolean;
+  /** the layout's own hole (restored after a fall) */
+  baseHole: boolean;
   mesh: THREE.Mesh;
   y: number;
+  /** thin ice: landings so far */
+  visits: number;
+  /** falling petals: when the tile gives way */
+  crumbleAt: number;
 }
+
+import type { TrialTwist } from '../adventure/trials';
+export { TRIAL_TWISTS, type TrialTwist } from '../adventure/trials';
 
 export class DungeonStage implements Stage {
   scene = new THREE.Scene();
@@ -67,7 +76,13 @@ export class DungeonStage implements Stage {
   private time = 0;
   private dragging = false;
 
-  constructor(private cb: DungeonCallbacks, color: string, seed: number, skyName = 'dawn') {
+  twist: TrialTwist;
+  private sandStart = 0;
+  private sinking: THREE.Mesh[] = [];
+  private iceCrack = toon('#9ad1ff');
+
+  constructor(private cb: DungeonCallbacks, color: string, seed: number, skyName = 'dawn', twist: TrialTwist = 'classic') {
+    this.twist = twist;
     this.sky.setPreset(SKY_PRESETS[skyName] ?? SKY_PRESETS.dawn);
     this.scene.add(this.sky);
     this.scene.background = new THREE.Color((SKY_PRESETS[skyName] ?? SKY_PRESETS.dawn).horizon);
@@ -116,8 +131,17 @@ export class DungeonStage implements Stage {
         m.receiveShadow = true;
         m.visible = !hole;
         this.scene.add(m);
-        this.tiles.push({ i, j, hole, mesh: m, y: 0 });
+        this.tiles.push({ i, j, hole, baseHole: hole, mesh: m, y: 0, visits: 0, crumbleAt: 0 });
       }
+    if (twist === 'dark') {
+      this.scene.fog = new THREE.Fog('#0b0816', 6, 22);
+      this.scene.background = new THREE.Color('#0b0816');
+      this.sky.visible = false;
+      const lantern = new THREE.PointLight('#ffd166', 40, 14);
+      lantern.name = 'lantern';
+      this.scene.add(lantern);
+    }
+    if (twist === 'ice') for (const t of this.tiles) if (!t.hole) t.mesh.material = toon((t.i + t.j) % 2 ? '#bcd8f0' : '#eef7ff');
     // goal marker on the far tile
     const goal = this.tileXZ(N - 1, N - 1);
     const king = new THREE.Mesh(pieceGeometry('n'), toonUnique(color, color, 0.4));
@@ -230,7 +254,7 @@ export class DungeonStage implements Stage {
     if (this.stage !== 'leap') return;
     for (const t of this.knightTargets(this.onTile)) {
       const p = this.tileXZ(t.i, t.j);
-      const m = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.95, 32), new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.9, depthWrite: false }));
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.95, 32), new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(p.x, 0.03, p.z);
       m.layers.set(NO_INK_LAYER);
@@ -289,6 +313,9 @@ export class DungeonStage implements Stage {
       }
     }
     const p = this.tileXZ(best.i, best.j);
+    if (this.twist === 'timed' && !this.sandStart) this.sandStart = this.time;
+    // burning bridges: the tile you leave sinks
+    if (this.twist === 'vanish' && fromTile && !(fromTile.i === N - 1 && fromTile.j === N - 1)) this.drop(fromTile);
     this.leap = { from: this.pos.clone(), to: new THREE.Vector3(p.x, 0, p.z), t: 0, tile: best };
     this.facing = Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
     this.hero.play('jump');
@@ -305,6 +332,35 @@ export class DungeonStage implements Stage {
 
   private near(p: THREE.Vector3, r: number) {
     return Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < r;
+  }
+
+  private drop(t: Tile) {
+    if (t.hole) return;
+    t.hole = true;
+    t.crumbleAt = 0;
+    this.sinking.push(t.mesh);
+    sfx('whoosh');
+  }
+
+  private startFall() {
+    this.falling = 1.0;
+    this.hero.play('fall');
+    sfx('bad');
+  }
+
+  /** After a fall, the board returns to how it began. */
+  private resetTiles() {
+    this.sandStart = 0;
+    this.sinking.length = 0;
+    for (const t of this.tiles) {
+      t.hole = t.baseHole;
+      t.visits = 0;
+      t.crumbleAt = 0;
+      t.mesh.visible = !t.baseHole;
+      t.mesh.position.y = t.baseHole ? -40 : -0.35;
+      t.mesh.rotation.z = 0;
+      if (this.twist === 'ice' && !t.baseHole) t.mesh.material = toon((t.i + t.j) % 2 ? '#bcd8f0' : '#eef7ff');
+    }
   }
 
   /** Called by the flow after the pedestal puzzle. */
@@ -343,6 +399,16 @@ export class DungeonStage implements Stage {
         this.leap = null;
         this.pos.y = 0;
         sfx('move');
+        const goalTile = L.tile.i === N - 1 && L.tile.j === N - 1;
+        if (!goalTile && this.twist === 'crumble') L.tile.crumbleAt = this.time + 2.2;
+        if (!goalTile && this.twist === 'ice') {
+          L.tile.visits++;
+          if (L.tile.visits === 1) L.tile.mesh.material = this.iceCrack;
+          else {
+            this.drop(L.tile);
+            this.startFall();
+          }
+        }
         if (L.tile.i === N - 1 && L.tile.j === N - 1) {
           this.stage = 'pedestal';
           this.bridge.visible = true;
@@ -357,6 +423,7 @@ export class DungeonStage implements Stage {
       if (this.falling <= 0) {
         this.pos.set(1.5, 0, 2);
         this.onTile = null;
+        this.resetTiles();
         this.updateGlow();
         this.cb.onFall();
       }
@@ -403,11 +470,34 @@ export class DungeonStage implements Stage {
         this.pos.z = nz;
       }
     }
+    // twists: crumbling tiles, the sandglass, sinking tiles
+    if (this.stage === 'leap' && !this.frozen) {
+      for (const t of this.tiles)
+        if (t.crumbleAt && !t.hole && time > t.crumbleAt) {
+          this.drop(t);
+          if (this.onTile === t && !this.leap && this.falling <= 0) this.startFall();
+        }
+      if (this.twist === 'timed' && this.sandStart && time - this.sandStart > 40 && this.falling <= 0 && !this.leap) {
+        this.cb.onToast('The sand runs out!');
+        this.startFall();
+      }
+    }
+    for (let i = this.sinking.length - 1; i >= 0; i--) {
+      const m = this.sinking[i];
+      m.position.y -= dt * 9;
+      m.rotation.z += dt * 0.8;
+      if (m.position.y < -40) {
+        m.visible = false;
+        this.sinking.splice(i, 1);
+      }
+    }
     const speed = Math.hypot(this.vel.x, this.vel.z);
     if (this.leap || this.falling > 0) this.hero.play(this.falling > 0 ? 'fall' : 'jump');
     else this.hero.play(speed > 6 ? 'sprint' : speed > 0.6 ? 'run' : 'idle');
     this.hero.root.position.copy(this.pos);
     this.hero.root.rotation.y = this.facing;
+    const lantern = this.twist === 'dark' ? this.scene.getObjectByName('lantern') : null;
+    if (lantern) lantern.position.set(this.pos.x, this.pos.y + 3, this.pos.z);
     this.hero.update(dt, speed, this.scene);
 
     // camera
@@ -433,6 +523,7 @@ export class DungeonStage implements Stage {
       const onEntrance = Math.hypot(this.pos.x, this.pos.z - 4) < 6.5;
       if (this.tileAt(this.pos.x, this.pos.z) || (onEntrance && this.pos.z < 0.5)) p = "Leap like a knight (Space) toward a glowing tile";
     }
+    if (this.twist === 'timed' && this.sandStart && this.stage === 'leap') p = `⏳ ${Math.max(0, Math.ceil(40 - (time - this.sandStart)))}s · ${p ?? 'Reach the far tile!'}`;
     if (this.stage === 'pedestal' && this.near(this.pedestal.position, 3)) p = 'Study the master position (E)';
     if (this.stage === 'chest' && this.near(this.chest.position, 3)) p = 'Open the chest (E)';
     if (this.stage === 'done' && this.near(this.pedestal.position, 4)) p = 'Leave the Trial (E)';

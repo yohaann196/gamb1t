@@ -14,6 +14,7 @@ import { FAMOUS_BY_ID } from '../adventure/famous';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
+import { REALM_TWIST, TRIAL_TWISTS, type TrialTwist } from '../adventure/trials';
 import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
@@ -1584,6 +1585,8 @@ function enterDungeon(e: WorldEntity) {
   const s = A();
   const reg = REGION_BY_ID[e.region];
   const color = reg.boss ? LEGEND_BY_ID[reg.boss].color : '#ffd166';
+  const twistId: TrialTwist = REALM_TWIST[e.region] ?? 'classic';
+  const twist = TRIAL_TWISTS[twistId];
   const stage = new DungeonStage(
     {
       onPrompt: (label) => ui().set({ prompt: label }),
@@ -1602,15 +1605,16 @@ function enterDungeon(e: WorldEntity) {
     color,
     hashString(e.id),
     reg.sky === 'night' || reg.sky === 'storm' ? 'dusk' : reg.sky,
+    twistId,
   );
   dungeon = { stage, entity: e };
   runtime.setStage(stage);
-  ui().set({ screen: 'dungeon', prompt: null, titleCard: { kanji: '試', chapter: 'The Trial', name: reg.name, blurb: 'Leap like a knight. Think like a master.', color } });
+  ui().set({ screen: 'dungeon', prompt: null, titleCard: { kanji: '試', chapter: `The Trial · ${twist.name}`, name: reg.name, blurb: twist.rule, color } });
   playMusic('title');
   sfx('flash');
   if (firstTime(`dungeon-${e.id}`)) {
     stage.frozen = true;
-    playCutscene(dungeonCutscene(heroActor(), reg.name, color)).then(() => {
+    playCutscene(dungeonCutscene(heroActor(), reg.name, color, { id: twistId, ...twist })).then(() => {
       if (dungeon?.stage === stage) stage.frozen = false;
     });
   }

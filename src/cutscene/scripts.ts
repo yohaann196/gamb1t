@@ -879,14 +879,23 @@ export function loreCutscene(text: string): CutsceneScript {
   };
 }
 
-export function dungeonCutscene(hero: Actor, realm: string, color: string): CutsceneScript {
+const TWIST_QUIP: Record<string, string> = {
+  classic: 'L-shaped jumps over a bottomless void. Sure. Totally fine.',
+  crumble: 'The tiles crumble under me? So it is bullet chess. With my legs.',
+  vanish: 'No going back. Like a pawn. I can respect that.',
+  dark: 'I can barely see the board. This is how my opponents feel when I play the London.',
+  timed: 'Forty seconds? I have flagged with more time than that. Let us go.',
+  ice: 'Thin ice. Each tile twice. Chat, do NOT backseat me.',
+};
+
+export function dungeonCutscene(hero: Actor, realm: string, color: string, twist?: { id: string; name: string; rule: string }): CutsceneScript {
   return {
     id: 'dungeon',
     accent: color,
     shots: [
-      { type: 'scene', bg: 'sky', title: 'THE TRIAL', caption: `A floating sanctum above ${realm}.`, piece: 'n', pieceColor: 'w', duration: 2.8, particles: 'motes', tint: color, transition: 'iris' },
-      { type: 'flashback', text: 'Only those who move like the knight may cross. Leap, and think like a master.', duration: 3, transition: 'ink' },
-      say(hero, 'determined', 'L-shaped jumps over a bottomless void. Sure. Totally fine.', { bg: 'sky', duration: 2.6, particles: 'motes', tint: color, transition: 'wipe' }),
+      { type: 'scene', bg: 'sky', title: twist ? `THE TRIAL: ${twist.name.toUpperCase()}` : 'THE TRIAL', caption: `A floating sanctum above ${realm}.`, piece: 'n', pieceColor: 'w', duration: 2.8, particles: 'motes', tint: color, transition: 'iris' },
+      { type: 'flashback', text: twist ? `Only those who move like the knight may cross. ${twist.rule}` : 'Only those who move like the knight may cross. Leap, and think like a master.', duration: 3.4, transition: 'ink' },
+      say(hero, 'determined', TWIST_QUIP[twist?.id ?? 'classic'], { bg: 'sky', duration: 2.6, particles: 'motes', tint: color, transition: 'wipe' }),
     ],
   };
 }

@@ -7,6 +7,7 @@ import { COSMETICS } from '../data/cosmetics';
 import { SECRETS } from '../chess/secrets';
 import { PEDDLERS } from './peddlers';
 import { FAMOUS_GAMES } from './famous';
+import { REALM_TWIST, TRIAL_TWISTS } from './trials';
 import { TRAINING, trainingTarget } from './training';
 
 /**
@@ -192,11 +193,15 @@ export function computeQuests(s: AdventureState): Quest[] {
     id: 'trials',
     group: 'Side',
     title: 'Trials of the Knight',
-    hook: 'Floating sanctums where you can only move like a knight.',
+    hook: 'Floating sanctums where you can only move like a knight. Each realm bends the rules its own way.',
     color: '#9ad1ff',
     progress: [trials.length - tLeft.length, trials.length],
     done: tLeft.length === 0,
     icon: '♞',
+    steps: trials.map((e) => {
+      const tw = TRIAL_TWISTS[REALM_TWIST[e.region] ?? 'classic'];
+      return { text: `${REGION_BY_ID[e.region].name}: ${tw.name}. ${tw.rule}`, done: s.cleared.includes(e.id) };
+    }),
     target: tNext ? { x: tNext.x, z: tNext.z, label: 'A Trial' } : undefined,
   });
   const relicsTotal = RELICS.filter((r) => !r.crown).length;

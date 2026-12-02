@@ -76,7 +76,9 @@ export class BattleSession {
   evalMate: number | null = null;
   moments: MomentEvent[] = [];
   aids: SessionAids;
-  hintArrow: { from: string; to: string } | null = null;
+  hintArrow: { from: string; to: string; san?: string; promotion?: string } | null = null;
+  /** times the Oracle has been used this battle */
+  oracleUses = 0;
   threatArrow: { from: string; to: string } | null = null;
   lastMove: Move | null = null;
   fog: boolean;
@@ -896,7 +898,14 @@ export class BattleSession {
     const lines = await engine.analyse(this.chess.fen(), { depth: 14, multipv: 4 });
     const ok = lines.find((l) => !this.frozen.has(l.move.slice(0, 2))) ?? lines[0];
     this.status = 'player';
-    if (ok) this.hintArrow = { from: ok.move.slice(0, 2), to: ok.move.slice(2, 4) };
+    if (ok) {
+      const from = ok.move.slice(0, 2);
+      const to = ok.move.slice(2, 4);
+      const promotion = ok.move[4];
+      const m = this.chess.moves({ square: from as Square, verbose: true }).find((x) => x.to === to && (!promotion || x.promotion === promotion));
+      this.hintArrow = { from, to, san: m?.san, promotion };
+      this.oracleUses++;
+    }
     this.emit();
   }
 

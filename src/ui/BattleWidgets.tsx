@@ -161,7 +161,7 @@ export function Loadout({ session, adv, info, targetMode }: { session: BattleSes
             const can = session.canUse(t.id);
             const free = (t.id === 'oracle' && session.aids.freeHints > 0) || (t.id === 'threat' && (session.aids.freeThreat ?? 0) > 0) || (t.id === 'rally' && (session.aids.freeRally ?? 0) > 0);
             return (
-              <button key={t.id} className={`lo-tech ${can ? 'ready' : ''} ${session.targetMode?.tech === t.id ? 'active' : ''}`} disabled={!can} onClick={() => session.useTechnique(t.id)}>
+              <button key={t.id} className={`lo-tech ${can ? 'ready' : ''} ${t.id === 'oracle' ? 'big' : ''} ${session.targetMode?.tech === t.id ? 'active' : ''}`} disabled={!can} onClick={() => session.useTechnique(t.id)}>
                 <span className="lo-key">{i + 1}</span>
                 <span className="lo-kanji">{T.kanji}</span>
                 <span className="lo-tbody">
@@ -193,5 +193,41 @@ export function Loadout({ session, adv, info, targetMode }: { session: BattleSes
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Oracle's Eye, made obvious: a nudge when it would help, and once used, the
+ * best move spelled out with one-click (or Enter) to play it.
+ */
+export function OracleBanner({ session, adv }: { session: BattleSession; adv: AdventureState }) {
+  const h = session.hintArrow;
+  if (session.status !== 'player' || session.targetMode) return null;
+  if (h) {
+    return (
+      <div className="oracle-banner">
+        <div className="ob-eye">👁</div>
+        <div>
+          <div className="ob-k">THE ORACLE SEES THE BEST MOVE</div>
+          <div className="ob-move">{h.san ?? `${h.from} → ${h.to}`}</div>
+          <div className="ob-how">
+            Your piece on <b>{h.from}</b> is glowing. Click the lit square <b>{h.to}</b>, or press <span className="hint-key">Enter</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const idx = session.techniques.findIndex((t) => t.id === 'oracle');
+  if (idx < 0 || !session.canUse('oracle')) return null;
+  const struggling = session.evalCp !== null && session.evalCp < -150;
+  const learning = adv.stats.fights < 6 && session.oracleUses === 0;
+  if (!struggling && !learning) return null;
+  return (
+    <button className="oracle-nudge" onClick={() => session.useTechnique('oracle')}>
+      <span className="on-eye">👁</span>
+      <span>
+        {struggling ? 'In trouble?' : 'Stuck?'} Press <span className="hint-key">{idx + 1}</span> or click here: <b>Oracle's Eye</b> shows you the best move
+      </span>
+    </button>
   );
 }

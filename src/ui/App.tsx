@@ -90,6 +90,18 @@ function Ending() {
           <div><b>Absorbed:</b> {absorbed.length ? absorbed.join(', ') : 'nobody'}</div>
           <div><b>Witty Alien:</b> {adv.wittyFate === 'redeemed' ? 'befriended on the mothership, then redeemed' : 'never befriended, sealed away in orbit'}</div>
         </div>
+        <details className="end-seen">
+          <summary>
+            You have seen <b>{seen.length}</b> of {ENDINGS.length} endings
+          </summary>
+          <ul>
+            {ENDINGS.filter((x) => seen.includes(x.id)).map((x) => (
+              <li key={x.id} style={{ color: x.color }}>
+                {x.n}. {x.title} · <span>{x.subtitle}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
         <div className="end-grid">
           {ENDINGS.map((x) => {
             const got = seen.includes(x.id);

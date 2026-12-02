@@ -11,7 +11,7 @@ import { TERRAIN_RULES } from '../chess/setup';
 import { sfx } from '../audio/audio';
 import { HERO, TECH_BY_ID } from '../adventure/state';
 import { Board2D } from './Board2D';
-import { BadgeIntro, BadgeStrip, BossAbility, computeBadges, Loadout } from './BattleWidgets';
+import { BadgeIntro, BadgeStrip, BossAbility, computeBadges, Loadout, OracleBanner } from './BattleWidgets';
 
 export function BattleHUD() {
   const adv = useUI((s) => s.adv)!;
@@ -67,6 +67,12 @@ export function BattleHUD() {
         if (t) b.session.useTechnique(t.id);
       }
       if (e.key === 'Escape') b.session.cancelTarget();
+      const h = b.session.hintArrow;
+      if (e.key === 'Enter' && h && b.session.status === 'player') {
+        b.session.playerMove(h.from, h.to, h.promotion);
+        setSelected(null);
+        setTargets([]);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -85,6 +91,11 @@ export function BattleHUD() {
       }
       if (session.status !== 'player') return;
       const piece = session.chess.get(sq as any);
+      const hint = session.hintArrow;
+      if (!selected && hint && sq === hint.to) {
+        session.playerMove(hint.from, hint.to, hint.promotion);
+        return;
+      }
       if (selected) {
         const mv = targets.find((m) => m.to === sq);
         if (mv) {
@@ -124,9 +135,11 @@ export function BattleHUD() {
     const lm = session.lastMove;
     let check: string | null = null;
     if (session.chess.inCheck()) for (const row of session.chess.board()) for (const p of row) if (p && p.type === 'k' && p.color === session.turn) check = p.square;
+    // the Oracle's move: its piece glows as if picked up, and its square is lit
+    const h = session.status === 'player' && !selected ? session.hintArrow : null;
     stage.highlight({
-      selected,
-      targets: targets.filter((m) => !m.captured).map((m) => m.to),
+      selected: selected ?? h?.from ?? null,
+      targets: h ? [h.to] : targets.filter((m) => !m.captured).map((m) => m.to),
       captures: targets.filter((m) => m.captured).map((m) => m.to),
       lastMove: lm ? [lm.from, lm.to] : null,
       check,
@@ -195,6 +208,7 @@ export function BattleHUD() {
       {intro && !cutsceneOn && <BadgeIntro badges={badges} onDone={() => setIntro(false)} />}
 
       <Loadout session={session} adv={adv} info={info} targetMode={!!session.targetMode} />
+      {!cutsceneOn && !intro && <OracleBanner session={session} adv={adv} />}
 
       {/* side: moves */}
       <div className="panel interactive battle-side">

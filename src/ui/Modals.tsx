@@ -5,7 +5,7 @@ import {
   bossChoice, buy, buyGood, startTraining, closeModalAndResume, confirmFight, continueGame, quitToTitle, travelTo, getWorldStage, refreshLook,
 } from '../app/flow';
 import { LEGEND_BY_ID, LEGENDS } from '../data/legends';
-import { RELICS } from '../data/relics';
+import { RELICS, relicEffects } from '../data/relics';
 import { Portrait } from './Portrait';
 import { TERRAIN_RULES } from '../chess/setup';
 import { pieceUnicode } from '../chess/util';
@@ -230,6 +230,15 @@ function TechniquesBody({ adv }: { adv: AdventureState }) {
 
 // ---------------------------------------------------------------- merchant
 
+const RUY_LINES = [
+  'Gold for goods, challenger. No refunds on blunders.',
+  'My family has sold elixirs since the Spanish Game was young. Five hundred years. Same prices, almost.',
+  'Bishop to b5, they used to call me. Pressure on the knight. Pressure on the wallet.',
+  'The surgeon is in the back. He has stitched up more knights than a Fried Liver.',
+  'You fought the Shogun? Buy two elixirs. Trust me.',
+  'Rumour says a fish in the marsh sells engine lines. Never trust a fish. Except that one.',
+];
+
 function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
   const fallen = adv.retinue.troops.filter((t) => t.injured === -1).length;
   const items: { id: 'elixir' | 'tonic' | 'revive'; name: string; desc: string; price: number; icon: string; disabled?: boolean }[] = [
@@ -241,8 +250,8 @@ function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
       <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
         <Portrait spec={npcSpec(777)} expr="smile" size={90} />
         <div>
-          <h2 style={{ color: '#1b1224', margin: 0 }}>Wandering Merchant</h2>
-          <div style={{ fontStyle: 'italic' }}>"Gold for goods, challenger. No refunds on blunders."</div>
+          <h2 style={{ color: '#1b1224', margin: 0 }}>Old Ruy, Merchant of Lopez</h2>
+          <div style={{ fontStyle: 'italic' }}>"{RUY_LINES[(adv.stats.fights + adv.gold) % RUY_LINES.length]}"</div>
           <div style={{ marginTop: 4 }}>Your gold: <b>{adv.gold}</b></div>
         </div>
       </div>
@@ -362,6 +371,8 @@ function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; 
           <TechniquesBody adv={adv} />
           <h3 className="sec">Relics</h3>
           <Relics adv={adv} />
+          <h3 className="sec">Satchel</h3>
+          <Satchel adv={adv} />
           <h3 className="sec">The Gotham Guard</h3>
           <Retinue adv={adv} />
         </div>
@@ -478,7 +489,12 @@ function Retinue({ adv }: { adv: AdventureState }) {
   return (
     <div>
       <h3 style={{ marginTop: 0 }}>{adv.retinue.name}</h3>
-      <p className="muted" style={{ fontSize: 13 }}>Your sixteen soldiers fight beside you in every full battle. Wounded troops sit out until you rest at a shrine. Fallen troops need a merchant's surgeon.</p>
+      <div className="troop-sum">
+        <span className="ts-ok">♟ {adv.retinue.troops.filter((t) => t.injured === 0).length} ready</span>
+        <span className="ts-hurt">🩹 {adv.retinue.troops.filter((t) => t.injured > 0).length} wounded <i>(rest at a shrine)</i></span>
+        <span className="ts-dead">✝ {adv.retinue.troops.filter((t) => t.injured === -1).length} fallen <i>(merchant's surgeon or Hippo Hide)</i></span>
+      </div>
+      <p className="muted" style={{ fontSize: 13 }}>Your sixteen soldiers fight beside you in every full battle. Wounded troops sit out the next battles. Survivors earn experience and promotions.</p>
       <div className="retinue-grid">
         {order.map((sl) => {
           const t = adv.retinue.troops.find((x) => x.slot === sl)!;
@@ -499,19 +515,78 @@ function Retinue({ adv }: { adv: AdventureState }) {
   );
 }
 
-function Relics({ adv }: { adv: AdventureState }) {
+const RELIC_GLYPH: Record<string, string> = { glass: '⌛', knight: '♞', heart: '♥', crown: '♛', book: '📖', clock: '⏱', rook: '♜', pawn: '♟', bishop: '♝', queen: '♛', gem: '◆', scroll: '📜', board: '▦', king: '♚', eye: '👁', cup: '🏆' };
+
+/** Everything your relics add up to, in plain words. */
+function relicSummary(ids: string[]): string[] {
+  const f = relicEffects(ids);
+  const out: string[] = [];
+  if (f.hints) out.push(`${f.hints} free Oracle's Eye per battle`);
+  if (f.seeThreat) out.push(`${f.seeThreat} free Threat Sight`);
+  if (f.rally) out.push(`${f.rally} free Rally`);
+  if (f.energyStart) out.push(`+${f.energyStart} Energy at the start`);
+  if (f.energyOnSac) out.push(`+${f.energyOnSac} Energy per sacrifice`);
+  if (f.energyBoost) out.push(`+${Math.round(f.energyBoost * 100)}% Energy gained`);
+  if (f.injuryResist) out.push(`${Math.round(f.injuryResist * 100)}% injury resistance`);
+  if (f.retry) out.push(`+${f.retry} puzzle retries`);
+  if (f.evalBar) out.push('Evaluation bar in battle');
+  if (f.enemyHandicap) out.push(`Enemies play ${f.enemyHandicap} rating weaker`);
+  if (f.timeBonus) out.push(`+${f.timeBonus}s on timed games`);
+  if (f.incBonus) out.push(`+${f.incBonus}s per move`);
+  if (f.goldBonus) out.push(`+${Math.round(f.goldBonus * 100)}% gold`);
+  if (f.maxHp) out.push(`+${f.maxHp} max HP`);
+  if (f.endgameHint) out.push(`+${f.endgameHint} Oracle in endgames`);
+  if (f.xp) out.push(`+${Math.round(f.xp * 100)}% troop XP`);
+  return out;
+}
+
+const ITEM_INFO: Record<string, { name: string; icon: string; desc: string }> = {
+  clockwork_time: { name: 'Clockwork Time', icon: '⏱', desc: '+30s in your next timed battle' },
+  engine_line: { name: 'Engine Line', icon: '👁', desc: "A free Oracle's Eye next battle" },
+  eval_rental: { name: 'Eval Bar Rental', icon: '📊', desc: 'Eval bar for the next battles' },
+  fortress_tea: { name: 'Fortress Tea', icon: '🍵', desc: 'Troops resist injuries' },
+  royal_escort: { name: 'Royal Escort', icon: '♚', desc: '+30 Energy next battle' },
+  illegal_move: { name: 'Illegal Move', icon: '↺', desc: 'A free Rally next battle' },
+};
+
+function Satchel({ adv }: { adv: AdventureState }) {
+  const items = Object.entries(adv.items ?? {}).filter(([, n]) => n > 0);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-      {RELICS.filter((r) => !r.crown).map((r) => {
-        const owned = adv.relics.includes(r.id);
-        return (
-          <div key={r.id} className="relic-card" style={{ borderColor: owned ? r.color : 'transparent', opacity: owned ? 1 : 0.45 }}>
-            <div style={{ fontWeight: 700, color: owned ? r.color : '#888' }}>◆ {owned ? r.name : '???'}</div>
-            <div style={{ fontSize: 11.5 }}>{owned ? r.effectText : 'Found in chests, trials and duels.'}</div>
-            {owned && <div className="muted" style={{ fontSize: 11, fontStyle: 'italic', marginTop: 4 }}>{r.lore}</div>}
-          </div>
-        );
-      })}
+    <div className="satchel">
+      <div className="sat-item"><span className="sat-icon">⚗</span><b>{adv.elixirs}</b> Elixirs <span className="muted">(press R in the world to heal 50 HP)</span></div>
+      {items.map(([id, n]) => (
+        <div key={id} className="sat-item"><span className="sat-icon">{ITEM_INFO[id]?.icon ?? '•'}</span><b>{n}×</b> {ITEM_INFO[id]?.name ?? id} <span className="muted">({ITEM_INFO[id]?.desc ?? ''})</span></div>
+      ))}
+      {!items.length && <div className="muted" style={{ fontSize: 12 }}>The wandering lore merchants sell rare goods. Used automatically in your next battle.</div>}
+    </div>
+  );
+}
+
+function Relics({ adv }: { adv: AdventureState }) {
+  const list = RELICS.filter((r) => !r.crown || adv.relics.includes(r.id));
+  const owned = list.filter((r) => adv.relics.includes(r.id));
+  const sum = relicSummary(adv.relics);
+  return (
+    <div>
+      <div className="relic-sum">
+        <b>Your relics, all together:</b> {sum.length ? sum.join(' · ') : 'nothing yet. Open chests, clear Trials and win duels.'}
+        <span className="muted"> ({owned.length}/{RELICS.filter((r) => !r.crown).length} found)</span>
+      </div>
+      <div className="relic-grid">
+        {[...owned, ...list.filter((r) => !adv.relics.includes(r.id))].map((r) => {
+          const have = adv.relics.includes(r.id);
+          return (
+            <div key={r.id} className={`relic-big ${have ? 'have' : ''}`} style={{ borderColor: have ? r.color : undefined }}>
+              <div className="rb-gem" style={{ color: have ? r.color : '#4a4258', textShadow: have ? `0 0 14px ${r.color}` : undefined }}>{have ? RELIC_GLYPH[r.icon] ?? '◆' : '?'}</div>
+              <div className="rb-body">
+                <div className="rb-name" style={{ color: have ? r.color : '#8a8399' }}>{have ? r.name : '???'}</div>
+                {have ? <div className="rb-fx">IN BATTLE · {r.effectText}</div> : <div className="rb-fx dim">Found in chests, Trials and duels.</div>}
+                {have && <div className="rb-lore">{r.lore}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

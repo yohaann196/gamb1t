@@ -785,7 +785,7 @@ function QuestsView({ adv }: { adv: AdventureState }) {
                 <div className="bar-fill" style={{ width: `${Math.min(1, q.progress[0] / Math.max(1, q.progress[1])) * 100}%`, background: q.color }} />
               </div>
               {q.steps && (
-                <ul className="q-steps">
+                <ul className={`q-steps ${['secrets', 'echoes', 'peddlers', 'trials', 'colosseum', 'wanderers', 'alien'].includes(q.id) ? 'collect' : ''}`}>
                   {q.steps.map((st, i) => (
                     <li key={i} className={st.done ? 'done' : ''}>{st.done ? '✓' : '○'} {st.text}</li>
                   ))}

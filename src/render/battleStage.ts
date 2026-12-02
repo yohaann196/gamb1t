@@ -27,7 +27,7 @@ export interface BattleStageOptions {
   /** decorative/title mode: no interaction, slow orbit */
   showcase?: boolean;
   /** open-world realm the fight takes place in (dresses the arena) */
-  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel' | 'sky' | 'planet';
+  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel' | 'sky' | 'planet' | 'space';
   /** cosmetic skins (Collection) */
   boardSkin?: string;
   pieceSkin?: string;
@@ -212,7 +212,7 @@ export class BattleStage implements Stage {
     const t = this.opts.terrain;
     const rng = new Rng(this.opts.seed);
     const groundCol: Record<BattleTerrain, string> = { plains: '#8fc85f', forest: '#5f9e4b', mountain: '#9aa070', marsh: '#6e8f63', desert: '#e3bf74', snow: '#eef3fa' };
-    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c', sky: '#e8eef8', planet: '#5b3a8c' };
+    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c', sky: '#e8eef8', planet: '#5b3a8c', space: '#1b1530' };
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), toon(themeGround[this.opts.theme ?? ''] ?? groundCol[t]));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.92;
@@ -267,6 +267,72 @@ export class BattleStage implements Stage {
       const glow = new THREE.PointLight('#9dff8a', 160, 40);
       glow.position.set(0, 10, 0);
       this.scene.add(glow);
+    } else if (theme === 'space') {
+      // orbit: the board floats among the stars, above the Sixty-Four, beside the Shelf of Kings
+      this.scene.background = new THREE.Color('#05030d');
+      this.scene.fog = new THREE.Fog('#05030d', 40, 140);
+      this.sky.visible = false;
+      ground.visible = false;
+      const starGeo = new THREE.BufferGeometry();
+      const sp = new Float32Array(1400 * 3);
+      for (let i = 0; i < 1400; i++) {
+        const v = new THREE.Vector3(rng.range(-1, 1), rng.range(-0.4, 1), rng.range(-1, 1)).normalize().multiplyScalar(rng.range(70, 120));
+        sp.set([v.x, v.y, v.z], i * 3);
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.35, fog: false }));
+      stars.layers.set(NO_INK_LAYER);
+      this.scene.add(stars);
+      // the realm far below: a green world with a blue rim
+      const world = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 32), toon('#4f9d69', { emissive: '#14381f', emissiveIntensity: 0.4 }));
+      world.position.set(0, -78, -30);
+      this.scene.add(world);
+      const rim = new THREE.Mesh(new THREE.SphereGeometry(62, 48, 32), new THREE.MeshBasicMaterial({ color: '#7fd6ff', transparent: true, opacity: 0.18, side: THREE.BackSide, fog: false }));
+      rim.position.copy(world.position);
+      rim.layers.set(NO_INK_LAYER);
+      this.scene.add(rim);
+      // the board's floating platform
+      const plat = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 4.5, 1.6, 10), toon('#3b3552'));
+      plat.position.y = -1.7;
+      plat.receiveShadow = true;
+      this.scene.add(plat);
+      // asteroids
+      for (let i = 0; i < 26; i++) {
+        const a = rng.range(0, Math.PI * 2);
+        const r = rng.range(12, 34);
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rng.range(0.4, 1.8), 0), toon('#5a5266'));
+        rock.position.set(Math.cos(a) * r, rng.range(-6, 6), Math.sin(a) * r);
+        rock.rotation.set(rng.range(0, 6), rng.range(0, 6), 0);
+        rock.name = 'asteroid';
+        this.scene.add(rock);
+      }
+      // the Shelf of Kings: a long floating shelf of stolen kings behind Witty's side
+      const shelf = new THREE.Group();
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 1.6), toon('#6b4a2e'));
+      shelf.add(plank);
+      const kc = ['#ffd166', '#9ad1ff', '#ff70a6', '#06d6a0', '#c77dff', '#ff9f1c', '#e9ecef', '#ef476f', '#118ab2', '#f4a261'];
+      for (let i = 0; i < 10; i++) {
+        const k = new THREE.Mesh(pieceGeometry('k'), toon(kc[i], { emissive: kc[i], emissiveIntensity: 0.15 }));
+        k.scale.setScalar(1.25);
+        k.position.set(-7 + i * 1.55, 0.2, 0);
+        shelf.add(k);
+      }
+      const label = new THREE.Mesh(new THREE.BoxGeometry(3, 0.5, 0.05), new THREE.MeshBasicMaterial({ color: '#7ddc6b' }));
+      label.position.set(0, -0.45, 0.82);
+      label.layers.set(NO_INK_LAYER);
+      shelf.add(label);
+      shelf.position.set(0, 5, this.opts.orientation === 'w' ? -13 : 13);
+      shelf.rotation.y = this.opts.orientation === 'w' ? 0 : Math.PI;
+      shelf.name = 'shelf';
+      this.scene.add(shelf);
+      const ufo = buildUFO(2.2, false);
+      ufo.position.set(0, 14, this.opts.orientation === 'w' ? -6 : 6);
+      ufo.name = 'mothership';
+      this.scene.add(ufo);
+      const glow = new THREE.PointLight('#9dff8a', 35, 30);
+      glow.position.set(0, 12, this.opts.orientation === 'w' ? -8 : 8);
+      this.scene.add(glow);
+      this.sun.color.set('#dfe7ff');
     } else if (theme === 'planet') {
       // Planet Draughtonia: violet dunes, crystal spires, a ringed giant and two moons
       this.scene.background = new THREE.Color('#2a1446');
@@ -323,7 +389,7 @@ export class BattleStage implements Stage {
         this.scene.add(crown);
       }
     }
-    if (theme && ['sakura', 'forest', 'volcano', 'citadel', 'sky', 'planet'].includes(theme)) {
+    if (theme && ['sakura', 'forest', 'volcano', 'citadel', 'sky', 'planet', 'space'].includes(theme)) {
       /* themed arenas replace the generic terrain dressing */
     } else switch (t) {
       case 'forest':
@@ -383,7 +449,7 @@ export class BattleStage implements Stage {
     }
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const themePcol: Record<string, string> = { sakura: '#ffb7d0', volcano: '#ff8a3d', citadel: '#ffd166', forest: '#9dff8a', planet: '#7df9ff' };
+    const themePcol: Record<string, string> = { sakura: '#ffb7d0', volcano: '#ff8a3d', citadel: '#ffd166', forest: '#9dff8a', planet: '#7df9ff', space: '#c7d2fe' };
     const pcol = themePcol[this.opts.theme ?? ''] ?? (t === 'snow' ? '#ffffff' : t === 'desert' ? '#f4d58d' : t === 'marsh' ? '#c6ff7a' : t === 'forest' ? '#ffe08a' : t === 'mountain' ? '#ffffff' : '#fff7c2');
     this.ambientParticles = new THREE.Points(pg, new THREE.PointsMaterial({ color: pcol, size: t === 'snow' ? 0.12 : 0.07, transparent: true, opacity: 0.85, depthWrite: false }));
     this.ambientParticles.layers.set(NO_INK_LAYER);
@@ -901,7 +967,7 @@ export class BattleStage implements Stage {
     const ms = this.scene.getObjectByName('mothership');
     if (ms) {
       ms.rotation.y = time * 0.25;
-      ms.position.y = (this.opts.theme === 'planet' ? 9 : 15) + Math.sin(time * 0.8) * 0.5;
+      ms.position.y = (this.opts.theme === 'planet' ? 9 : this.opts.theme === 'space' ? 14 : 15) + Math.sin(time * 0.8) * 0.5;
     }
     this.sky.tick(time);
     this.sky.position.copy(this.camera.position);
@@ -1010,6 +1076,11 @@ export class BattleStage implements Stage {
     this.scene.traverse((o) => {
       if (o.name === 'flag') o.rotation.y = Math.sin(time * 2.2 + (o.userData.phase ?? 0)) * 0.25;
       if (o.name === 'fire') o.scale.y = 1 + Math.sin(time * 14 + o.position.x) * 0.15;
+      if (o.name === 'asteroid') {
+        o.rotation.x += dt * 0.2;
+        o.position.y += Math.sin(time * 0.5 + o.id) * dt * 0.2;
+      }
+      if (o.name === 'shelf') o.position.y = 5 + Math.sin(time * 0.6) * 0.25;
     });
   }
 

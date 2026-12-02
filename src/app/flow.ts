@@ -723,7 +723,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; alien?: boolean; practice?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -735,7 +735,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     blackColor: info.playerColor === 'b' ? HERO.color : oppLegend?.color ?? '#9ca3af',
     orientation: info.playerColor,
     seed: info.seed,
-    night: info.kind === 'final' || opts.theme === 'sky',
+    night: info.kind === 'final' || opts.theme === 'sky' || opts.theme === 'space',
     theme: opts.theme ?? regionAt(s.hero.x, s.hero.z).id,
     boardSkin: s.cosmetics?.board,
     pieceSkin: s.cosmetics?.pieces,
@@ -1197,7 +1197,7 @@ async function startOrbit(e: WorldEntity) {
   info.notes.push('Witty plays White. Phase I is the Alien Gambit itself.');
   fight(info, {
     final: true,
-    theme: 'sky',
+    theme: 'space',
     alien: true,
     intro: orbitIntroCutscene(heroActor()),
     onWin: async () => {

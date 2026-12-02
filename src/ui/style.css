@@ -1678,3 +1678,7 @@ body.cosmetic-font .phase-banner {
 .troop-sum { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 .troop-sum i { font-weight: 400; color: #a8a0b8; font-size: 11.5px; }
 .ts-ok { color: #06d6a0; } .ts-hurt { color: #ffd166; } .ts-dead { color: #ff5d73; }
+
+.q-steps.collect li.done { color: #e9f7ef; text-decoration: none; }
+.q-steps.collect li.done::first-letter { color: #06d6a0; }
+.q-steps.collect li:not(.done) { color: #8d86a0; font-style: italic; }

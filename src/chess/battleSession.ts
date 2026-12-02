@@ -93,6 +93,12 @@ export class BattleSession {
   onAnimate: ((m: Move) => Promise<void>) | null = null;
   onPhase: ((p: BossPhase, idx: number) => Promise<void>) | null = null;
   onTechnique: ((id: string) => Promise<void>) | null = null;
+  /** once per battle: the hero is badly behind and refuses to fall */
+  onDesperation: (() => Promise<void>) | null = null;
+  /** once per battle: the enemy is nearly broken and makes a last stand */
+  onLastStand: (() => Promise<void>) | null = null;
+  private desperationUsed = false;
+  private lastStandUsed = false;
   onEnd: ((r: SessionResult) => void) | null = null;
   onKi: ((delta: number, why: string) => void) | null = null;
 
@@ -222,6 +228,10 @@ export class BattleSession {
     if (this.checkGameOver()) return true;
     await this.checkPhase();
     if (this.checkGameOver()) return true;
+    if (!this.lastStandUsed && this.onLastStand && this.phaseIdx >= this.phases.length - 1 && this.hp(this.enemy) < 0.3 && this.hp(this.player) > this.hp(this.enemy)) {
+      this.lastStandUsed = true;
+      await this.onLastStand();
+    }
     // Iron Initiative: move again
     if (this.extraMoves > 0 && !this.chess.inCheck()) {
       const nf = nullMoveFen(this.chess);
@@ -457,6 +467,11 @@ export class BattleSession {
     await this.checkMoments(fenBefore, m, evalBefore, this.evalCp, 'enemy');
     this.tickFrozen(this.enemy);
     if (this.checkGameOver()) return;
+    if (!this.desperationUsed && this.onDesperation && this.hp(this.player) < 0.5 && this.hp(this.enemy) - this.hp(this.player) > 0.2) {
+      this.desperationUsed = true;
+      await this.onDesperation();
+      this.gainKi(40, 'Desperation: you refuse to fall');
+    }
     // hopeless enemies yield (not bosses mid-phase)
     if (this.sanHistory.length > 24 && this.evalCp !== null && this.evalCp > 1500 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 9 && this.phaseIdx >= this.phases.length - 1) {
       this.finish({ result: 'win', reason: `${this.info.opponentName.split(',')[0]} kneels.` });

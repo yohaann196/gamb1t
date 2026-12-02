@@ -2,7 +2,11 @@ import type { PortraitSpec } from '../data/legends';
 import type { Expression } from './portrait/portrait';
 import type { PieceType } from '../core/types';
 
-export type PanelBg = 'speed' | 'radial' | 'tone' | 'flame' | 'sparkle' | 'dark' | 'sky' | 'storm' | 'gold' | 'blood' | 'ice' | 'board';
+export type PanelBg = 'speed' | 'radial' | 'tone' | 'flame' | 'sparkle' | 'dark' | 'sky' | 'storm' | 'gold' | 'blood' | 'ice' | 'board' | 'aura' | 'void' | 'sunset' | 'sakura' | 'forest' | 'snowfield' | 'lava' | 'dunes' | 'swamp' | 'throne';
+
+export type Particles = 'petals' | 'embers' | 'snow' | 'sparkles' | 'ash' | 'rain' | 'leaves' | 'motes' | 'shards';
+
+export type Transition = 'cut' | 'wipe' | 'iris' | 'ink' | 'shatter' | 'flash' | 'slide';
 
 export interface Panel {
   portrait?: PortraitSpec;
@@ -22,15 +26,51 @@ export interface Panel {
   /** relic icon / gem */
   relicColor?: string;
   caption?: string;
+  /** animate the mouth while the bubble shows */
+  talk?: boolean;
+  aura?: string;
+  glow?: string;
 }
 
-export type Shot =
-  | { type: 'title'; text: string; sub?: string; color?: string; bg?: PanelBg; duration: number }
-  | { type: 'panels'; layout: 'single' | 'split' | 'triple' | 'diagonal' | 'stack'; panels: Panel[]; duration: number; shake?: number }
-  | { type: 'impact'; text?: string; sub?: string; duration: number }
-  | { type: 'dialogue'; speaker: string; portrait: PortraitSpec; expr?: Expression; text: string; side?: 'left' | 'right'; bg?: PanelBg; duration?: number }
-  | { type: 'flash'; color?: string; duration: number }
-  | { type: 'board'; focus?: string; mode: 'orbit' | 'dolly' | 'low' | 'top'; duration: number; slowmo?: number; caption?: string };
+interface ShotBase {
+  transition?: Transition;
+  particles?: Particles;
+  /** colour used by particles / aura / slash */
+  tint?: string;
+}
+
+export interface Actor2 {
+  portrait: PortraitSpec;
+  name: string;
+  color: string;
+  expr?: Expression;
+}
+
+export type Shot = ShotBase &
+  (
+    | { type: 'title'; text: string; sub?: string; color?: string; bg?: PanelBg; duration: number }
+    | { type: 'panels'; layout: 'single' | 'split' | 'triple' | 'diagonal' | 'stack' | 'quad'; panels: Panel[]; duration: number; shake?: number }
+    | { type: 'impact'; text?: string; sub?: string; duration: number }
+    | { type: 'dialogue'; speaker: string; portrait: PortraitSpec; expr?: Expression; text: string; side?: 'left' | 'right'; bg?: PanelBg; duration?: number; other?: { portrait: PortraitSpec; expr?: Expression } }
+    | { type: 'flash'; color?: string; duration: number }
+    | { type: 'board'; focus?: string; mode: 'orbit' | 'dolly' | 'low' | 'top'; duration: number; slowmo?: number; caption?: string }
+    /** cinematic close-up of one character with camera move, talking mouth, aura */
+    | { type: 'closeup'; actor: Actor2; crop?: 'bust' | 'face' | 'eyes'; move?: 'push' | 'pull' | 'panUp' | 'panDown' | 'drift'; bg?: PanelBg; text?: string; aura?: string; glow?: string; duration: number; shake?: number; flip?: boolean }
+    /** black silhouette with glowing eyes on a radiant background */
+    | { type: 'silhouette'; actor: Actor2; text?: string; sub?: string; duration: number }
+    /** two fighters rush in from both sides and collide */
+    | { type: 'clash'; left: Actor2; right: Actor2; text?: string; duration: number }
+    /** a katana slash splits the screen */
+    | { type: 'slash'; text?: string; sub?: string; duration: number }
+    /** huge shout, letters slam in one by one */
+    | { type: 'shout'; text: string; sub?: string; actor?: Actor2; bg?: PanelBg; duration: number }
+    /** sepia memory panel */
+    | { type: 'flashback'; text: string; actor?: Actor2; piece?: PieceType; duration: number }
+    /** establishing shot of a place */
+    | { type: 'scene'; bg: PanelBg; title?: string; caption?: string; piece?: PieceType; pieceColor?: 'w' | 'b'; duration: number }
+    /** a row of characters revealed one by one (rosters, epilogues) */
+    | { type: 'lineup'; actors: Actor2[]; title?: string; caption?: string; silhouette?: boolean; duration: number }
+  );
 
 export interface CutsceneScript {
   id: string;

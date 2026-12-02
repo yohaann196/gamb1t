@@ -1,20 +1,290 @@
-import type { CutsceneScript, Shot } from './types';
-import type { Legend, PortraitSpec } from '../data/legends';
+import type { Actor2, CutsceneScript, PanelBg, Particles, Shot } from './types';
+import type { Expression } from './portrait/portrait';
+import { LEGEND_BY_ID, type Legend, type PortraitSpec } from '../data/legends';
 import type { Relic } from '../data/relics';
 import type { MomentId } from '../chess/detectors';
 import type { PieceType } from '../core/types';
 import { Rng } from '../core/rng';
 
-/** Anime cutscene scripts: built per situation, with randomised lines for replayability. */
+/**
+ * Anime cutscene scripts. Every situation in the game has a directed sequence
+ * of shots: establishing scenes, silhouettes, talking close-ups, clashes,
+ * katana slashes, shouts and flashbacks, with per-character dialogue.
+ */
 
 export interface Actor {
   name: string;
+  /** name shown on subtitles (e.g. "GothamChess") */
+  short?: string;
   portrait: PortraitSpec;
   color: string;
   lines?: Legend['lines'];
 }
 
+type Closeup = Extract<Shot, { type: 'closeup' }>;
+type CloseOpts = Partial<Omit<Closeup, 'type' | 'actor'>>;
+
 const rngOf = () => new Rng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+const nm = (a: Actor) => a.short ?? a.name;
+const a2 = (a: Actor, expr?: Expression): Actor2 => ({ portrait: a.portrait, name: nm(a), color: a.color, expr });
+const L2 = (id: string, expr?: Expression): Actor2 => {
+  const l = LEGEND_BY_ID[id];
+  return { portrait: l.portrait, name: l.name, color: l.color, expr };
+};
+const legendAct = (id: string): Actor => {
+  const l = LEGEND_BY_ID[id];
+  return { name: l.name, portrait: l.portrait, color: l.color, lines: l.lines };
+};
+
+/** A talking close-up. */
+function say(a: Actor, expr: Expression, text: string | undefined, o: CloseOpts = {}): Closeup {
+  return { type: 'closeup', actor: a2(a, expr), crop: 'face', move: 'push', text, duration: 2.4, bg: 'aura', ...o };
+}
+
+/** Dialogue with the listener dimmed on the other side. */
+function talk(speaker: Actor, expr: Expression, text: string, side: 'left' | 'right', other?: Actor, otherExpr: Expression = 'neutral', bg: PanelBg = 'tone'): Shot {
+  return { type: 'dialogue', speaker: nm(speaker), portrait: speaker.portrait, expr, text, side, bg, other: other ? { portrait: other.portrait, expr: otherExpr } : undefined };
+}
+
+export const BOSS_ORDER = ['nakamora', 'tahl', 'fyscher', 'kasparoth', 'karpoff', 'anandar', 'mugnus'];
+
+// ================================================================== story data
+
+type Line = ['boss' | 'hero', Expression, string];
+
+interface BossStory {
+  bg: PanelBg;
+  particles: Particles;
+  tint?: string;
+  power: string;
+  entry: string;
+  heroEntry: string;
+  intro: Line[];
+  memory: string;
+  fall: string;
+  lastStand: string;
+  spare: string;
+  absorb: string;
+  epiSpared: string;
+  epiAbsorbed: string;
+  phaseKanji: string[];
+}
+
+export const BOSS_STORY: Record<string, BossStory> = {
+  nakamora: {
+    bg: 'sakura',
+    particles: 'petals',
+    power: '弾丸',
+    phaseKanji: ['弾丸', '瞬速'],
+    entry: 'Chat, someone just walked onto my islands. Should I speedrun him? ...Yeah. Speedrun.',
+    heroEntry: 'Hikaro. Of course the first throne belongs to Hikaro.',
+    intro: [
+      ['boss', 'smirk', "Levy! Chat, it's Levy! The guy who explains my games to people slower than me."],
+      ['hero', 'smirk', "Somebody has to explain them. You certainly don't."],
+      ['boss', 'smug', 'Explain this: I play forty moves before you finish your intro.'],
+      ['hero', 'determined', "Then let's skip the intro. Your throne, Shogun. Right now."],
+    ],
+    memory: 'A thousand nights of bullet under a sky of falling petals. He never once stopped moving... until today.',
+    fall: "Okay. Okay okay okay. Chat... I think I just got dethroned. On stream.",
+    lastStand: "No no no, I'm NOT flagging here! PREMOVE EVERYTHING!",
+    spare: "You're sparing ME? Respect. Chat, clip that. Take Threat Sight. You'll see every cheap trick coming.",
+    absorb: "Wait, wait, the stream! Chat, he's taking my...!",
+    epiSpared: 'Nakamora still streams from the Sakura Isles, mostly about the day he lost.',
+    epiAbsorbed: 'The Sakura Isles fell silent. Somewhere, a chat still waits for him to go live.',
+  },
+  tahl: {
+    bg: 'forest',
+    particles: 'motes',
+    tint: '#b39dff',
+    power: '幻術',
+    phaseKanji: ['幻術', '暗い森'],
+    entry: 'Come in, come in! The forest is dark, but the company is wonderful.',
+    heroEntry: 'Every move he makes is unsound. And every single one of them works.',
+    intro: [
+      ['boss', 'smile', 'Ah! The famous Gotham man. Tell me, do you prefer to lose quickly, or beautifully?'],
+      ['hero', 'smirk', 'I was planning on neither.'],
+      ['boss', 'smirk', 'Planning! In my forest, two plus two equals five. Plans do not survive the first sacrifice.'],
+      ['hero', 'determined', "Then I'll find the one path out. I always do."],
+    ],
+    memory: 'A young magician threw his queen into a dark wood, and the whole world forgot to breathe. He has chased that feeling ever since.',
+    fall: 'Ha... ha ha! Magnificent. You found the path. Nobody ever finds the path.',
+    lastStand: 'One more sacrifice! Just one! The forest is not finished with you!',
+    spare: 'You let the old magician live? Then take Phantom Step. Make your pieces dance where no one expects them.',
+    absorb: 'Ah. So this is how the magic ends... with a trick of your own.',
+    epiSpared: 'Tahl still walks the Dark Forest, leading lost travellers out by the strangest possible path.',
+    epiAbsorbed: 'The Dark Forest grew quiet. Two plus two equals four there now, and it is a sadder place.',
+  },
+  fyscher: {
+    bg: 'snowfield',
+    particles: 'snow',
+    power: '孤高',
+    phaseKanji: ['孤高', '絶対'],
+    entry: "...Turn back. I don't play for crowds.",
+    heroEntry: 'Bobby Fyscher. Alone up here for twenty years. Preparing.',
+    intro: [
+      ['boss', 'grit', "You talk too much. On the stream, in the books, everywhere. Talking isn't chess."],
+      ['hero', 'smirk', 'Neither is hiding on a glacier, Bobby.'],
+      ['boss', 'angry', "I wasn't hiding. I was preparing. Every line. Every refutation. Alone."],
+      ['hero', 'determined', "Then let's see if twenty years of preparation beats one guy who just shows up."],
+    ],
+    memory: 'He beat an entire empire alone across the board, then walked out into the snow. No one ever asked whether he wanted to come back.',
+    fall: "...The light was wrong. ...No. No, it wasn't. You beat me.",
+    lastStand: "I don't lose. I DON'T LOSE!",
+    spare: "You... let me go? Nobody ever... Fine. Take Eternal Rally. Take back your mistakes. I never could.",
+    absorb: 'Figures. Everybody always wanted a piece of me. You just took it.',
+    epiSpared: 'Fyscher came down from the glacier. He plays in the village square now, and sometimes he even smiles.',
+    epiAbsorbed: 'Frostfang Reach is empty. The snow covered his footprints by morning.',
+  },
+  kasparoth: {
+    bg: 'lava',
+    particles: 'embers',
+    power: '猛獣',
+    phaseKanji: ['猛獣', '主導'],
+    entry: 'Do you feel the heat? That is the initiative. It is already mine.',
+    heroEntry: "Kasparoth. The Beast himself. This one's going to hurt.",
+    intro: [
+      ['boss', 'angry', 'Challenger! You have beaten three legends. Children\'s games. I am not a child.'],
+      ['hero', 'smirk', 'With respect, Garri, you also lost to a computer once.'],
+      ['boss', 'shout', 'THAT MATCH WAS RIGGED! ...Sit. You will remember this game. I promise you that.'],
+      ['hero', 'determined', "I'm counting on it."],
+    ],
+    memory: 'Fifteen years on the throne. He played every game as if the board owed him something, and for fifteen years, it paid.',
+    fall: 'This... is not possible! I demand... no. No. Well played. Damn you. Well played.',
+    lastStand: 'The Beast does NOT go quietly! ATTACK!',
+    spare: 'Mercy? From you? ...Then take Iron Initiative. Strike twice before they breathe. That is how a champion plays.',
+    absorb: 'Take it, then! Take the fire! It will burn you as it burned me!',
+    epiSpared: 'Kasparoth teaches in the Ember Peaks. His students are terrified of him, and they have never played better.',
+    epiAbsorbed: 'The volcano still smoulders. It sounds, some nights, like someone demanding a rematch.',
+  },
+  karpoff: {
+    bg: 'swamp',
+    particles: 'rain',
+    power: '大蛇',
+    phaseKanji: ['大蛇', '締付'],
+    entry: 'Hm. Slowly. You will come to me. They always do.',
+    heroEntry: 'Karpoff. No traps, no sacrifices. Just a hand slowly closing around your throat.',
+    intro: [
+      ['boss', 'neutral', 'You play with much energy. Many sacrifices. Very exciting.'],
+      ['hero', 'smirk', 'Thank you?'],
+      ['boss', 'smirk', 'It was not a compliment. Energy runs out. Position... remains.'],
+      ['hero', 'determined', "Then I'll breathe faster than you can squeeze."],
+    ],
+    memory: 'He never needed a brilliant move. He only needed you to make one small mistake, and he waited. He was always very good at waiting.',
+    fall: 'I made a small mistake. Only one. ...It was enough. Interesting.',
+    lastStand: 'Hm. Tighter, then. Much tighter.',
+    spare: 'You do not squeeze? Unusual. Take Constriction. Patience is also a weapon.',
+    absorb: 'Ah. So you were the boa, all along.',
+    epiSpared: 'Karpoff tends the marsh and its patient creatures. He still wins every game he plays. Slowly.',
+    epiAbsorbed: 'The coils of the marsh loosened at last. The air there is easier to breathe, and emptier.',
+  },
+  anandar: {
+    bg: 'dunes',
+    particles: 'sparkles',
+    tint: '#ffe08a',
+    power: '雷虎',
+    phaseKanji: ['雷虎', '閃光'],
+    entry: 'A traveller in the dunes! Come, have some tea first. Then we play.',
+    heroEntry: 'Vishy. The nicest man on the board. And the fastest.',
+    intro: [
+      ['boss', 'smile', 'Namaste, challenger. Five legends! You must be very tired.'],
+      ['hero', 'smile', "Honestly? Exhausted. But you're the one I was most excited to play."],
+      ['boss', 'smirk', 'Then I will try not to disappoint you. The Tiger is gentle... until he is not.'],
+      ['hero', 'determined', 'Lightning against lightning, then.'],
+    ],
+    memory: 'Five crowns in his treasury, and still he walked the dunes each dawn to study something new. He never stopped being a student.',
+    fall: 'Ah! Beautiful. Truly beautiful. I learn something every game. Today, I learned a lot.',
+    lastStand: 'Now the Tiger strikes. Forgive me, friend!',
+    spare: 'You honour me. Take Lightning Levy. Call new soldiers to your side, as I always did.',
+    absorb: 'I see. Then may my lightning serve you better than it served me.',
+    epiSpared: 'Anandar still serves tea in the dunes, to anyone who will play him. He has never once been rude about winning.',
+    epiAbsorbed: 'The dunes kept his tea set. Travellers say it is still warm.',
+  },
+  mugnus: {
+    bg: 'throne',
+    particles: 'motes',
+    tint: '#ffd166',
+    power: '極夜',
+    phaseKanji: ['極夜', '王者', '終盤'],
+    entry: 'So. The challenger finally comes home. Good. I was getting bored.',
+    heroEntry: 'Mugnus. The King of Sixty-Four. The one they said could never be beaten.',
+    intro: [
+      ['boss', 'smirk', 'Six thrones. I watched every game. You were lucky in four of them.'],
+      ['hero', 'smirk', 'And the other two?'],
+      ['boss', 'neutral', 'The other two were good. That is why I let you come this far.'],
+      ['hero', 'angry', "You didn't LET me do anything, Mugnus. I took every one of those shards."],
+      ['boss', 'smug', 'Then take the last one. I have all night. Do you?'],
+    ],
+    memory: 'Crowned before his twenty-third winter, he has held the Sixty-Four ever since. No one ever made him play the endgame he feared, because no one ever got that far.',
+    fall: '...I need a walk. ...No. Sit. Tell me how you saw that. I want to know.',
+    lastStand: "Fine. Let's grind. Eighty moves. A hundred. I don't get tired.",
+    spare: '',
+    absorb: '',
+    epiSpared: 'Mugnus took his long walk. He came back with a rematch request, and a cup of something warm for you.',
+    epiAbsorbed: '',
+  },
+};
+
+interface WandererStory {
+  bg: PanelBg;
+  intro: Line[];
+  win: string;
+  loss: string;
+}
+
+export const WANDERER_STORY: Record<string, WandererStory> = {
+  capablanqua: {
+    bg: 'sky',
+    intro: [
+      ['boss', 'smile', 'A pleasure. Let us keep it simple: one clean game, and the relic goes to the better technique.'],
+      ['hero', 'smirk', 'Simple sounds great. Simple against YOU is terrifying.'],
+      ['boss', 'smirk', 'Then do not make it complicated.'],
+    ],
+    win: 'Ah. An oversight. It happens once a decade. Congratulations, truly.',
+    loss: 'Clean. As it should be. Come back when the game is simpler for you.',
+  },
+  morphey: {
+    bg: 'sunset',
+    intro: [
+      ['boss', 'smile', 'Develop, castle, attack. It is not complicated. Shall we show the old masters how it is done?'],
+      ['hero', 'smirk', "Paul Morphey. The opera game guy. I've covered that game nine times."],
+      ['boss', 'smirk', 'Then you already know how it ends.'],
+    ],
+    win: 'A fair defeat, and a beautiful one. I thank you. The opera may continue.',
+    loss: 'Development wins. It always does.',
+  },
+  polgara: {
+    bg: 'lava',
+    intro: [
+      ['boss', 'smirk', 'You brought an army? Cute. Kings fall like any other piece. Let me show you.'],
+      ['hero', 'determined', "Judit, I've studied your attacks. I'm not getting mated on f7."],
+      ['boss', 'smug', 'Who said anything about f7?'],
+    ],
+    win: 'Well played. I will remember every move. Every single one.',
+    loss: 'The siege concludes. Another crown for the collection.',
+  },
+  alekhin: {
+    bg: 'storm',
+    intro: [
+      ['boss', 'smug', 'Kneel, or play. Chess is art, and war, and tonight I am in the mood for both.'],
+      ['hero', 'smirk', "I'll play. Kneeling is bad for my back."],
+      ['boss', 'smirk', 'Ha! Then sit, jester. Let us make something terrible and beautiful.'],
+    ],
+    win: 'Impossible... the wine was bad. Yes. Definitely the wine.',
+    loss: 'As it was written. Darkness takes the board.',
+  },
+  yifang: {
+    bg: 'sakura',
+    intro: [
+      ['boss', 'neutral', 'Calm water runs deep. You lost three moves ago. You simply have not seen it yet.'],
+      ['hero', 'shock', "I haven't moved yet."],
+      ['boss', 'smile', 'Exactly.'],
+    ],
+    win: 'Oh! I did not see that. How wonderful. I will study this one for a long time.',
+    loss: 'The water was calm. You were not.',
+  },
+};
+
+// ================================================================== moments
 
 export const MOMENT_TEXT: Record<string, { title: string; kanji: string; sub: string[]; accent: string; piece: PieceType; bg: 'flame' | 'gold' | 'storm' | 'blood' | 'radial' | 'sparkle' | 'ice' }> = {
   queen_sac: { title: 'QUEEN SACRIFICE', kanji: '王妃犠牲', sub: ['The queen walks into the fire.', 'The crown jewel, thrown away... on purpose.', 'Everything for the attack.'], accent: '#ff2e63', piece: 'q', bg: 'flame' },
@@ -29,144 +299,402 @@ export const MOMENT_TEXT: Record<string, { title: string; kanji: string; sub: st
   comeback: { title: 'THE COMEBACK', kanji: '逆転', sub: ['From the ashes, the tide turns!', 'They counted you out too early.'], accent: '#06d6a0', piece: 'k', bg: 'gold' },
 };
 
-export function momentCutscene(id: MomentId, by: 'player' | 'enemy', hero: Actor, foe: Actor, san: string, short: boolean): CutsceneScript {
+const MOMENT_PARTICLES: Record<string, Particles> = { queen_sac: 'embers', rook_sac: 'embers', minor_sac: 'ash', greek_gift: 'sparkles', smothered_mate: 'motes', back_rank_mate: 'snow', underpromotion: 'sparkles', en_passant: 'sparkles', royal_fork: 'shards', comeback: 'sparkles' };
+
+export function momentCutscene(id: MomentId, by: 'player' | 'enemy', hero: Actor, foe: Actor, san: string, short: boolean, foeId?: string): CutsceneScript {
   const T = MOMENT_TEXT[id] ?? MOMENT_TEXT.rook_sac;
   const rng = rngOf();
   const actor = by === 'player' ? hero : foe;
   const victim = by === 'player' ? foe : hero;
   const pieceColor = by === 'player' ? 'w' : 'b';
+  const story = foeId ? BOSS_STORY[foeId] : undefined;
   const sacLine = actor.lines?.sacrifice?.length ? rng.pick(actor.lines.sacrifice) : rng.pick(['Take it, if you dare!', 'This is my answer!', 'Watch closely.']);
   const shockLine = rng.pick(['W-what?!', 'Impossible...', 'You would give THAT up?', 'No... no no no!', 'That piece... is poisoned.']);
-  const shots: Shot[] = [];
-  shots.push({ type: 'board', mode: 'dolly', focus: undefined, duration: short ? 0.9 : 1.4, caption: san });
-  shots.push({ type: 'impact', text: T.kanji, sub: T.title, duration: short ? 0.8 : 1.1 });
-  if (!short) {
-    shots.push({
+  const pt = MOMENT_PARTICLES[id] ?? 'shards';
+  if (short)
+    return {
+      id: `moment-${id}`,
+      accent: T.accent,
+      shots: [
+        { type: 'board', mode: 'dolly', duration: 0.9, caption: san },
+        { type: 'shout', text: T.kanji, sub: T.title, actor: a2(actor, 'shout'), bg: T.bg, duration: 1.5, particles: pt, tint: T.accent },
+      ],
+    };
+  const shots: Shot[] = [
+    { type: 'board', mode: 'dolly', duration: 1.3, caption: san },
+    { type: 'impact', text: T.kanji, sub: T.title, duration: 0.9 },
+    say(actor, id === 'en_passant' ? 'smug' : 'shout', sacLine, { aura: T.accent, bg: by === 'enemy' && story ? story.bg : 'aura', shake: 10, duration: 2.2, particles: pt, tint: T.accent, transition: 'flash' }),
+    {
       type: 'panels',
       layout: 'triple',
-      duration: 2.6,
+      duration: 2.4,
       shake: 8,
+      transition: 'wipe',
       panels: [
-        { portrait: actor.portrait, expr: id === 'en_passant' ? 'smug' : 'shout', crop: 'face', bg: T.bg, text: sacLine, speaker: actor.name, sfx: rng.pick(['ドン!', 'ゴゴゴ', 'BAM!', 'ズドン']) },
-        { portrait: actor.portrait, expr: 'determined', crop: 'eyes', bg: 'speed' },
-        { piece: T.piece, pieceColor, bg: 'radial', bgColor: T.accent },
+        { portrait: actor.portrait, expr: 'determined', crop: 'eyes', bg: 'speed', glow: T.accent },
+        { piece: T.piece, pieceColor, bg: 'radial', bgColor: T.accent, sfx: rng.pick(['ドン!', 'ゴゴゴ', 'ズドン', 'バン!']) },
+        { portrait: victim.portrait, expr: 'shock', crop: 'face', bg: 'tone', text: shockLine, speaker: nm(victim), flip: true },
       ],
-    });
-    shots.push({
-      type: 'panels',
-      layout: 'diagonal',
-      duration: 2.2,
-      panels: [
-        { portrait: victim.portrait, expr: 'shock', crop: 'face', bg: 'tone', text: shockLine, speaker: victim.name, flip: true },
-        { portrait: victim.portrait, expr: 'shock', crop: 'eyes', bg: 'dark', sfx: '!!' },
-      ],
-    });
-  }
-  shots.push({ type: 'title', text: T.title, sub: rng.pick(T.sub), color: T.accent, bg: T.bg === 'ice' ? 'ice' : 'dark', duration: short ? 1.3 : 2 });
+    },
+    { type: 'shout', text: T.title, sub: rng.pick(T.sub), bg: T.bg, duration: 2.1, particles: pt, tint: T.accent, transition: 'shatter' },
+  ];
   return { id: `moment-${id}`, shots, accent: T.accent };
 }
 
-/** Each legend's visual signature in cutscenes. */
-export const SIGNATURE: Record<string, { bg: 'flame' | 'gold' | 'storm' | 'blood' | 'radial' | 'sparkle' | 'ice' | 'dark' | 'tone' | 'speed' | 'sky'; kanji: string; caption: string }> = {
-  mugnus: { bg: 'ice', kanji: '極夜', caption: 'The long northern night begins. He will outlast you.' },
-  kasparoth: { bg: 'flame', kanji: '猛獣', caption: 'The Beast of Baku awakens. The initiative is already his.' },
-  tahl: { bg: 'storm', kanji: '暗い森', caption: 'You step into the dark forest. Two plus two equals five here.' },
-  fyscher: { bg: 'ice', kanji: '孤高', caption: 'One against the world. He prepared for this alone, for years.' },
-  capablanqua: { bg: 'sky', kanji: '機械', caption: 'Effortless. Flawless. He has not blundered since childhood.' },
-  morphey: { bg: 'gold', kanji: '歌劇', caption: 'The curtain rises at the opera. Develop, castle, attack.' },
-  polgara: { bg: 'blood', kanji: '包囲', caption: 'The siege engines roll forward. Kings fall like any other piece.' },
-  nakamora: { bg: 'speed', kanji: '弾丸', caption: 'BULLET SPEED. He has already premoved your next three moves.' },
-  anandar: { bg: 'gold', kanji: '雷虎', caption: 'The Tiger of Madras strikes like lightning.' },
-  karpoff: { bg: 'tone', kanji: '大蛇', caption: 'The Boa uncoils. Each move, a little less air.' },
-  alekhin: { bg: 'dark', kanji: '黒帝', caption: 'The Dark Tsar raises his cup. A combination stirs.' },
-  yifang: { bg: 'sparkle', kanji: '翡翠', caption: 'Calm water runs deep. The Jade Strategist has already seen it.' },
-};
+// ================================================================== prologue & realms
 
-export function rivalIntroCutscene(hero: Actor, rival: Legend, realm: string): CutsceneScript {
-  const rng = rngOf();
+export function prologueCutscene(hero: Actor): CutsceneScript {
+  const bosses = BOSS_ORDER.map((id) => L2(id, 'smirk'));
+  const mug = legendAct('mugnus');
   return {
-    id: `intro-${rival.id}`,
-    accent: rival.color,
+    id: 'prologue',
+    accent: hero.color,
     shots: [
-      { type: 'impact', text: SIGNATURE[rival.id]?.kanji ?? '宿敵', sub: rival.title.toUpperCase(), duration: 1.2 },
-      { type: 'title', text: rival.name.toUpperCase(), sub: rival.title, color: rival.color, bg: SIGNATURE[rival.id]?.bg ?? 'dark', duration: 2.2 },
+      { type: 'scene', bg: 'throne', title: 'THE REALM OF SIXTY-FOUR', caption: 'Long ago, one crown ruled every square of the board.', piece: 'k', pieceColor: 'w', duration: 3.6, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+      { type: 'flashback', text: 'The Crown of Sixty-Four. Whoever wore it could see every move that ever was, and every move that ever would be.', piece: 'k', duration: 4.2, transition: 'ink' },
+      { type: 'impact', text: '砕', sub: 'THE CROWN SHATTERED', duration: 1.3, transition: 'shatter' },
+      { type: 'lineup', actors: bosses, silhouette: true, title: 'THE SEVEN THRONES', caption: 'Seven legends each seized a shard, and raised a throne.', duration: 3.6, transition: 'wipe' },
       {
         type: 'panels',
-        layout: 'split',
-        duration: 3,
+        layout: 'quad',
+        duration: 2.8,
+        shake: 4,
+        transition: 'slide',
         panels: [
-          { portrait: rival.portrait, expr: 'smirk', crop: 'bust', bg: 'radial', bgColor: rival.color, caption: `Ruler of ${realm}` },
-          { portrait: rival.portrait, expr: 'smug', crop: 'eyes', bg: SIGNATURE[rival.id]?.bg ?? 'speed', sfx: 'ゴゴゴ', caption: SIGNATURE[rival.id]?.caption },
+          { portrait: LEGEND_BY_ID.kasparoth.portrait, expr: 'angry', crop: 'eyes', bg: 'flame', glow: LEGEND_BY_ID.kasparoth.color },
+          { portrait: LEGEND_BY_ID.tahl.portrait, expr: 'smirk', crop: 'eyes', bg: 'storm', glow: LEGEND_BY_ID.tahl.color },
+          { portrait: LEGEND_BY_ID.fyscher.portrait, expr: 'grit', crop: 'eyes', bg: 'ice', glow: LEGEND_BY_ID.fyscher.color },
+          { portrait: LEGEND_BY_ID.nakamora.portrait, expr: 'smug', crop: 'eyes', bg: 'speed', glow: LEGEND_BY_ID.nakamora.color, sfx: 'ゴゴゴ' },
         ],
       },
-      { type: 'dialogue', speaker: rival.name, portrait: rival.portrait, expr: 'smirk', text: rng.pick(rival.lines.greet), side: 'right', bg: 'tone' },
-      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'determined', text: rng.pick(['Then let the board decide.', 'Your realm will be mine.', 'I have studied your games. All of them.', 'Bring your best opening.']), side: 'left', bg: 'tone' },
+      { type: 'scene', bg: 'sunset', title: 'For an age, no one dared.', caption: 'Then, from the distant city of Gotham, came a challenger.', duration: 3.6, particles: 'leaves', transition: 'ink' },
+      { type: 'silhouette', actor: a2(hero, 'smirk'), text: 'GOTHAMCHESS', sub: 'SLAYER OF GRANDMASTERS', duration: 2.6, transition: 'flash' },
+      say(hero, 'smirk', 'Ladies and gentlemen. Seven grandmasters. Seven thrones. One challenger.', { bg: 'speed', move: 'pull', duration: 3, transition: 'wipe' }),
+      say(hero, 'determined', "Let's go dethrone some legends.", { crop: 'eyes', glow: hero.color, aura: hero.color, shake: 6, duration: 2.2, transition: 'cut' }),
+      { type: 'shout', text: '下克上', sub: 'DETHRONE THE SEVEN', actor: a2(hero, 'shout'), duration: 2.1, particles: 'embers', tint: hero.color },
+      { type: 'clash', left: a2(hero, 'shout'), right: L2('mugnus', 'smirk'), text: 'VS', duration: 1.8, transition: 'cut' },
+      say(mug, 'smug', 'Another challenger. Come to the Citadel... if you can get that far.', { crop: 'face', glow: '#9ad1ff', bg: 'throne', move: 'drift', duration: 3, particles: 'motes', tint: '#9ad1ff', transition: 'ink' }),
+      { type: 'title', text: 'GAMB1T', sub: 'Seven thrones. One challenger.', color: '#ffd166', bg: 'dark', duration: 3, particles: 'sparkles', transition: 'flash' },
     ],
   };
 }
 
-export function battleStartCutscene(hero: Actor, foe: Actor, terrainName: string, short: boolean, foeId?: string): CutsceneScript {
-  const rng = rngOf();
-  const sig = foeId ? SIGNATURE[foeId] : undefined;
-  const taunt = foe.lines?.taunt?.length ? rng.pick(foe.lines.taunt) : rng.pick(['You will not pass.', 'This land is defended!', 'Turn back, while you still have a king.']);
-  if (short) return { id: 'battle-start', accent: foe.color, shots: [{ type: 'impact', text: '対局', sub: `${hero.name}  VS  ${foe.name}`, duration: 1.2 }] };
+const REALM_TITLE: Record<string, string> = {
+  sakura: 'THE SAKURA ISLES',
+  forest: 'THE DARK FOREST OF RIGA',
+  snow: 'FROSTFANG REACH',
+  volcano: 'THE EMBER PEAKS',
+  marsh: 'THE COILING MARSH',
+  desert: 'THE SUNSCORCH DUNES',
+  citadel: 'THE SHATTERED CITADEL',
+};
+
+/** First arrival in a boss's realm: establishing shot, a voice from the throne, a reaction. */
+export function realmEntryCutscene(hero: Actor, regionId: string, bossId: string, chapter: string, blurb: string): CutsceneScript {
+  const st = BOSS_STORY[bossId];
+  const boss = legendAct(bossId);
   return {
-    id: 'battle-start',
-    accent: foe.color,
+    id: `realm-${regionId}`,
+    accent: boss.color,
     shots: [
-      {
-        type: 'panels',
-        layout: 'split',
-        duration: 2.4,
-        shake: 4,
-        panels: [
-          { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'speed', speaker: hero.name },
-          { portrait: foe.portrait, expr: 'smirk', crop: 'face', bg: sig?.bg ?? 'speed', flip: true, text: taunt, speaker: foe.name },
-        ],
-      },
-      ...(sig ? [{ type: 'panels' as const, layout: 'single' as const, duration: 2.2, panels: [{ portrait: foe.portrait, expr: 'smug' as const, crop: 'eyes' as const, bg: sig.bg, sfx: sig.kanji, caption: sig.caption }] }] : []),
-      { type: 'impact', text: 'VS', sub: terrainName, duration: 1.1 },
+      { type: 'scene', bg: st.bg, title: REALM_TITLE[regionId] ?? regionId.toUpperCase(), caption: `${chapter} · ${blurb}`, duration: 3.4, particles: st.particles, tint: st.tint, transition: 'iris' },
+      { type: 'silhouette', actor: a2(boss, 'smirk'), text: boss.name.toUpperCase(), sub: LEGEND_BY_ID[bossId].title, duration: 2.4, transition: 'ink' },
+      say(boss, 'smirk', st.entry, { crop: 'eyes', glow: boss.color, bg: st.bg, move: 'drift', duration: 2.8, particles: st.particles, tint: st.tint, transition: 'wipe' }),
+      say(hero, 'determined', st.heroEntry, { bg: st.bg, move: 'push', duration: 2.6, particles: st.particles, tint: st.tint }),
     ],
   };
+}
+
+/** All six shards gathered: the Citadel barrier falls. */
+export function barrierBreakCutscene(hero: Actor): CutsceneScript {
+  const six = BOSS_ORDER.filter((b) => b !== 'mugnus').map((id) => L2(id, 'determined'));
+  const mug = legendAct('mugnus');
+  return {
+    id: 'barrier',
+    accent: '#ffd166',
+    shots: [
+      { type: 'lineup', actors: six, title: 'SIX THRONES HAVE FALLEN', caption: 'The six shards burn in your hands, calling to the seventh.', duration: 3.4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
+      say(hero, 'determined', 'Six down. One to go.', { aura: hero.color, glow: '#ffd166', shake: 8, duration: 2, particles: 'embers', tint: '#ffd166' }),
+      { type: 'shout', text: '開門', sub: 'THE CITADEL BARRIER FALLS', bg: 'throne', duration: 2, particles: 'shards', tint: '#ffd166', transition: 'shatter' },
+      say(mug, 'smirk', 'Finally. Come to the center of the board, challenger. The throne is waiting. So am I.', { crop: 'eyes', glow: '#9ad1ff', bg: 'throne', move: 'drift', duration: 3.2, particles: 'motes', tint: '#9ad1ff', transition: 'ink' }),
+    ],
+  };
+}
+
+// ================================================================== bosses
+
+/** A crowned legend rises from their throne to face you. */
+export function bossIntroCutscene(hero: Actor, boss: Legend, realmName: string, final: boolean, short = false): CutsceneScript {
+  const st = BOSS_STORY[boss.id] ?? BOSS_STORY.mugnus;
+  const B: Actor = { name: boss.name, portrait: boss.portrait, color: boss.color, lines: boss.lines };
+  if (short)
+    return {
+      id: `boss-${boss.id}`,
+      accent: boss.color,
+      shots: [
+        say(B, 'smirk', boss.lines.greet[1] ?? boss.lines.greet[0], { bg: st.bg, glow: boss.color, crop: 'face', duration: 2.2, particles: st.particles, tint: st.tint }),
+        { type: 'clash', left: a2(hero, 'shout'), right: a2(B, 'shout'), text: 'VS', duration: 1.6 },
+        { type: 'board', mode: 'orbit', duration: 1.4, caption: `${boss.name} · Rematch` },
+      ],
+    };
+  const shots: Shot[] = [
+    { type: 'scene', bg: st.bg, title: final ? 'THE THRONE OF SIXTY-FOUR' : `THE THRONE OF ${realmName.toUpperCase()}`, caption: boss.title, duration: 2.6, particles: st.particles, tint: st.tint, transition: 'iris' },
+    { type: 'silhouette', actor: a2(B, 'smirk'), text: boss.name.toUpperCase(), sub: boss.title, duration: 2.4, transition: 'flash' },
+    say(B, 'smug', undefined, { crop: 'eyes', glow: boss.color, bg: 'void', move: 'push', duration: 1.4, shake: 6, transition: 'cut' }),
+    { type: 'title', text: boss.name.toUpperCase(), sub: final ? 'THE KING OF SIXTY-FOUR' : boss.title, color: boss.color, bg: 'dark', duration: 2.1, particles: st.particles, tint: st.tint, transition: 'shatter' },
+  ];
+  st.intro.forEach(([who, expr, text], i) => {
+    const sp = who === 'boss' ? B : hero;
+    const other = who === 'boss' ? hero : B;
+    shots.push({ ...talk(sp, expr, text, who === 'boss' ? 'right' : 'left', other, who === 'boss' ? 'determined' : 'smirk', i % 2 ? 'tone' : st.bg), transition: i === 0 ? 'wipe' : 'slide' } as Shot);
+  });
+  shots.push(say(B, 'smirk', boss.lines.greet[0], { aura: boss.color, bg: 'aura', move: 'pull', shake: 6, duration: 2.4, particles: st.particles, tint: st.tint, transition: 'ink' }));
+  shots.push({ type: 'shout', text: st.power, sub: final ? 'FINAL BATTLE' : 'BOSS BATTLE', actor: a2(B, 'shout'), bg: st.bg, duration: 1.8, particles: 'shards', tint: boss.color });
+  shots.push({ type: 'clash', left: a2(hero, 'shout'), right: a2(B, 'shout'), text: '対局', duration: 1.9, transition: 'cut' });
+  shots.push({ type: 'board', mode: 'orbit', duration: 1.8, caption: `${nm(hero)}  ×  ${boss.name}` });
+  return { id: `boss-${boss.id}`, accent: boss.color, shots };
+}
+
+/** The boss transforms: a new phase that bends the rules. */
+export function phaseCutscene(boss: Actor, phaseName: string, line: string, idx: number, bossId?: string, last = false): CutsceneScript {
+  const st = bossId ? BOSS_STORY[bossId] : undefined;
+  const kanji = st?.phaseKanji[idx] ?? ['覚醒', '本気', '最終'][Math.min(2, idx)];
+  return {
+    id: `phase-${phaseName}`,
+    accent: boss.color,
+    shots: [
+      { type: 'flash', color: '#ffffff', duration: 0.25 },
+      say(boss, 'grit', undefined, { crop: 'eyes', glow: boss.color, bg: 'void', move: 'push', duration: 1.2, shake: 10 }),
+      say(boss, 'shout', line, { aura: boss.color, bg: st?.bg ?? 'aura', move: 'pull', shake: 14, duration: 2.6, particles: 'embers', tint: boss.color, transition: 'cut' }),
+      { type: 'shout', text: kanji, sub: `PHASE ${idx + 2} · ${phaseName.toUpperCase()}`, actor: { ...a2(boss, 'shout') }, bg: 'aura', duration: 2, particles: 'shards', tint: boss.color, transition: last ? 'shatter' : 'flash' },
+    ],
+  };
+}
+
+/** The boss is nearly broken and refuses to fall. */
+export function lastStandCutscene(boss: Actor, bossId?: string): CutsceneScript {
+  const st = bossId ? BOSS_STORY[bossId] : undefined;
+  return {
+    id: 'last-stand',
+    accent: boss.color,
+    shots: [
+      say(boss, 'grit', st?.lastStand ?? 'Not... yet...!', { aura: '#ff2244', bg: 'blood', move: 'push', shake: 12, duration: 2.4, particles: 'ash', transition: 'flash' }),
+      { type: 'shout', text: '最後', sub: 'LAST STAND', actor: a2(boss, 'shout'), bg: 'blood', duration: 1.7, particles: 'embers', tint: '#ff2244' },
+    ],
+  };
+}
+
+/** The hero is far behind... and refuses to fall. */
+export function desperationCutscene(hero: Actor): CutsceneScript {
+  const rng = rngOf();
+  return {
+    id: 'desperation',
+    accent: hero.color,
+    shots: [
+      { type: 'flash', color: '#000000', duration: 0.3 },
+      { type: 'flashback', text: rng.pick(['"Every grandmaster was once a beginner who refused to resign."', '"The hardest game to win is a won game. The easiest to lose... is one you gave up on."', '"Ladies and gentlemen, it is NOT over until the king falls."']), actor: a2(hero, 'smile'), duration: 3.2, transition: 'ink' },
+      say(hero, 'grit', 'Not yet... I am NOT done!', { aura: hero.color, glow: '#ffffff', bg: 'aura', move: 'push', shake: 12, duration: 2.2, particles: 'embers', tint: hero.color, transition: 'flash' }),
+      { type: 'shout', text: 'まだだ!', sub: 'DESPERATION · +40 KI', actor: a2(hero, 'shout'), duration: 1.9, particles: 'sparkles', tint: hero.color },
+    ],
+  };
+}
+
+const TECH_STYLE: Record<string, { bg: PanelBg; piece: PieceType; tint: string; particles: Particles }> = {
+  oracle: { bg: 'gold', piece: 'b', tint: '#ffd166', particles: 'sparkles' },
+  threat: { bg: 'sakura', piece: 'n', tint: '#ff8fb8', particles: 'petals' },
+  phantom: { bg: 'storm', piece: 'n', tint: '#b39dff', particles: 'motes' },
+  rally: { bg: 'ice', piece: 'r', tint: '#9ad1ff', particles: 'snow' },
+  timestop: { bg: 'flame', piece: 'q', tint: '#ff7b00', particles: 'embers' },
+  freeze: { bg: 'swamp', piece: 'b', tint: '#7dd87d', particles: 'rain' },
+  summon: { bg: 'dunes', piece: 'p', tint: '#ffe08a', particles: 'sparkles' },
+};
+
+/** A technique activation: glowing eyes, the name shouted, the kanji slammed. */
+export function techniqueCutscene(hero: Actor, techName: string, kanji: string, id: string, short: boolean): CutsceneScript {
+  const st = TECH_STYLE[id] ?? { bg: 'radial', piece: 'k', tint: '#ffd166', particles: 'sparkles' };
+  if (short) return { id: `tech-${id}`, accent: st.tint, shots: [{ type: 'shout', text: kanji, sub: techName.toUpperCase(), actor: a2(hero, 'shout'), bg: 'aura', duration: 1.3, particles: st.particles, tint: st.tint }] };
+  return {
+    id: `tech-${id}`,
+    accent: st.tint,
+    shots: [
+      { type: 'flash', color: '#ffffff', duration: 0.2 },
+      say(hero, 'determined', undefined, { crop: 'eyes', glow: st.tint, bg: 'void', move: 'push', duration: 1.2, particles: st.particles, tint: st.tint }),
+      say(hero, 'shout', `${techName}!`, { aura: st.tint, bg: st.bg, move: 'pull', shake: 10, duration: 1.9, particles: st.particles, tint: st.tint, transition: 'cut' }),
+      { type: 'panels', layout: 'split', duration: 1.6, shake: 6, transition: 'wipe', panels: [
+        { portrait: hero.portrait, expr: 'shout', crop: 'face', bg: 'speed', aura: st.tint },
+        { piece: st.piece, pieceColor: 'w', bg: 'radial', bgColor: st.tint, sfx: kanji },
+      ] },
+      { type: 'shout', text: kanji, sub: techName.toUpperCase(), bg: 'aura', duration: 1.4, particles: 'shards', tint: st.tint },
+    ],
+  };
+}
+
+/** After the boss falls: the finishing slash, the memory, the shard. */
+export function bossFallCutscene(hero: Actor, boss: Legend, checkmate = true): CutsceneScript {
+  const st = BOSS_STORY[boss.id] ?? BOSS_STORY.mugnus;
+  const B: Actor = { name: boss.name, portrait: boss.portrait, color: boss.color, lines: boss.lines };
+  return {
+    id: `fall-${boss.id}`,
+    accent: boss.color,
+    shots: [
+      { type: 'board', mode: 'low', duration: 1.2, caption: checkmate ? 'Checkmate.' : `${boss.name} resigns.` },
+      { type: 'slash', text: checkmate ? '詰み' : '投了', sub: checkmate ? 'CHECKMATE' : 'RESIGNATION', duration: 1.8 },
+      say(B, 'shock', undefined, { crop: 'eyes', bg: 'void', move: 'pull', duration: 1.2, shake: 8, transition: 'cut' }),
+      say(B, 'sad', st.fall, { crop: 'bust', bg: st.bg, move: 'pull', duration: 3, particles: st.particles, tint: st.tint, transition: 'ink' }),
+      { type: 'flashback', text: st.memory, actor: a2(B, 'smile'), duration: 4, transition: 'ink' },
+      say(hero, 'smirk', hero.lines?.win?.[0] ?? 'Checkmate.', { bg: 'gold', move: 'push', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
+      { type: 'panels', layout: 'single', duration: 2.6, transition: 'iris', panels: [{ relicColor: '#ffd166', bg: 'gold', caption: 'A shard of the Crown of Sixty-Four rises from the shattered throne.' }], particles: 'sparkles', tint: '#ffd166' },
+      { type: 'shout', text: '下剋上', sub: `${boss.name.toUpperCase()} IS DETHRONED`, bg: 'gold', duration: 2.2, particles: 'shards', tint: '#ffd166', transition: 'shatter' },
+    ],
+  };
+}
+
+export function choiceAftermath(hero: Actor, boss: Legend, choice: 'spared' | 'absorbed', techName: string): CutsceneScript {
+  const st = BOSS_STORY[boss.id] ?? BOSS_STORY.mugnus;
+  const B: Actor = { name: boss.name, portrait: boss.portrait, color: boss.color, lines: boss.lines };
+  return choice === 'spared'
+    ? {
+        id: 'spared',
+        accent: '#9ad1ff',
+        shots: [
+          say(hero, 'smile', 'Get up. The board needs you more than I need your power.', { bg: 'sky', move: 'drift', duration: 2.6, particles: 'sparkles', tint: '#9ad1ff', transition: 'iris' }),
+          talk(B, 'smile', st.spare || `${boss.lines.ally[0]} Take ${techName}.`, 'right', hero, 'smile', 'sky'),
+          say(hero, 'determined', undefined, { crop: 'eyes', glow: '#9ad1ff', bg: 'void', duration: 1.2, particles: 'motes', tint: '#9ad1ff' }),
+          { type: 'shout', text: '継承', sub: `TECHNIQUE LEARNED · ${techName.toUpperCase()}`, bg: 'sky', duration: 2.2, particles: 'sparkles', tint: '#9ad1ff', transition: 'flash' },
+        ],
+      }
+    : {
+        id: 'absorbed',
+        accent: '#c1121f',
+        shots: [
+          say(hero, 'smug', undefined, { crop: 'eyes', glow: '#ff2244', bg: 'void', move: 'push', duration: 1.4, shake: 4 }),
+          say(B, 'shock', st.absorb || 'W-what are you doing?!', { bg: 'blood', move: 'pull', shake: 10, duration: 2.6, particles: 'ash', transition: 'cut' }),
+          { type: 'slash', text: '吸収', sub: 'ABSORBED', duration: 1.6 },
+          say(hero, 'smug', 'Your power is mine now.', { aura: '#ff2244', glow: '#ff2244', bg: 'blood', duration: 2.2, particles: 'embers', tint: '#ff2244', transition: 'flash' }),
+          { type: 'title', text: techName.toUpperCase(), sub: 'Technique absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.4, particles: 'embers', tint: '#ff2244' },
+        ],
+      };
+}
+
+export function heroDefeatCutscene(hero: Actor, foe: Actor | null): CutsceneScript {
+  const shots: Shot[] = [{ type: 'impact', text: '敗北', sub: 'YOU HAVE FALLEN', duration: 1.3 }];
+  if (foe) shots.push(say(foe, 'smug', foe.lines?.win?.[0] ?? 'Is that all?', { bg: 'blood', move: 'pull', duration: 2.4, particles: 'ash', transition: 'cut' }));
+  shots.push(
+    say(hero, 'grit', undefined, { crop: 'eyes', bg: 'storm', move: 'push', duration: 1.4, particles: 'rain', transition: 'ink' }),
+    { type: 'flashback', text: '"Get up. Every legend on those thrones lost a thousand games before they won one."', actor: a2(hero, 'determined'), duration: 3.2, transition: 'ink' },
+    { type: 'scene', bg: 'sunset', title: 'You awaken at the shrine.', caption: 'The light of Caissa mends your wounds. The board is waiting.', duration: 2.8, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+  );
+  return { id: 'defeat', accent: '#c1121f', shots };
+}
+
+export interface EndingCast {
+  spared: string[];
+  absorbed: string[];
+}
+
+export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'champion', cast: EndingCast = { spared: [], absorbed: [] }): CutsceneScript {
+  const T = {
+    peacemaker: ['THE PEACEMAKER KING', 'You spared every legend. Seven former kings now sit at your round table, and the Sixty-Four knows peace.', '和'],
+    devourer: ['THE DEVOURER', 'You absorbed every crown. All the power of the board now burns inside one challenger. Who will dethrone you?', '覇'],
+    champion: ['THE NEW CHAMPION', 'Some legends you spared, some you consumed. The Crown is whole, and its new king is a streamer from Gotham.', '王'],
+  }[kind];
+  const mug = legendAct('mugnus');
+  const shots: Shot[] = [
+    { type: 'scene', bg: 'throne', title: 'THE CROWN REFORMS', caption: 'Seven shards rise from the board and fuse into one.', piece: 'k', pieceColor: 'w', duration: 3.4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
+    { type: 'impact', text: T[2], sub: T[0], duration: 1.6, transition: 'shatter' },
+    talk(mug, 'smile', "It suits you. Don't get comfortable. Everyone who sits on that throne learns the same thing: someone is always coming.", 'right', hero, 'smile', 'throne'),
+    say(hero, 'smirk', 'Then I hope they bring a good opening.', { bg: 'gold', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
+  ];
+  if (cast.spared.length) {
+    shots.push({ type: 'lineup', actors: cast.spared.map((id) => L2(id, 'smile')), title: 'THOSE YOU SPARED', caption: cast.spared.length === 1 ? BOSS_STORY[cast.spared[0]]?.epiSpared : 'They sit at your round table, and argue about openings until dawn.', duration: 3.8, particles: 'petals', transition: 'iris' });
+    for (const id of cast.spared.slice(0, 3)) if (BOSS_STORY[id]?.epiSpared) shots.push({ type: 'flashback', text: BOSS_STORY[id].epiSpared, actor: L2(id, 'smile'), duration: 3.2, transition: 'ink' });
+  }
+  if (cast.absorbed.length) {
+    shots.push({ type: 'lineup', actors: cast.absorbed.map((id) => L2(id, 'neutral')), silhouette: true, title: 'THOSE YOU CONSUMED', caption: 'Their power is yours. Their thrones stand empty.', duration: 3.6, particles: 'ash', transition: 'ink' });
+    for (const id of cast.absorbed.slice(0, 2)) if (BOSS_STORY[id]?.epiAbsorbed) shots.push({ type: 'flashback', text: BOSS_STORY[id].epiAbsorbed, actor: L2(id, 'sad'), duration: 3.2, transition: 'ink' });
+  }
+  shots.push(
+    say(hero, kind === 'devourer' ? 'smug' : 'smile', 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', { bg: kind === 'devourer' ? 'blood' : 'sunset', move: 'pull', duration: 4, particles: kind === 'devourer' ? 'embers' : 'petals', transition: 'wipe' }),
+    { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4.2, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
+    { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Thank you for playing.', duration: 3.6, particles: 'petals', transition: 'iris' },
+  );
+  return { id: `ending-${kind}`, accent: '#ffd166', shots };
+}
+
+// ================================================================== wanderers & ordinary battles
+
+export function wandererIntroCutscene(hero: Actor, L: Legend): CutsceneScript {
+  const st = WANDERER_STORY[L.id];
+  const W: Actor = { name: L.name, portrait: L.portrait, color: L.color, lines: L.lines };
+  const shots: Shot[] = [
+    { type: 'silhouette', actor: a2(W, 'smirk'), text: L.name.toUpperCase(), sub: `${L.title} · Wandering Legend`, duration: 2.4, transition: 'iris' },
+  ];
+  (st?.intro ?? [['boss', 'smirk', L.lines.greet[0]]]).forEach(([who, expr, text], i) => {
+    const sp = who === 'boss' ? W : hero;
+    shots.push({ ...talk(sp, expr, text, who === 'boss' ? 'right' : 'left', who === 'boss' ? hero : W, 'neutral', i % 2 ? 'tone' : st?.bg ?? 'tone'), transition: i ? 'slide' : 'wipe' } as Shot);
+  });
+  shots.push({ type: 'clash', left: a2(hero, 'shout'), right: a2(W, 'shout'), text: '決闘', duration: 1.8 });
+  shots.push({ type: 'board', mode: 'orbit', duration: 1.4, caption: 'An honour duel' });
+  return { id: `wander-${L.id}`, accent: L.color, shots };
+}
+
+export function wandererOutroCutscene(hero: Actor, L: Legend, won: boolean): CutsceneScript {
+  const st = WANDERER_STORY[L.id];
+  const W: Actor = { name: L.name, portrait: L.portrait, color: L.color, lines: L.lines };
+  return {
+    id: `wander-out-${L.id}`,
+    accent: L.color,
+    shots: won
+      ? [
+          { type: 'slash', text: '勝利', sub: 'VICTORY', duration: 1.5 },
+          say(W, 'smile', st?.win ?? L.lines.lose[0], { bg: st?.bg ?? 'tone', move: 'pull', duration: 2.8, particles: 'sparkles', transition: 'ink' }),
+          say(hero, 'smile', 'Good game. Seriously. That was a privilege.', { bg: 'gold', duration: 2.2, particles: 'sparkles' }),
+        ]
+      : [
+          { type: 'impact', text: '敗北', sub: 'DEFEAT', duration: 1.1 },
+          say(W, 'smirk', st?.loss ?? L.lines.win[0], { bg: st?.bg ?? 'tone', move: 'pull', duration: 2.6, transition: 'cut' }),
+          say(hero, 'grit', "Okay. Okay. I'll be back.", { crop: 'face', bg: 'storm', duration: 2, particles: 'rain' }),
+        ],
+  };
+}
+
+export function battleStartCutscene(hero: Actor, foe: Actor, terrainName: string, short: boolean, foeId?: string, piece?: PieceType): CutsceneScript {
+  const rng = rngOf();
+  const taunt = foe.lines?.taunt?.length ? rng.pick(foe.lines.taunt) : rng.pick(['You will not pass.', 'This road is defended!', 'Turn back, while you still have a king.', 'The legends sent us. You end here.']);
+  if (short) return { id: 'battle-start', accent: foe.color, shots: [{ type: 'clash', left: a2(hero, 'shout'), right: a2(foe, 'angry'), text: 'VS', duration: 1.5 }] };
+  const shots: Shot[] = [];
+  if (piece) shots.push({ type: 'scene', bg: 'storm', title: foe.name.toUpperCase(), caption: terrainName, piece, pieceColor: 'b', duration: 2.2, particles: 'ash', transition: 'iris' });
+  shots.push(say(foe, 'smirk', taunt, { bg: foeId ? BOSS_STORY[foeId]?.bg ?? 'speed' : 'speed', aura: foe.color, duration: 2.4, flip: true, transition: 'wipe' }));
+  shots.push(say(hero, 'determined', rng.pick(['Then let the board decide.', "Let's play.", 'I have studied every one of your games.', 'Bring your best opening.']), { crop: 'eyes', glow: hero.color, bg: 'void', duration: 1.8, transition: 'cut' }));
+  shots.push({ type: 'clash', left: a2(hero, 'shout'), right: a2(foe, 'shout'), text: '対局', duration: 1.8 });
+  shots.push({ type: 'board', mode: 'orbit', duration: 1.3, caption: terrainName });
+  return { id: 'battle-start', accent: foe.color, shots };
 }
 
 export function battleEndCutscene(hero: Actor, foe: Actor, result: 'win' | 'loss' | 'draw', reason: string): CutsceneScript {
   const rng = rngOf();
+  const mate = /checkmate/i.test(reason);
   if (result === 'win') {
-    const loseLine = foe.lines?.lose?.length ? rng.pick(foe.lines.lose) : rng.pick(['...I yield.', 'How could I lose?', 'The land is yours.']);
+    const loseLine = foe.lines?.lose?.length ? rng.pick(foe.lines.lose) : rng.pick(['...I yield.', 'How could I lose?', 'Go, then. The road is yours.']);
     return {
       id: 'battle-win',
       accent: '#ffd166',
       shots: [
-        { type: 'impact', text: '勝利', sub: reason.toUpperCase(), duration: 1.1 },
-        {
-          type: 'panels',
-          layout: 'split',
-          duration: 2.6,
-          panels: [
-            { portrait: hero.portrait, expr: 'smile', crop: 'bust', bg: 'gold', sfx: 'VICTORY' },
-            { portrait: foe.portrait, expr: 'sad', crop: 'face', bg: 'tone', flip: true, text: loseLine, speaker: foe.name },
-          ],
-        },
+        mate ? { type: 'slash', text: '詰み', sub: 'CHECKMATE', duration: 1.6 } : { type: 'impact', text: '勝利', sub: reason.toUpperCase(), duration: 1.1 },
+        say(foe, 'sad', loseLine, { bg: 'tone', move: 'pull', duration: 2.3, flip: true, transition: 'ink' }),
+        say(hero, 'smile', rng.pick(hero.lines?.win ?? ['Good game.']), { bg: 'gold', duration: 2.2, particles: 'sparkles', transition: 'wipe' }),
       ],
     };
   }
   if (result === 'loss') {
-    const winLine = foe.lines?.win?.length ? rng.pick(foe.lines.win) : rng.pick(['Leave my lands.', 'Better luck next time, invader.']);
+    const winLine = foe.lines?.win?.length ? rng.pick(foe.lines.win) : rng.pick(['Leave this road.', 'Better luck next time, challenger.']);
     return {
       id: 'battle-loss',
       accent: '#c1121f',
       shots: [
         { type: 'impact', text: '敗北', sub: reason.toUpperCase(), duration: 1.1 },
-        {
-          type: 'panels',
-          layout: 'diagonal',
-          duration: 2.6,
-          panels: [
-            { portrait: foe.portrait, expr: 'smug', crop: 'face', bg: 'blood', text: winLine, speaker: foe.name, flip: true },
-            { portrait: hero.portrait, expr: 'grit', crop: 'eyes', bg: 'storm', caption: 'Your wounded are carried from the field...' },
-          ],
-        },
+        say(foe, 'smug', winLine, { bg: 'blood', move: 'pull', duration: 2.4, flip: true, transition: 'cut' }),
+        say(hero, 'grit', rng.pick(hero.lines?.lose ?? ['...']), { crop: 'face', bg: 'storm', duration: 2.2, particles: 'rain', transition: 'ink' }),
       ],
     };
   }
@@ -180,226 +708,136 @@ export function battleEndCutscene(hero: Actor, foe: Actor, result: 'win' | 'loss
   };
 }
 
-export function relicCutscene(hero: Actor, relic: Pick<Relic, 'id' | 'name' | 'color' | 'effectText' | 'crown'>): CutsceneScript {
-  return {
-    id: `relic-${relic.id}`,
-    accent: relic.color,
-    shots: [
-      { type: 'flash', color: '#ffffff', duration: 0.35 },
-      {
-        type: 'panels',
-        layout: 'triple',
-        duration: 3,
-        panels: [
-          { relicColor: relic.color, bg: relic.crown ? 'gold' : 'sparkle', caption: relic.crown ? 'A shard of the Grandmaster\'s Crown!' : 'A legendary relic!' },
-          { portrait: hero.portrait, expr: 'shock', crop: 'eyes', bg: 'sparkle' },
-          { portrait: hero.portrait, expr: 'smile', crop: 'face', bg: 'radial', bgColor: relic.color, text: 'This is...!', speaker: hero.name },
-        ],
-      },
-      { type: 'title', text: relic.name, sub: relic.effectText, color: relic.color, bg: relic.crown ? 'gold' : 'sparkle', duration: 2.6 },
-    ],
-  };
-}
+// ================================================================== the world
 
-export function conquestCutscene(hero: Actor, regionName: string, capital: boolean, foe?: Actor): CutsceneScript {
-  const shots: Shot[] = [
-    { type: 'title', text: regionName.toUpperCase(), sub: capital ? 'The capital has fallen!' : 'The banners change colour.', color: hero.color, bg: capital ? 'blood' : 'sky', duration: 2 },
-  ];
-  if (capital && foe) {
-    shots.push({
-      type: 'panels',
-      layout: 'diagonal',
-      duration: 2.6,
-      panels: [
-        { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'flame', text: 'Your throne is mine.', speaker: hero.name },
-        { portrait: foe.portrait, expr: 'grit', crop: 'face', bg: 'storm', text: 'This is not over...', speaker: foe.name, flip: true },
-      ],
-    });
-  }
-  return { id: 'conquest', accent: hero.color, shots };
-}
-
-export function rivalDefeatedCutscene(hero: Actor, rival: Legend): CutsceneScript {
-  return {
-    id: `defeated-${rival.id}`,
-    accent: rival.color,
-    shots: [
-      { type: 'impact', text: '終', sub: `${rival.name} has fallen`, duration: 1.3 },
-      {
-        type: 'panels',
-        layout: 'split',
-        duration: 3,
-        panels: [
-          { portrait: rival.portrait, expr: 'sad', crop: 'bust', bg: 'dark', text: rival.lines.lose[0], speaker: rival.name },
-          { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'gold', caption: `${rival.realm} kneels.` },
-        ],
-      },
-      { type: 'dialogue', speaker: rival.name, portrait: rival.portrait, expr: 'smile', text: 'Remember this game. I will be studying it for a long, long time.', side: 'right', bg: 'dark' },
-    ],
-  };
-}
-
-export function prologueCutscene(hero: Actor): CutsceneScript {
-  return {
-    id: 'prologue',
-    accent: hero.color,
-    shots: [
-      { type: 'title', text: 'THE REALM OF SIXTY-FOUR', sub: 'Seven thrones. Seven crowned legends.', color: '#ffd166', bg: 'dark', duration: 2.8 },
-      { type: 'panels', layout: 'single', duration: 3.4, panels: [{ piece: 'k', pieceColor: 'w', bg: 'gold', caption: 'When the Crown of Sixty-Four shattered, seven legends each seized a shard of its power and raised a throne. For an age, no one has dared challenge them.' }] },
-      { type: 'panels', layout: 'triple', duration: 3.2, shake: 4, panels: [
-        { portrait: hero.portrait, expr: 'determined', crop: 'bust', bg: 'radial', bgColor: hero.color, caption: 'Until now.' },
-        { portrait: hero.portrait, expr: 'smirk', crop: 'eyes', bg: 'speed' },
-        { piece: 'r', pieceColor: 'w', bg: 'flame', sfx: '挑戦' },
-      ] },
-      { type: 'impact', text: '下克上', sub: 'GOTHAMCHESS · SLAYER OF GRANDMASTERS', duration: 1.6 },
-      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'smirk', text: 'Ladies and gentlemen. Seven grandmasters. Seven thrones. One challenger. Let\'s go dethrone some legends.', side: 'left', bg: 'tone' },
-    ],
-  };
-}
-
-/** A crowned legend rises from their throne to face you. */
-export function bossIntroCutscene(hero: Actor, boss: Legend, realmName: string, final: boolean): CutsceneScript {
-  const sig = SIGNATURE[boss.id];
-  const rng = rngOf();
-  return {
-    id: `boss-${boss.id}`,
-    accent: boss.color,
-    shots: [
-      { type: 'impact', text: sig?.kanji ?? '王', sub: final ? 'THE KING OF SIXTY-FOUR' : `THE THRONE OF ${realmName.toUpperCase()}`, duration: 1.4 },
-      { type: 'title', text: boss.name.toUpperCase(), sub: boss.title, color: boss.color, bg: sig?.bg ?? 'dark', duration: 2.4 },
-      { type: 'panels', layout: 'triple', duration: 3.2, shake: 6, panels: [
-        { portrait: boss.portrait, expr: 'smirk', crop: 'bust', bg: 'radial', bgColor: boss.color, caption: sig?.caption },
-        { portrait: boss.portrait, expr: 'smug', crop: 'eyes', bg: sig?.bg ?? 'speed', sfx: 'ゴゴゴ' },
-        { portrait: hero.portrait, expr: 'determined', crop: 'face', bg: 'speed', text: rng.pick(hero.lines?.greet ?? ['Let\'s play.']), speaker: hero.name },
-      ] },
-      { type: 'dialogue', speaker: boss.name, portrait: boss.portrait, expr: 'smirk', text: rng.pick(boss.lines.greet), side: 'right', bg: sig?.bg === 'flame' ? 'blood' : 'tone' },
-      { type: 'impact', text: 'VS', sub: `${hero.name.split('"')[1] ?? hero.name}  ×  ${boss.name}`, duration: 1.2 },
-    ],
-  };
-}
-
-/** The boss transforms: a new phase that bends the rules. */
-export function phaseCutscene(boss: Actor, phaseName: string, line: string, idx: number): CutsceneScript {
-  const kanji = ['覚醒', '本気', '最終'][Math.min(2, idx)];
-  return {
-    id: `phase-${phaseName}`,
-    accent: boss.color,
-    shots: [
-      { type: 'flash', color: '#ffffff', duration: 0.25 },
-      { type: 'impact', text: kanji, sub: `PHASE ${idx + 2} · ${phaseName.toUpperCase()}`, duration: 1.3 },
-      { type: 'panels', layout: 'diagonal', duration: 2.6, shake: 10, panels: [
-        { portrait: boss.portrait, expr: 'shout', crop: 'face', bg: 'flame', text: line, speaker: boss.name, sfx: 'ドドド' },
-        { portrait: boss.portrait, expr: 'angry', crop: 'eyes', bg: 'blood' },
-      ] },
-    ],
-  };
-}
-
-const TECH_STYLE: Record<string, { bg: 'gold' | 'ice' | 'storm' | 'flame' | 'sparkle' | 'speed' | 'radial'; piece: PieceType }> = {
-  oracle: { bg: 'gold', piece: 'b' },
-  threat: { bg: 'speed', piece: 'n' },
-  phantom: { bg: 'storm', piece: 'n' },
-  rally: { bg: 'ice', piece: 'r' },
-  timestop: { bg: 'flame', piece: 'q' },
-  freeze: { bg: 'ice', piece: 'b' },
-  summon: { bg: 'sparkle', piece: 'p' },
+const ENEMY_STYLE: Record<string, { kanji: string; bg: PanelBg; line: string }> = {
+  p: { kanji: '歩兵', bg: 'tone', line: 'For the seven thrones! ...Wait, which one is ours?' },
+  n: { kanji: '騎士', bg: 'speed', line: 'Hah! You cannot predict where I will land!' },
+  b: { kanji: '僧兵', bg: 'gold', line: 'The long diagonal is mine. Repent, challenger.' },
+  r: { kanji: '城塞', bg: 'storm', line: 'I... AM... THE WALL.' },
+  q: { kanji: '魔女', bg: 'blood', line: 'Every line, every file, every diagonal. Where will you run?' },
 };
 
-/** A short technique activation: shout the name, flash the kanji. */
-export function techniqueCutscene(hero: Actor, techName: string, kanji: string, id: string, short: boolean): CutsceneScript {
-  const st = TECH_STYLE[id] ?? { bg: 'radial', piece: 'k' };
-  const shots: Shot[] = [
-    { type: 'panels', layout: 'split', duration: short ? 1.1 : 1.6, shake: 5, panels: [
-      { portrait: hero.portrait, expr: 'shout', crop: 'face', bg: st.bg, text: `${techName}!`, speaker: hero.name },
-      { piece: st.piece, pieceColor: 'w', bg: 'radial', bgColor: hero.color, sfx: kanji },
-    ] },
-  ];
-  if (!short) shots.unshift({ type: 'flash', color: '#ffffff', duration: 0.2 });
-  return { id: `tech-${id}`, accent: hero.color, shots };
-}
-
-/** After the boss falls: they kneel; you choose to spare or absorb. */
-export function bossFallCutscene(hero: Actor, boss: Legend): CutsceneScript {
+/** Running into a warrior on the road. Full intro the first time per type, a sting after. */
+export function encounterCutscene(hero: Actor, enemy: { name: string; title: string; piece: PieceType }, first: boolean, ambush: boolean): CutsceneScript {
+  const st = ENEMY_STYLE[enemy.piece] ?? ENEMY_STYLE.p;
+  if (!first)
+    return { id: 'encounter', accent: '#ff3355', shots: [{ type: 'impact', text: ambush ? '奇襲' : '戦', sub: `${ambush ? 'AMBUSH · ' : ''}${enemy.name.toUpperCase()}`, duration: 0.8 }] };
   return {
-    id: `fall-${boss.id}`,
-    accent: boss.color,
+    id: `encounter-${enemy.piece}`,
+    accent: '#ff3355',
     shots: [
-      { type: 'impact', text: '下剋上', sub: `${boss.name.toUpperCase()} IS DETHRONED`, duration: 1.5 },
-      { type: 'panels', layout: 'split', duration: 3, panels: [
-        { portrait: boss.portrait, expr: 'sad', crop: 'bust', bg: 'dark', text: boss.lines.lose[0], speaker: boss.name },
-        { portrait: hero.portrait, expr: 'smirk', crop: 'face', bg: 'gold', text: hero.lines?.win?.[0] ?? 'Checkmate.', speaker: hero.name },
+      { type: 'impact', text: '!', sub: ambush ? 'AMBUSH!' : 'ENEMY!', duration: 0.6 },
+      { type: 'scene', bg: st.bg, title: enemy.name.toUpperCase(), caption: enemy.title, piece: enemy.piece, pieceColor: 'b', duration: 2.4, transition: 'wipe', particles: 'ash' },
+      { type: 'panels', layout: 'split', duration: 2.4, shake: 6, panels: [
+        { piece: enemy.piece, pieceColor: 'b', bg: 'radial', bgColor: '#ff3355', text: st.line, speaker: enemy.name, sfx: st.kanji },
+        { portrait: hero.portrait, expr: ambush ? 'smirk' : 'determined', crop: 'face', bg: 'speed', flip: true, text: ambush ? 'Surprise.' : 'Out of my way.', speaker: nm(hero) },
       ] },
-      { type: 'panels', layout: 'single', duration: 2.6, panels: [{ relicColor: '#ffd166', bg: 'gold', caption: 'A shard of the Crown of Sixty-Four rises from the shattered throne.' }] },
-    ],
-  };
-}
-
-export function choiceAftermath(hero: Actor, boss: Legend, choice: 'spared' | 'absorbed', techName: string): CutsceneScript {
-  return choice === 'spared'
-    ? {
-        id: 'spared',
-        accent: '#9ad1ff',
-        shots: [
-          { type: 'dialogue', speaker: boss.name, portrait: boss.portrait, expr: 'smile', text: `${boss.lines.ally[0]} Take my technique, ${techName}. Use it well, challenger.`, side: 'right', bg: 'sky' },
-          { type: 'title', text: techName.toUpperCase(), sub: 'Technique learned', color: '#9ad1ff', bg: 'sky', duration: 2 },
-        ],
-      }
-    : {
-        id: 'absorbed',
-        accent: '#c1121f',
-        shots: [
-          { type: 'flash', color: '#ff2244', duration: 0.3 },
-          { type: 'panels', layout: 'split', duration: 2.4, shake: 8, panels: [
-            { portrait: boss.portrait, expr: 'shock', crop: 'face', bg: 'blood', text: 'W-what are you doing?!', speaker: boss.name },
-            { portrait: hero.portrait, expr: 'smug', crop: 'eyes', bg: 'flame', sfx: '吸収' },
-          ] },
-          { type: 'title', text: techName.toUpperCase(), sub: 'Technique absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.2 },
-        ],
-      };
-}
-
-export function heroDefeatCutscene(hero: Actor, foe: Actor | null): CutsceneScript {
-  return {
-    id: 'defeat',
-    accent: '#c1121f',
-    shots: [
-      { type: 'impact', text: '敗北', sub: 'YOU HAVE FALLEN', duration: 1.4 },
-      { type: 'panels', layout: 'diagonal', duration: 2.6, panels: [
-        { portrait: foe?.portrait ?? hero.portrait, expr: 'smug', crop: 'face', bg: 'blood', text: foe ? 'Is that all?' : undefined, speaker: foe?.name },
-        { portrait: hero.portrait, expr: 'grit', crop: 'eyes', bg: 'storm', caption: 'You awaken at the last shrine you rested at...' },
-      ] },
-    ],
-  };
-}
-
-export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'champion'): CutsceneScript {
-  const T = {
-    peacemaker: ['THE PEACEMAKER KING', 'You spared every legend. Seven former kings now sit at your round table, and the Sixty-Four knows peace.', '和'],
-    devourer: ['THE DEVOURER', 'You absorbed every crown. All the power of the board now burns inside one challenger. Who will dethrone you?', '覇'],
-    champion: ['THE NEW CHAMPION', 'Some legends you spared, some you consumed. The Crown is whole, and its new king is a streamer from Gotham.', '王'],
-  }[kind];
-  return {
-    id: `ending-${kind}`,
-    accent: '#ffd166',
-    shots: [
-      { type: 'impact', text: T[2], sub: T[0], duration: 1.8 },
-      { type: 'panels', layout: 'triple', duration: 3.6, panels: [
-        { portrait: hero.portrait, expr: kind === 'devourer' ? 'smug' : 'smile', crop: 'bust', bg: kind === 'devourer' ? 'blood' : 'gold' },
-        { portrait: hero.portrait, expr: 'smirk', crop: 'eyes', bg: 'speed' },
-        { piece: 'k', pieceColor: 'w', bg: 'sparkle', caption: 'The Crown of Sixty-Four is whole again.' },
-      ] },
-      { type: 'dialogue', speaker: hero.name, portrait: hero.portrait, expr: 'smile', text: 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', side: 'left', bg: 'gold' },
-      { type: 'title', text: T[0], sub: T[1], color: '#ffd166', bg: kind === 'devourer' ? 'blood' : 'gold', duration: 4 },
     ],
   };
 }
 
 export function skirmishCutscene(hero: Actor, enemyName: string, won: boolean): CutsceneScript {
   return won
-    ? { id: 'skirmish-win', accent: '#ffd166', shots: [{ type: 'impact', text: '撃破', sub: `${enemyName.toUpperCase()} SHATTERED`, duration: 1.0 }] }
-    : { id: 'skirmish-loss', accent: '#c1121f', shots: [{ type: 'panels', layout: 'single', duration: 1.6, shake: 6, panels: [{ portrait: hero.portrait, expr: 'grit', crop: 'eyes', bg: 'blood', sfx: 'ぐっ', caption: `The ${enemyName} strikes you!` }] }] };
+    ? { id: 'skirmish-win', accent: '#ffd166', shots: [{ type: 'slash', text: '撃破', sub: `${enemyName.toUpperCase()} SHATTERED`, duration: 1.3 }] }
+    : {
+        id: 'skirmish-loss',
+        accent: '#c1121f',
+        shots: [
+          say(hero, 'grit', undefined, { crop: 'eyes', bg: 'blood', shake: 14, duration: 1, transition: 'flash' }),
+          { type: 'shout', text: 'ぐっ!', sub: `THE ${enemyName.toUpperCase()} STRIKES YOU`, bg: 'blood', duration: 1.3, particles: 'ash' },
+        ],
+      };
+}
+
+export function shrineCutscene(hero: Actor, first: boolean, realm: string): CutsceneScript {
+  if (!first) return { id: 'shrine', accent: '#ffd166', shots: [{ type: 'scene', bg: 'sunset', title: 'SHRINE LIT', caption: realm, duration: 2, particles: 'motes', tint: '#ffd166', transition: 'iris' }] };
+  return {
+    id: 'shrine-first',
+    accent: '#ffd166',
+    shots: [
+      { type: 'scene', bg: 'sunset', title: 'A SHRINE OF CAISSA', caption: 'The goddess of the board keeps a light burning for every challenger.', piece: 'q', pieceColor: 'w', duration: 3.4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+      { type: 'flashback', text: 'Rest here, and your wounds will mend. Pray here, and your troops will train. Return here, if you fall.', duration: 3.6, transition: 'ink' },
+      say(hero, 'smile', 'A save point. Chat, we love a save point.', { bg: 'gold', move: 'drift', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
+    ],
+  };
+}
+
+export function merchantCutscene(hero: Actor, merchant: PortraitSpec): CutsceneScript {
+  const M: Actor = { name: 'Wandering Merchant', portrait: merchant, color: '#e9c46a' };
+  return {
+    id: 'merchant',
+    accent: '#e9c46a',
+    shots: [
+      talk(M, 'smile', 'A challenger! Elixirs, tonics, and I can even put a fallen soldier back on the board. For a price, naturally.', 'right', hero, 'neutral', 'gold'),
+      talk(hero, 'smirk', 'Do you take sponsorship codes?', 'left', M, 'smile', 'tone'),
+      talk(M, 'smug', 'I take gold, friend. Only gold.', 'right', hero, 'neutral', 'gold'),
+    ],
+  };
+}
+
+export function loreCutscene(text: string): CutsceneScript {
+  return {
+    id: 'lore',
+    accent: '#e9c46a',
+    shots: [{ type: 'flashback', text, duration: Math.min(9, 2.5 + text.length * 0.035), transition: 'ink' }],
+  };
+}
+
+export function dungeonCutscene(hero: Actor, realm: string, color: string): CutsceneScript {
+  return {
+    id: 'dungeon',
+    accent: color,
+    shots: [
+      { type: 'scene', bg: 'sky', title: 'THE TRIAL', caption: `A floating sanctum above ${realm}.`, piece: 'n', pieceColor: 'w', duration: 2.8, particles: 'motes', tint: color, transition: 'iris' },
+      { type: 'flashback', text: 'Only those who move like the knight may cross. Leap, and think like a master.', duration: 3, transition: 'ink' },
+      say(hero, 'determined', 'L-shaped jumps over a bottomless void. Sure. Totally fine.', { bg: 'sky', duration: 2.6, particles: 'motes', tint: color, transition: 'wipe' }),
+    ],
+  };
+}
+
+export function relicCutscene(hero: Actor, relic: Pick<Relic, 'id' | 'name' | 'color' | 'effectText' | 'crown'>): CutsceneScript {
+  return {
+    id: `relic-${relic.id}`,
+    accent: relic.color,
+    shots: [
+      { type: 'flash', color: '#ffffff', duration: 0.3 },
+      { type: 'panels', layout: 'single', duration: 2.4, transition: 'iris', particles: 'sparkles', tint: relic.color, panels: [{ relicColor: relic.color, bg: relic.crown ? 'gold' : 'sparkle', caption: relic.crown ? "A shard of the Grandmaster's Crown!" : 'A legendary relic!' }] },
+      say(hero, 'shock', undefined, { crop: 'eyes', bg: 'sparkle', duration: 1.1, shake: 4, transition: 'cut' }),
+      say(hero, 'smile', 'This is...! Oh, this is GOOD.', { bg: 'radial', aura: relic.color, duration: 2, particles: 'sparkles', tint: relic.color }),
+      { type: 'title', text: relic.name, sub: relic.effectText, color: relic.color, bg: relic.crown ? 'gold' : 'sparkle', duration: 2.6, particles: 'sparkles', tint: relic.color, transition: 'flash' },
+    ],
+  };
+}
+
+export function promotionCutscene(hero: Actor, troop: string, piece: PieceType, rank: string): CutsceneScript {
+  return {
+    id: 'promotion',
+    accent: '#ffd166',
+    shots: [
+      { type: 'panels', layout: 'split', duration: 2, shake: 4, panels: [
+        { piece, pieceColor: 'w', bg: 'gold', sfx: '昇格', aura: '#ffd166' },
+        { portrait: hero.portrait, expr: 'smile', crop: 'face', bg: 'speed', flip: true, text: `${troop}! Look at you!`, speaker: nm(hero) },
+      ] },
+      { type: 'shout', text: rank.toUpperCase(), sub: `${troop} has been promoted`, bg: 'gold', duration: 1.8, particles: 'sparkles', tint: '#ffd166' },
+    ],
+  };
+}
+
+export const RATING_MILESTONES = [1200, 1500, 1800, 2000, 2200, 2500, 2800];
+
+export function milestoneCutscene(hero: Actor, rating: number): CutsceneScript {
+  const title = rating >= 2500 ? 'GRANDMASTER STRENGTH' : rating >= 2200 ? 'MASTER STRENGTH' : rating >= 2000 ? 'EXPERT' : rating >= 1800 ? 'CLASS A' : rating >= 1500 ? 'CLUB PLAYER' : 'RISING';
+  return {
+    id: `rating-${rating}`,
+    accent: '#06d6a0',
+    shots: [
+      { type: 'shout', text: String(rating), sub: `RATING MILESTONE · ${title}`, bg: 'gold', duration: 2, particles: 'sparkles', tint: '#06d6a0' },
+      say(hero, 'smile', rating >= 2500 ? 'Chat... we are GRANDMASTER strength. I need to sit down.' : `${rating}! The grind is real, ladies and gentlemen.`, { bg: 'gold', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
+    ],
+  };
 }
 
 export function eventCutscene(speaker: Actor, text: string, expr: 'smile' | 'angry' | 'smirk' | 'neutral' | 'sad' = 'neutral'): CutsceneScript {
-  return { id: 'event', accent: speaker.color, shots: [{ type: 'dialogue', speaker: speaker.name, portrait: speaker.portrait, expr, text, side: 'right', bg: 'tone' }] };
+  return { id: 'event', accent: speaker.color, shots: [{ type: 'dialogue', speaker: nm(speaker), portrait: speaker.portrait, expr, text, side: 'right', bg: 'tone' }] };
 }

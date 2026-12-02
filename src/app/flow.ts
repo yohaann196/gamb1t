@@ -5,13 +5,15 @@ import { OpenWorldStage } from '../render/openWorld';
 import { DungeonStage } from '../render/dungeonStage';
 import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
-import { LEGEND_BY_ID, type Legend } from '../data/legends';
+import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
 import { loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
-  relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, type Actor,
+  relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
+  lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
+  loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
 import { loadPuzzles, pickPuzzle, studyPuzzle, type Puzzle } from '../puzzles/puzzles';
@@ -51,7 +53,7 @@ export function getDungeon() {
   return dungeon?.stage ?? null;
 }
 
-export const heroActor = (): Actor => ({ name: HERO.name, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as Legend['lines'] });
+export const heroActor = (): Actor => ({ name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as Legend['lines'] });
 export const legendActor = (l: Legend): Actor => ({ name: l.name, portrait: l.portrait, color: l.color, lines: l.lines });
 
 function fx() {
@@ -93,6 +95,27 @@ export function impactFrame(strength = 1) {
   setTimeout(() => (g.uniforms.impact.value = strength * 0.4), 60);
   setTimeout(() => (g.uniforms.impact.value = 0), 120);
 }
+
+/** True the first time a cutscene key is seen (and records it). */
+function firstTime(key: string) {
+  const s = A();
+  if (s.cutscenesSeen.includes(key)) return false;
+  s.cutscenesSeen.push(key);
+  return true;
+}
+
+/** Celebrate crossing a rating milestone. */
+async function checkMilestone(before: number) {
+  const s = A();
+  for (const m of RATING_MILESTONES) {
+    if (before < m && s.rating >= m && firstTime(`rating-${m}`)) {
+      await playCutscene(milestoneCutscene(heroActor(), m));
+      break;
+    }
+  }
+}
+
+const npcActor = (name: string): Actor => ({ name, portrait: npcSpec(hashString(name)), color: '#9ca3af' });
 
 // ---------------------------------------------------------------- lifecycle
 
@@ -188,6 +211,7 @@ function enterRegion(id: BiomeId) {
     s.visited.push(id);
     ui().set({ titleCard: { kanji: r.kanji, chapter: r.chapter, name: r.name, blurb: r.blurb, color: r.boss ? LEGEND_BY_ID[r.boss].color : '#ffd166' } });
     sfx('sting');
+    if (r.boss && ui().screen === 'world' && !ui().cutscene && !ui().modal && firstTime(`realm-${id}`)) playCutscene(realmEntryCutscene(heroActor(), id, r.boss, r.chapter, r.blurb));
   }
 }
 
@@ -208,24 +232,31 @@ function interact(e: WorldEntity) {
   switch (e.kind) {
     case 'shrine': {
       const first = !s.shrines.includes(e.id);
+      const open = () => {
+        rest(e.id);
+        ui().openModal({ kind: 'shrine', shrineId: e.id });
+      };
       if (first) {
+        const firstEver = s.shrines.length === 0;
         s.shrines.push(e.id);
         sfx('relic');
         ui().toast('Shrine lit. You can rest and travel here.', 'good');
-      }
-      rest(e.id);
-      ui().openModal({ kind: 'shrine', shrineId: e.id });
+        playCutscene(shrineCutscene(heroActor(), firstEver, REGION_BY_ID[e.region].name)).then(open);
+      } else open();
       return;
     }
     case 'merchant':
-      ui().openModal({ kind: 'merchant' });
+      if (firstTime('merchant')) playCutscene(merchantCutscene(heroActor(), npcSpec(hashString(e.id)))).then(() => ui().openModal({ kind: 'merchant' }));
+      else ui().openModal({ kind: 'merchant' });
       return;
-    case 'lore':
+    case 'lore': {
       s.cleared.push(e.id);
       s.insight += 3;
       world?.refresh(s);
-      ui().openModal({ kind: 'lore', title: 'An Old Inscription', text: LORE[e.data] ?? 'The words have worn away.' });
+      const text = LORE[e.data] ?? 'The words have worn away.';
+      playCutscene(loreCutscene(text)).then(() => ui().openModal({ kind: 'lore', title: 'An Old Inscription', text }));
       return;
+    }
     case 'chest':
       openChest(e);
       return;
@@ -364,6 +395,7 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
     s.hero.ki = Math.min(100, s.hero.ki + 10);
     ui().toast('Ambush! +10 Ki', 'good');
   }
+  await playCutscene(encounterCutscene(heroActor(), enemy, firstTime(`enemy-${enemy.piece}`), ambush));
   const reg = REGION_BY_ID[e.region];
   const target = s.rating + enemy.ratingOffset + (ambush ? -100 : 0) + (reg.boss ? 60 : 0);
   await openPuzzle({
@@ -467,7 +499,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     stage.shockwave(oppLegend?.color ?? '#ff3355');
     if (p.sky) stage.setSkyPreset(p.sky);
     playMusic(idx >= 1 ? 'battle' : 'tense');
-    if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx));
+    if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx, oppLegend!.id, idx === info.phases.length - 1));
   };
   session.onTechnique = async (id) => {
     const t = TECH_BY_ID[id];
@@ -478,6 +510,17 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     await playCutscene(techniqueCutscene(heroActor(), t.name, t.kanji, id, seen));
     stage.setPosition(session.fen);
   };
+  session.onDesperation = async () => {
+    stage.shockwave(HERO.color);
+    await playCutscene(desperationCutscene(heroActor()));
+  };
+  if (opts.boss) {
+    const bossL = opts.boss;
+    session.onLastStand = async () => {
+      stage.shockwave(bossL.color);
+      await playCutscene(lastStandCutscene(legendActor(bossL), bossL.id));
+    };
+  }
   session.onKi = (delta, why) => {
     if (delta > 0) ui().toast(`+${delta} Ki · ${why}`, 'good');
     else ui().toast(why, 'info');
@@ -493,6 +536,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     // casualties
     const lostMine = session.lost[session.player];
     const lines: string[] = [];
+    const ratingBefore = s.rating;
     const delta = updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
     lines.push(`Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     const rng = new Rng(info.seed);
@@ -514,6 +558,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     s.stats.sacrifices += session.moments.filter((m) => m.by === 'player' && m.id.endsWith('sac')).length;
     battle!.outcome = { result: r, lines };
     bump();
+    await checkMilestone(ratingBefore);
   };
   runtime.setStage(stage);
   ui().set({ screen: 'battle' });
@@ -526,6 +571,9 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   session.start();
 }
 
+/** The most recent finished battle (kept after the stage is torn down). */
+let lastOutcome: { result: SessionResult; lines: string[] } | null = null;
+
 let pendingFight: { boss?: Legend; final?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void } | null = null;
 
 /** Called by the result panel: return to the world and run win/loss consequences. */
@@ -533,6 +581,7 @@ export async function leaveBattle() {
   const b = battle;
   const opts = pendingFight;
   pendingFight = null;
+  lastOutcome = b?.outcome ?? null;
   enterWorld();
   battle = null;
   if (!b?.outcome || !opts) return;
@@ -552,7 +601,7 @@ async function onMoment(m: MomentEvent) {
   const short = ui().settings.cutscenes === 'short' || seenBefore;
   battle.stage.playCinematic('dolly', m.square, 1.6);
   const foe = b.opponentLegend ? legendActor(LEGEND_BY_ID[b.opponentLegend]) : { name: b.opponentName, portrait: npcSpec(hashString(b.opponentName)), color: '#9ca3af' };
-  await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short));
+  await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short, b.opponentLegend ?? undefined));
 }
 
 function baseInfo(kind: BattleInfo['kind'], terrain: BattleTerrain, ref: string, rating: number, name: string, legend: string | null): BattleInfo {
@@ -585,13 +634,15 @@ function startElite(e: WorldEntity, ambush: boolean) {
   info.blackMissing = rng.shuffle(pool).slice(0, ambush ? 7 : 5);
   if (e.data === 'q') info.blackMissing = info.blackMissing.filter((x) => x !== 'd1');
   info.notes.push(ambush ? 'Ambush! The squad is scattered.' : 'An elite squad blocks your path.');
+  const foe: Actor = { ...npcActor(enemy.name), color: '#ff5d73' };
   fight(info, {
+    intro: battleStartCutscene(heroActor(), foe, `${enemy.title} · ${reg.name}`, !firstTime(`elite-${enemy.piece}`), undefined, enemy.piece),
     onWin: () => {
       s.cleared.push(e.id);
       const g = enemy.gold;
       s.gold += g;
       s.hero.ki = Math.min(100, s.hero.ki + 20);
-      ui().openModal({ kind: 'reward', title: `${enemy.name} defeated`, lines: [`+${g} gold`, '+20 Ki', ...(battle?.outcome?.lines ?? [])] });
+      ui().openModal({ kind: 'reward', title: `${enemy.name} defeated`, lines: [`+${g} gold`, '+20 Ki', ...(lastOutcome?.lines ?? [])] });
       world?.refresh(s);
     },
     onLoss: async () => {
@@ -632,11 +683,13 @@ export function confirmFight(info: BattleInfo) {
     const L = LEGEND_BY_ID[info.opponentLegend!];
     const ent = getWorld().entities.find((x) => x.id === info.ref)!;
     fight(info, {
+      intro: wandererIntroCutscene(heroActor(), L),
       onWin: async () => {
+        await playCutscene(wandererOutroCutscene(heroActor(), L, true));
         s.cleared.push(ent.id);
         const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
         const relic = pool.find((r) => r.id.includes(L.id.slice(0, 4))) ?? pool[0];
-        const lines = [...(battle?.outcome?.lines ?? [])];
+        const lines = [...(lastOutcome?.lines ?? [])];
         if (relic) {
           s.relics.push(relic.id);
           await playCutscene(relicCutscene(heroActor(), relic));
@@ -646,7 +699,8 @@ export function confirmFight(info: BattleInfo) {
         ui().openModal({ kind: 'reward', title: `${L.name} bows`, lines: [`"${L.lines.lose[0]}"`, ...lines, '+10 insight'], color: L.color });
         world?.refresh(s);
       },
-      onLoss: () => {
+      onLoss: async () => {
+        await playCutscene(wandererOutroCutscene(heroActor(), L, false));
         ui().toast(`"${L.lines.win[0]}"`, 'bad');
       },
     });
@@ -658,9 +712,9 @@ export function confirmFight(info: BattleInfo) {
     fight(info, {
       boss: L,
       final: info.kind === 'final',
-      intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final'),
+      intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final', !firstTime(`boss-${L.id}`)),
       onWin: async () => {
-        await playCutscene(bossFallCutscene(heroActor(), L));
+        await playCutscene(bossFallCutscene(heroActor(), L, /checkmate/i.test(lastOutcome?.result.reason ?? 'checkmate')));
         if (info.kind === 'final') {
           s.bosses[L.id] = 'spared';
           return finale();
@@ -698,7 +752,10 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
   world?.refresh(s);
   const left = 6 - s.shards.length;
   ui().toast(left > 0 ? `Crown shard claimed! ${left} throne${left === 1 ? '' : 's'} remain before the Citadel opens.` : 'All six shards gathered! The Citadel barrier falls.', 'relic');
-  if (left === 0) impactFrame(1);
+  if (left === 0) {
+    impactFrame(1);
+    if (firstTime('barrier')) await playCutscene(barrierBreakCutscene(heroActor()));
+  }
   save();
   freezeWorld(false);
 }
@@ -709,7 +766,11 @@ async function finale() {
   const kind = choices.every((c) => c === 'spared') ? 'peacemaker' : choices.every((c) => c === 'absorbed') ? 'devourer' : 'champion';
   s.ending = kind;
   save();
-  await playCutscene(endingCutscene(heroActor(), kind));
+  const cast = {
+    spared: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'spared').map(([id]) => id),
+    absorbed: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'absorbed').map(([id]) => id),
+  };
+  await playCutscene(endingCutscene(heroActor(), kind, cast));
   ui().set({ screen: 'ending' });
   playMusic('victory');
 }
@@ -755,8 +816,10 @@ export async function finishPuzzle(solved: boolean) {
   const pz = puzzle;
   puzzle = null;
   s.stats.puzzles++;
+  const ratingBefore = s.rating;
   const delta = updateRating(s, pz.session.puzzle.rating, solved ? 1 : 0, 12);
   if (pz.enemy) await playCutscene(skirmishCutscene(heroActor(), pz.enemy.name, solved));
+  await checkMilestone(ratingBefore);
   ui().toast(`${solved ? 'Victory' : 'Defeat'} · Rating ${delta >= 0 ? '+' : ''}${delta}`, solved ? 'good' : 'bad');
   if (dungeon) {
     runtime.setStage(dungeon.stage);
@@ -788,7 +851,11 @@ export function startDrill(piece: PieceType) {
       xp *= 1 + fx().xp;
       const promoted = trainType(s.retinue, piece, Math.round(xp));
       for (const n of promoted) ui().toast(`${n} promoted!`, 'relic');
-      if (promoted.length) sfx('promote');
+      if (promoted.length) {
+        sfx('promote');
+        const t = s.retinue.troops.find((x) => x.name === promoted[0]);
+        if (t) playCutscene(promotionCutscene(heroActor(), t.name, piece, RANK_NAMES[t.rank] ?? 'Veteran'));
+      }
     },
   });
 }
@@ -823,6 +890,12 @@ function enterDungeon(e: WorldEntity) {
   ui().set({ screen: 'dungeon', prompt: null, titleCard: { kanji: '試', chapter: 'The Trial', name: reg.name, blurb: 'Leap like a knight. Think like a master.', color } });
   playMusic('title');
   sfx('flash');
+  if (firstTime(`dungeon-${e.id}`)) {
+    stage.frozen = true;
+    playCutscene(dungeonCutscene(heroActor(), reg.name, color)).then(() => {
+      if (dungeon?.stage === stage) stage.frozen = false;
+    });
+  }
   void s;
 }
 

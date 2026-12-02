@@ -27,7 +27,17 @@ let uid = 0;
  * Procedural anime bust portrait as an SVG string (viewBox 0 0 200 240).
  * Layered: back hair → outfit → neck → face → features → front hair → accessories.
  */
-export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', opts: { bg?: string; flip?: boolean } = {}): string {
+export interface PortraitOpts {
+  bg?: string;
+  flip?: boolean;
+  /** animation frames: closed eyes (blink) and open mouth (talking) */
+  blink?: boolean;
+  talk?: boolean;
+  /** glowing eyes (silhouettes, power-ups) */
+  glow?: string;
+}
+
+export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', opts: PortraitOpts = {}): string {
   const id = `p${uid++}`;
   const skinShadow = shade(spec.skin, -0.16);
   const hairShadow = shade(spec.hair, -0.35);
@@ -74,10 +84,22 @@ export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', op
   parts.push(`<path d="M136 120 C134 140 120 156 100 162 C118 150 130 138 136 120 Z" fill="${skinShadow}" opacity="0.7"/>`);
 
   // ---------------- features
-  parts.push(eyes(spec, expr, id));
+  if (opts.blink) parts.push(closedEyes(spec));
+  else parts.push(eyes(spec, expr, id));
+  if (opts.glow) {
+    // luminous irises: a blurred halo, a bright coloured iris, a white-hot core and a streak
+    const g = opts.glow;
+    parts.push(
+      `<defs><filter id="${id}gl" x="-1" y="-2" width="3" height="5"><feGaussianBlur stdDeviation="4"/></filter></defs>` +
+        `<g filter="url(#${id}gl)" opacity="0.9"><ellipse cx="78" cy="111" rx="16" ry="8" fill="${g}"/><ellipse cx="122" cy="111" rx="16" ry="8" fill="${g}"/></g>` +
+        `<g><circle cx="80" cy="112" r="6.5" fill="${g}"/><circle cx="120" cy="112" r="6.5" fill="${g}"/>` +
+        `<circle cx="80" cy="112" r="3.2" fill="#ffffff"/><circle cx="120" cy="112" r="3.2" fill="#ffffff"/>` +
+        `<path d="M64 112 L96 112 M104 112 L136 112" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/></g>`,
+    );
+  }
   parts.push(brows(spec, expr));
   parts.push(`<path d="M101 124 L98 134 L103 134" fill="none" stroke="${shade(spec.skin, -0.4)}" stroke-width="1.8" stroke-linecap="round"/>`);
-  parts.push(mouth(spec, expr));
+  parts.push(opts.talk && !['shout', 'shock', 'smile'].includes(expr) ? talkMouth(expr) : mouth(spec, expr));
   if (spec.age === 'elder') {
     parts.push(`<path d="M62 128 Q66 134 64 140 M138 128 Q134 134 136 140 M80 98 Q86 96 90 98 M110 98 Q114 96 120 98" fill="none" stroke="${shade(spec.skin, -0.35)}" stroke-width="1.2"/>`);
   }
@@ -263,6 +285,18 @@ function brows(spec: PortraitSpec, expr: Expression) {
   return `<path d="${l}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><path d="${r}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;
 }
 
+function closedEyes(spec: PortraitSpec) {
+  const lash = spec.fem ? 4 : 3.4;
+  return `<path d="M62 112 Q78 120 94 112 M106 112 Q122 120 138 112" fill="none" stroke="${INK}" stroke-width="${lash}" stroke-linecap="round"/>`;
+}
+
+function talkMouth(expr: Expression) {
+  const angry = expr === 'angry' || expr === 'grit' || expr === 'determined';
+  return angry
+    ? `<path d="M87 143 L113 142 L110 153 Q100 157 90 153 Z" fill="#6b1d2a" stroke="${INK}" stroke-width="2.2"/><path d="M88 143 L112 142 L111 146 L89 147 Z" fill="#fff"/>`
+    : `<path d="M88 145 Q100 141 112 145 Q108 157 100 157 Q92 157 88 145 Z" fill="#6b1d2a" stroke="${INK}" stroke-width="2.2"/><path d="M93 153 Q100 149 107 153" fill="#e5677d"/>`;
+}
+
 function mouth(spec: PortraitSpec, expr: Expression) {
   const lip = shade(spec.skin, -0.45);
   switch (expr) {
@@ -336,7 +370,7 @@ function accessory(spec: PortraitSpec) {
 }
 
 /** Data URL for use as an <img> src or canvas image. */
-export function portraitDataUrl(spec: PortraitSpec, expr: Expression = 'neutral', opts: { bg?: string; flip?: boolean } = {}) {
+export function portraitDataUrl(spec: PortraitSpec, expr: Expression = 'neutral', opts: PortraitOpts = {}) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(portraitSVG(spec, expr, opts));
 }
 

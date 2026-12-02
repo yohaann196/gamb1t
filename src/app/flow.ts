@@ -3,8 +3,9 @@ import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
 import { OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
-import { GLADIATORS, GUARD_BY_ID, GUARDS, RIVALRIES } from '../adventure/story';
+import { ALIEN, ALIEN_QUIPS, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
+import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
 import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
@@ -17,7 +18,9 @@ import {
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
   lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, fallenTroopCutscene,
-  guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
+  guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
+  passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
+  sightingIntroCutscene, sightingOutroCutscene, mothershipIntroCutscene, mothershipOutroCutscene, beatCutscene, colosseumWalkoutCutscene, chestCutscene, mourningCutscene, colosseumCutscene, gladiatorIntroCutscene, gladiatorOutroCutscene, unlockCutscene, BOSS_ORDER,
   type Actor,
 } from '../cutscene/scripts';
 import { npcSpec } from '../cutscene/portrait/portrait';
@@ -105,6 +108,7 @@ export function cutsceneBoardShot(mode: 'orbit' | 'dolly' | 'low' | 'top', focus
 export function cutsceneWorldShot(focus: string, move: 'orbit' | 'push' | 'rise', dur: number) {
   if (!world || runtime.stage !== world) return;
   const ents = getWorld().entities;
+  if (focus === '__shrine__') focus = ui().adv?.lastShrine ?? '';
   const e = ents.find((x) => x.id === focus) ?? ents.find((x) => x.kind === 'boss' && x.data === focus);
   if (!e) return;
   world.playCinematic(e, move, dur);
@@ -125,6 +129,27 @@ function firstTime(key: string) {
   if (s.cutscenesSeen.includes(key)) return false;
   s.cutscenesSeen.push(key);
   return true;
+}
+
+/** Passant's scenes at a shrine: his backstory once, then one scene per fallen throne. */
+async function passantAtShrine() {
+  const s = A();
+  if (firstTime('passant-backstory')) {
+    await playCutscene(passantBackstoryCutscene(heroActor(), s.cutscenesSeen.includes('passant-first')));
+    return;
+  }
+  const fallen = Object.keys(s.bosses).filter((id) => id !== 'mugnus');
+  const next = fallen.find((id) => !s.cutscenesSeen.includes(`passant-${id}`));
+  if (next) {
+    s.cutscenesSeen.push(`passant-${next}`);
+    await playCutscene(passantThroneCutscene(heroActor(), next, Object.keys(s.bosses).length));
+  }
+}
+
+/** Gotham's stream chat reacts to something funny. */
+export function chatReact(ev: ChatEvent, n?: number) {
+  if (ui().settings.chat === false) return;
+  ui().pushChat(chatBurst(ev, n ?? 5));
 }
 
 /** Celebrate crossing a rating milestone, and hand out any cosmetics it unlocks. */
@@ -152,6 +177,7 @@ const foeActor = (info: BattleInfo): Actor =>
 export function refreshLook() {
   const s = ui().adv;
   if (!s) return;
+  chatReact('cosmetic', 3);
   world?.refresh(s);
   applyFont(s.cosmetics?.font);
 }
@@ -175,7 +201,8 @@ export async function startNewGame(opt: { rating: number; difficulty: string }) 
   enterWorld(true);
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
   await playCutscene(prologueCutscene(heroActor()));
-  ui().toast('Click to look around · WASD move · Shift sprint · Space jump · Q dodge', 'info');
+  ui().toast('WASD move · Shift sprint · Space jump · Q dodge · Tab opens your Quests', 'info');
+  A().tracked = 'colosseum';
 }
 
 export function continueGame(slot = 'auto'): boolean {
@@ -202,7 +229,10 @@ export function enterWorld(fresh = false) {
     onInteract: (e: WorldEntity) => interact(e),
     onEnemyContact: (e: WorldEntity, ambush: boolean) => enemyContact(e, ambush),
     onRegion: (r: { id: BiomeId }) => enterRegion(r.id),
-    onBlocked: (msg: string) => ui().toast(msg, 'bad'),
+    onBlocked: (msg: string) => {
+      ui().toast(msg, 'bad');
+      if (++barrierBonks % 3 === 0) chatReact('barrier', 4);
+    },
   };
   if (!world || fresh) {
     if (titleWorld) {
@@ -221,9 +251,12 @@ export function enterWorld(fresh = false) {
   const reg = regionAt(s.hero.x, s.hero.z);
   playMusic(reg.music);
   if (!playClock) playClock = window.setInterval(() => ui().adv && ui().screen !== 'title' && (ui().adv!.stats.playMinutes += 1), 60000);
+  if (!idleQuips) idleQuips = window.setInterval(() => ui().screen === 'world' && !ui().cutscene && !ui().modal && alienQuip('idle'), 100000);
 }
 
 let titleWorld: OpenWorldStage | null = null;
+let barrierBonks = 0;
+let idleQuips = 0;
 
 /** The title screen's cinematic flyover of the realm (also pre-warms the world). */
 export function getTitleWorld(): OpenWorldStage {
@@ -259,6 +292,7 @@ function enterRegion(id: BiomeId) {
     s.visited.push(id);
     ui().set({ titleCard: { kanji: r.kanji, chapter: r.chapter, name: r.name, blurb: r.blurb, color: r.boss ? LEGEND_BY_ID[r.boss].color : '#ffd166' } });
     sfx('sting');
+    alienQuip('realm', true);
     if (r.boss && ui().screen === 'world' && firstTime(`realm-${id}`)) playCutscene(realmEntryCutscene(heroActor(), id, r.boss, r.chapter, r.blurb));
   }
 }
@@ -280,8 +314,9 @@ function interact(e: WorldEntity) {
   switch (e.kind) {
     case 'shrine': {
       const first = !s.shrines.includes(e.id);
-      const open = () => {
+      const open = async () => {
         rest(e.id);
+        await passantAtShrine();
         ui().openModal({ kind: 'shrine', shrineId: e.id });
       };
       if (first) {
@@ -322,6 +357,9 @@ function interact(e: WorldEntity) {
     case 'colosseum':
       enterColosseum(e);
       return;
+    case 'ufo':
+      startSighting(e);
+      return;
   }
   freezeWorld(false);
 }
@@ -351,8 +389,10 @@ export function travelTo(shrineId: string) {
   save();
 }
 
-function openChest(e: WorldEntity) {
+async function openChest(e: WorldEntity) {
   const s = A();
+  alienQuip('chest');
+  if (firstTime('chest-first')) await playCutscene(chestCutscene(heroActor()));
   s.cleared.push(e.id);
   const lines: string[] = [];
   const rng = new Rng(hashString(e.id));
@@ -424,7 +464,8 @@ async function checkDeath(foe: Actor | null) {
 async function heroFalls(foe: Actor | null) {
   const s = A();
   s.stats.deaths++;
-  await playCutscene(heroDefeatCutscene(heroActor(), foe));
+  chatReact('death');
+  await playCutscene(firstTime('passant-first') ? passantFirstDeathCutscene(heroActor(), foe) : passantReviveCutscene(heroActor(), foe));
   const lostGold = Math.floor(s.gold * 0.3);
   s.gold -= lostGold;
   const shrine = getWorld().entities.find((e) => e.id === s.lastShrine) ?? getWorld().entities.find((e) => e.kind === 'shrine' && e.region === 'meadow')!;
@@ -489,7 +530,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky'; noTechniques?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -501,8 +542,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     blackColor: info.playerColor === 'b' ? HERO.color : oppLegend?.color ?? '#9ca3af',
     orientation: info.playerColor,
     seed: info.seed,
-    night: info.kind === 'final',
-    theme: regionAt(s.hero.x, s.hero.z).id,
+    night: info.kind === 'final' || opts.theme === 'sky',
+    theme: opts.theme ?? regionAt(s.hero.x, s.hero.z).id,
     boardSkin: s.cosmetics?.board,
     pieceSkin: s.cosmetics?.pieces,
   });
@@ -519,7 +560,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     info,
     { ...persona },
     { warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1), evalBar: f.evalBar > 0, freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length, kiOnSac: f.moraleOnSac },
-    { ki: s.hero.ki, techniques: techList() },
+    { ki: s.hero.ki, techniques: opts.noTechniques ? [] : techList() },
   );
   session.isPaused = () => !!ui().cutscene || !!ui().modal;
   battle = { session, stage, info };
@@ -572,6 +613,12 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (p.sky) stage.setSkyPreset(p.sky);
     playMusic(idx >= 1 ? 'battle' : 'tense');
     if (boss) await playCutscene(phaseCutscene(boss, p.name, p.line, idx, oppLegend!.id, idx === info.phases.length - 1));
+    if (oppLegend?.id === 'mugnus' && p.name === 'En Passant Is Illegal') {
+      await playCutscene(passantFinaleCutscene(heroActor()));
+      session.ki = Math.min(100, session.ki + 50);
+      session.fury = 0;
+      chatReact('en_passant');
+    }
   };
   session.onTechnique = async (id) => {
     const t = TECH_BY_ID[id];
@@ -593,6 +640,11 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       await playCutscene(lastStandCutscene(legendActor(bossL), bossL.id));
     };
   }
+  session.onBeat = async (kind) => {
+    if (kind === 'blunder') chatReact('blunder');
+    if (ui().settings.cutscenes === 'short' && kind !== 'blunder') return;
+    await playCutscene(beatCutscene(kind, heroActor(), foeActor(info)));
+  };
   session.onKi = (delta, why) => {
     if (delta > 0) ui().toast(`+${delta} Ki · ${why}`, 'good');
     else ui().toast(why, 'info');
@@ -600,6 +652,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   session.onEnd = async (r) => {
     s.hero.ki = Math.round(session.ki);
     sfx(r.result === 'win' ? 'win' : r.result === 'loss' ? 'lose' : 'turn');
+    chatReact(/Flagged/.test(r.reason) ? (r.result === 'win' ? 'flag_win' : 'flag_loss') : opts.boss && r.result === 'win' ? 'boss_win' : r.result === 'win' ? 'win' : r.result === 'loss' ? 'loss' : 'win', 4);
     if (r.result === 'win') stage.celebrate(session.player);
     playMusic(r.result === 'win' ? 'victory' : 'none');
     await new Promise((res) => setTimeout(res, 900));
@@ -682,6 +735,12 @@ async function onMoment(m: MomentEvent) {
   const short = ui().settings.cutscenes === 'short' || seenBefore;
   battle.stage.playCinematic('dolly', m.square, 1.6);
   const foe = foeActor(b);
+  if (m.id === 'en_passant' && m.by === 'player') {
+    chatReact('en_passant');
+    await playCutscene(passantCameoCutscene(heroActor()));
+    return;
+  }
+  if (m.by === 'player' && m.id.endsWith('sac')) chatReact('sacrifice');
   await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short, b.opponentLegend ?? undefined));
 }
 
@@ -747,6 +806,7 @@ function prepareWanderer(e: WorldEntity) {
 
 function prepareBoss(e: WorldEntity) {
   const s = A();
+  alienQuip('boss', true);
   const beatenGuards = (s.guards ?? []).filter((g) => g.startsWith(e.data + ':')).length;
   if (beatenGuards < 2) {
     ui().toast(`${LEGEND_BY_ID[e.data].name}'s throne is sealed. Defeat both throne guards first (${beatenGuards}/2).`, 'bad');
@@ -777,6 +837,7 @@ function clockFor(kind: 'boss' | 'guard' | 'gladiator'): { base: number; inc: nu
 /** A throne guard: a short full game against a thinned squad, on the clock. */
 async function startGuard(e: WorldEntity) {
   const s = A();
+  alienQuip('guard');
   const g = GUARD_BY_ID[e.data];
   if (!g || s.guards.includes(g.id)) return freezeWorld(false);
   const reg = REGION_BY_ID[e.region];
@@ -811,6 +872,58 @@ async function startGuard(e: WorldEntity) {
   });
 }
 
+/** Witty Alien's questline: three sightings, then chess on the mothership. */
+async function startSighting(e: WorldEntity) {
+  const s = A();
+  const i = +e.data;
+  if (i !== (s.alien ?? 0)) return freezeWorld(false);
+  const mothership = i === 3;
+  if (firstTime(`ufo-stage-${i}`))
+    await playCutscene({
+      id: `ufo-stage-${i}`,
+      accent: ALIEN.color,
+      shots: [{ type: 'world', focus: e.id, move: 'rise', duration: 2.8, text: mothership ? 'A tractor beam hums over the hill. Something enormous is waiting in the clouds.' : 'Strange green lights hover over the clearing...', transition: 'iris' }],
+    });
+  chatReact('alien');
+  const info = baseInfo('duel', i === 0 ? 'forest' : 'plains', `ufo-${i}`, Math.max(300, s.rating + (mothership ? 160 : 20 + i * 50)), ALIEN.name, null);
+  info.whiteMissing = i === 2 ? ['b1', 'g1'] : [];
+  info.opponentPortrait = ALIEN.spec;
+  info.opponentColor = ALIEN.color;
+  info.clock = clockFor(mothership ? 'boss' : 'gladiator');
+  if (mothership) info.phases = MOTHERSHIP_PHASES.map((p) => ({ ...p, effects: p.effects.map((x) => ({ ...x })) })) as any;
+  info.notes.push(mothership ? 'Chess above the clouds. Alien phases: Tractor Beam, Warp Drive, Cloaking Field.' : ['Alien setup: Chess960.', 'Your techniques are jammed.', 'Your knights were abducted.'][i]);
+  fight(info, {
+    theme: mothership ? 'sky' : undefined,
+    noTechniques: i === 1,
+    intro: mothership ? mothershipIntroCutscene(heroActor()) : sightingIntroCutscene(heroActor(), i),
+    onWin: async () => {
+      s.alien = i + 1;
+      await playCutscene(mothership ? mothershipOutroCutscene(heroActor(), true) : sightingOutroCutscene(heroActor(), i, true));
+      s.gold += mothership ? 250 : 60;
+      const lines = [`+${mothership ? 250 : 60} gold`];
+      if (mothership && !s.rewards.includes('board-alien')) {
+        s.rewards.push('board-alien');
+        lines.push('Unlocked: Alien Green board', 'Witty Alien now follows you');
+      }
+      world?.refresh(s);
+      ui().openModal({ kind: 'reward', title: mothership ? 'Witty Alien joins you!' : 'The saucer retreats', lines: [...lines, ...(lastOutcome?.lines ?? [])], color: ALIEN.color });
+      if (mothership) setTimeout(() => alienQuip('win', true), 1500);
+    },
+    onLoss: async () => {
+      await playCutscene(mothership ? mothershipOutroCutscene(heroActor(), false) : sightingOutroCutscene(heroActor(), i, false));
+    },
+  });
+}
+
+/** Witty Alien (once he's joined) comments on what you're doing. */
+export function alienQuip(kind: keyof typeof ALIEN_QUIPS, always = false) {
+  const s = ui().adv;
+  if (!s || (s.alien ?? 0) < 4) return;
+  if (!always && Math.random() > 0.45) return;
+  const pool = ALIEN_QUIPS[kind];
+  ui().sayQuip('alien', pool[Math.floor(Math.random() * pool.length)]);
+}
+
 /** The Colosseum: a ladder of honourable-mention gladiators. One game each, real clocks, good rewards. */
 async function enterColosseum(_e: WorldEntity) {
   const s = A();
@@ -828,11 +941,13 @@ async function enterColosseum(_e: WorldEntity) {
   info.clock = clockFor('gladiator');
   info.playerColor = rank % 2 ? 'b' : 'w';
   info.notes.push(`Colosseum bout ${rank + 1}/${GLADIATORS.length}: full sets, no tricks.`);
+  await playCutscene(colosseumWalkoutCutscene(_e.id, g));
   fight(info, {
     intro: gladiatorIntroCutscene(heroActor(), g, rank, GLADIATORS.length),
     onWin: async () => {
       s.arenaRank = rank + 1;
       const champion = s.arenaRank >= GLADIATORS.length;
+      chatReact('arena_win', 5);
       await playCutscene(gladiatorOutroCutscene(heroActor(), g, true, champion));
       s.gold += g.reward.gold;
       const lines = [`+${g.reward.gold} gold`];
@@ -928,6 +1043,7 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
     s.gold += 150;
   }
   ui().set({ modal: null, modalStack: [] });
+  chatReact(choice === 'absorbed' ? 'absorb' : 'spare', 5);
   await playCutscene(choiceAftermath(heroActor(), L, choice, tech?.name ?? 'their technique'));
   // elsewhere, a surviving legend hears the news
   const survivors = BOSS_ORDER.filter((id) => id !== bossId && !s.bosses[id]);
@@ -942,7 +1058,10 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
   ui().toast(left > 0 ? `Crown shard claimed! ${left} throne${left === 1 ? '' : 's'} remain before the Citadel opens.` : 'All six shards gathered! The Citadel barrier falls.', 'relic');
   if (left === 0) {
     impactFrame(1);
-    if (firstTime('barrier')) await playCutscene(barrierBreakCutscene(heroActor()));
+    if (firstTime('barrier')) {
+      await playCutscene(barrierBreakCutscene(heroActor()));
+      if (firstTime('passant-reveal')) await playCutscene(passantRevealCutscene(heroActor()));
+    }
   }
   save();
   freezeWorld(false);
@@ -957,6 +1076,7 @@ async function finale() {
   const cast = {
     spared: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'spared').map(([id]) => id),
     absorbed: Object.entries(s.bosses).filter(([id, c]) => id !== 'mugnus' && c === 'absorbed').map(([id]) => id),
+    alien: (s.alien ?? 0) >= 4,
   };
   await playCutscene(endingCutscene(heroActor(), kind, cast));
   ui().set({ screen: 'ending' });

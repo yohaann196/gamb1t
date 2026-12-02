@@ -8,7 +8,7 @@ import { GLADIATORS, GUARD_BY_ID } from '../adventure/story';
 import { OUTFITS } from '../data/cosmetics';
 import { treeGeometry, rockGeometry, peakGeometry, reedGeometry, cactusGeometry } from './models';
 import {
-  beacon, buildArena, buildBarrier, buildColosseum, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
+  beacon, buildArena, buildBarrier, buildColosseum, buildPassantWisp, buildUFO, buildChest, buildCitadel, buildDungeonGate, buildLoreStone, buildShrine, buildTent, buildWarrior,
   darkTreeGeometry, grassTuftGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry, setShrineActive, windMaterial,
 } from './adventureModels';
 import { biomeOf, getWorld, GRID, HALF, heightAt, MESH_STEP, REGION_BY_ID, REGIONS, regionAt, slopeAt, START_POS, WATER_LEVEL, WORLD_SIZE, type RegionDef, type WorldEntity } from '../adventure/world';
@@ -451,9 +451,22 @@ export class OpenWorldStage implements Stage {
       let g: THREE.Group | null = null;
       const reg = REGION_BY_ID[e.region];
       switch (e.kind) {
-        case 'shrine':
+        case 'shrine': {
           g = buildShrine(false);
+          const wisp = buildPassantWisp();
+          wisp.position.set(1.8, 1.6, 1.8);
+          wisp.visible = false;
+          g.add(wisp);
           break;
+        }
+        case 'ufo': {
+          g = new THREE.Group();
+          const u = buildUFO(1.3, true);
+          u.position.y = 12;
+          g.add(u);
+          g.userData.fixed = true;
+          break;
+        }
         case 'boss': {
           const L = LEGEND_BY_ID[e.data];
           const piece = e.data === 'mugnus' ? 'k' : e.data === 'tahl' ? 'n' : e.data === 'karpoff' ? 'b' : e.data === 'kasparoth' ? 'q' : e.data === 'fyscher' ? 'r' : e.data === 'nakamora' ? 'n' : 'b';
@@ -608,7 +621,12 @@ export class OpenWorldStage implements Stage {
     for (const e of w.entities) {
       const g = this.landmarks.get(e.id);
       if (!g) continue;
-      if (e.kind === 'shrine') setShrineActive(g, state.shrines.includes(e.id));
+      if (e.kind === 'shrine') {
+        setShrineActive(g, state.shrines.includes(e.id));
+        const wisp = g.getObjectByName('wisp');
+        if (wisp) wisp.visible = state.shrines.includes(e.id);
+      }
+      if (e.kind === 'ufo') g.visible = this.ufoAvailable(e, state);
       if (e.kind === 'chest' || e.kind === 'lore') {
         const done = state.cleared.includes(e.id);
         const b = g.getObjectByName('beacon');
@@ -692,6 +710,35 @@ export class OpenWorldStage implements Stage {
     this.camera.fov = 60;
     this.refresh(state);
     this.teleport(state.hero.x, state.hero.z, state.hero.yaw);
+  }
+
+  /** Is this UFO sighting the one Witty Alien is waiting at? */
+  ufoAvailable(e: WorldEntity, state: AdventureState) {
+    const thrones = Object.keys(state.bosses).length;
+    return thrones >= 1 && (state.alien ?? 0) < 4 && e.data === String(state.alien ?? 0);
+  }
+
+  private companion: THREE.Group | null = null;
+
+  /** Witty Alien's little saucer, following GothamChess around. */
+  private updateCompanion(dt: number, time: number) {
+    const on = (this.state.alien ?? 0) >= 4;
+    if (on && !this.companion) {
+      this.companion = buildUFO(0.28, false);
+      this.companion.position.copy(this.pos).add(new THREE.Vector3(1.5, 3.2, 1.5));
+      this.scene.add(this.companion);
+    }
+    if (!on && this.companion) {
+      this.scene.remove(this.companion);
+      this.companion = null;
+    }
+    if (!this.companion) return;
+    const side = new THREE.Vector3(Math.cos(this.facing), 0, -Math.sin(this.facing)).multiplyScalar(1.4);
+    const back = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(-0.9);
+    const want = this.pos.clone().add(side).add(back).add(new THREE.Vector3(0, 2.9 + Math.sin(time * 2.2) * 0.25, 0));
+    this.companion.position.lerp(want, Math.min(1, dt * 3));
+    this.companion.rotation.y += dt * 1.8;
+    this.companion.rotation.z = Math.sin(time * 1.7) * 0.12;
   }
 
   private heroLook(state: AdventureState) {
@@ -1136,6 +1183,7 @@ export class OpenWorldStage implements Stage {
       this.shake *= Math.pow(0.01, dt);
     }
     this.camera.lookAt(look);
+    this.updateCompanion(dt, time);
     if (this.cine) this.updateCinematic(dt);
     this.sky.position.copy(this.camera.position);
     this.sky.tick(time);
@@ -1276,6 +1324,18 @@ export class OpenWorldStage implements Stage {
           const near = Math.hypot(g.position.x - this.pos.x, g.position.z - this.pos.z) < (e.kind === 'boss' || e.kind === 'colosseum' ? 30 : 8);
           b.visible = (b.userData.on ?? true) && !near;
         }
+        if (e.kind === 'ufo' && g.visible) {
+          const u = g.children[0];
+          u.position.y = 12 + Math.sin(time * 1.3) * 0.6;
+          u.rotation.y = time * 0.6;
+        }
+        if (e.kind === 'shrine') {
+          const wisp = g.getObjectByName('wisp');
+          if (wisp?.visible) {
+            wisp.position.y = 1.6 + Math.sin(time * 2 + e.x) * 0.25;
+            wisp.rotation.y = time * 0.8;
+          }
+        }
         const npc = g.userData.npc as Character | undefined;
         if (npc && g.visible && Math.abs(g.position.x - this.pos.x) + Math.abs(g.position.z - this.pos.z) < 220) {
           npc.update(dt, 0, this.scene);
@@ -1286,7 +1346,7 @@ export class OpenWorldStage implements Stage {
           if (st && !s.bosses[e.data]) st.rotation.y = time * 0.3;
         }
       }
-      const range = e.kind === 'boss' ? 16 : e.kind === 'colosseum' ? 16 : e.kind === 'dungeon' ? 6 : e.kind === 'guard' ? 4.8 : 4.2;
+      const range = e.kind === 'boss' ? 16 : e.kind === 'colosseum' ? 16 : e.kind === 'dungeon' ? 6 : e.kind === 'guard' ? 4.8 : e.kind === 'ufo' ? 9 : 4.2;
       const d = Math.hypot(e.x - this.pos.x, e.z - this.pos.z);
       if (d < range && d < bd && this.isInteractive(e)) {
         bd = d;
@@ -1341,6 +1401,10 @@ export class OpenWorldStage implements Stage {
         return !s.guards?.includes(e.data);
       case 'colosseum':
         return true;
+      case 'ufo': {
+        const g = this.landmarks.get(e.id);
+        return !!g?.visible;
+      }
       default:
         return false;
     }
@@ -1368,6 +1432,8 @@ export class OpenWorldStage implements Stage {
         const gd = GUARD_BY_ID[e.data];
         return gd ? `Challenge ${gd.name}, ${gd.title}` : '';
       }
+      case 'ufo':
+        return e.data === '3' ? 'Step into the tractor beam: board the mothership' : 'Investigate the strange lights';
       case 'colosseum': {
         const r = this.state.arenaRank ?? 0;
         return r >= GLADIATORS.length ? 'Enter the Colosseum (Champion)' : `Enter the Colosseum: face ${GLADIATORS[r].name} (${r + 1}/${GLADIATORS.length})`;

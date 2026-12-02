@@ -4,6 +4,10 @@ import { COSMETICS, isUnlocked, unlockedBetween, BOARD_SKINS, PIECE_SKINS, OUTFI
 import { GLADIATORS, GUARDS, GRUDGES, grudgeLine } from './story';
 import { LEGEND_BY_ID } from '../data/legends';
 import { REGIONS } from './world';
+import { computeQuests, trackedTarget } from './quests';
+import { portraitSVG } from '../cutscene/portrait/portrait';
+import { ALIEN, PASSANT } from './story';
+import { chatBurst } from '../data/chat';
 
 describe('progression', () => {
   it('migrates older saves instead of discarding them', () => {
@@ -57,5 +61,35 @@ describe('progression', () => {
         expect(line.includes('{x}')).toBe(false);
       }
     }
+  });
+
+  it('the quest log covers every activity and tracks targets', () => {
+    const s = newAdventure({ rating: 1000, difficulty: 'knight', seed: 9 });
+    const q = computeQuests(s);
+    const ids = q.map((x) => x.id);
+    for (const id of ['citadel', 'passant', 'alien', 'colosseum', 'wanderers', 'trials', 'relics', 'ladder']) expect(ids).toContain(id);
+    expect(q.filter((x) => x.id.startsWith('throne-')).length).toBe(6);
+    s.tracked = 'throne-tahl';
+    const t = trackedTarget(s)!;
+    expect(t.label).toMatch(/Guard/);
+    s.guards.push('tahl:0', 'tahl:1');
+    expect(trackedTarget(s)!.label).toMatch(/throne/);
+    // the alien quest only points somewhere after the first throne
+    s.tracked = 'alien';
+    expect(trackedTarget(s)).toBeNull();
+    s.bosses.tahl = 'spared';
+    expect(trackedTarget(s)).not.toBeNull();
+  });
+
+  it('special portraits and chat bursts render', () => {
+    for (const spec of [PASSANT.spec, ALIEN.spec])
+      for (const ex of ['neutral', 'smile', 'shout', 'shock', 'smug', 'angry', 'sad', 'grit'] as const) {
+        const svg = portraitSVG(spec, ex, { talk: true });
+        expect(svg.startsWith('<svg')).toBe(true);
+        expect(portraitSVG(spec, ex, { blink: true, glow: '#fff' }).length).toBeGreaterThan(200);
+      }
+    const c = chatBurst('en_passant', 6);
+    expect(c.length).toBeGreaterThanOrEqual(6);
+    expect(c.every((l) => l.includes(':') || l.startsWith('★'))).toBe(true);
   });
 });

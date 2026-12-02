@@ -1445,3 +1445,76 @@ body.cosmetic-font .title-card,
 body.cosmetic-font .phase-banner {
   font-family: var(--cosmetic-font) !important;
 }
+
+/* stream chat + companion quips */
+.stream-chat {
+  position: fixed;
+  right: 18px;
+  top: 120px;
+  width: 300px;
+  background: rgba(14, 10, 24, 0.82);
+  border: 2px solid rgba(145, 70, 255, 0.8);
+  border-radius: 10px;
+  padding: 8px 10px 10px;
+  z-index: 30;
+  pointer-events: none;
+  font: 600 13px Inter, sans-serif;
+  color: #f4efe6;
+  animation: scIn 0.25s ease-out;
+}
+.sc-head { font-weight: 800; font-size: 10.5px; color: #bf94ff; letter-spacing: 1px; margin-bottom: 4px; }
+.sc-line { padding: 2px 0; animation: scLine 0.25s ease-out; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-line.dono { background: rgba(255, 209, 102, 0.15); border-radius: 4px; padding: 3px 5px; white-space: normal; }
+@keyframes scIn { from { opacity: 0; transform: translateX(20px); } }
+@keyframes scLine { from { opacity: 0; transform: translateY(6px); } }
+.quip {
+  position: fixed;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 520px;
+  background: rgba(14, 10, 24, 0.9);
+  border: 2px solid;
+  border-radius: 14px;
+  padding: 8px 14px 8px 8px;
+  z-index: 25;
+  pointer-events: none;
+  animation: scIn 0.3s ease-out;
+}
+.quip-face { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; border: 2px solid; flex: none; background: #1b1224; }
+.quip-name { font: 800 12px Cinzel, serif; letter-spacing: 1px; }
+.quip-text { font: 600 14px Inter, sans-serif; color: #f4efe6; }
+
+/* quest tracker under the compass */
+.quest-tracker {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 700 12.5px Inter, sans-serif;
+  color: #f4efe6;
+  background: rgba(14, 10, 24, 0.7);
+  border-left: 3px solid #ffd166;
+  padding: 4px 12px;
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
+}
+
+/* quests */
+.quests { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; }
+.q-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: rgba(20, 12, 34, 0.7); border: 1px solid #2e2448; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; color: #f4efe6; cursor: pointer; font: 600 14px Inter, sans-serif; }
+.q-row:hover, .q-row.open { border-color: #ffd166; }
+.q-row.done { opacity: 0.55; }
+.q-icon { width: 30px; text-align: center; font: 900 18px "Noto Serif JP", serif; }
+.q-title { flex: 1; }
+.q-prog { font: 800 12px Inter, sans-serif; color: #ffd166; }
+.q-detail { background: rgba(20, 12, 34, 0.6); border: 1px solid #2e2448; border-radius: 12px; padding: 16px 18px; max-height: 68vh; overflow-y: auto; }
+.q-dicon { font: 900 40px "Noto Serif JP", serif; }
+.q-steps { list-style: none; padding: 0; margin: 0 0 14px; }
+.q-steps li { padding: 5px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.08); font-size: 14px; }
+.q-steps li.done { color: #8d86a0; text-decoration: line-through; }

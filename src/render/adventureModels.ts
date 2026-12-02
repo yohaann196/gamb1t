@@ -403,3 +403,93 @@ export function windMaterial(strength = 0.25): THREE.MeshToonMaterial {
   };
   return m;
 }
+
+/** Passant: a translucent glowing pawn spirit that hovers at shrines. */
+export function buildPassantWisp(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'wisp';
+  const body = new THREE.Mesh(
+    pieceGeometry('p'),
+    new THREE.MeshBasicMaterial({ color: '#8ff3ff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  body.scale.setScalar(1.1);
+  body.layers.set(NO_INK_LAYER);
+  g.add(body);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  core.position.y = 0.85;
+  core.layers.set(NO_INK_LAYER);
+  g.add(core);
+  // two dot eyes
+  for (const x of [-0.11, 0.11]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: '#0a3a4a' }));
+    eye.position.set(x, 0.92, 0.27);
+    eye.layers.set(NO_INK_LAYER);
+    g.add(eye);
+  }
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 6, 28), new THREE.MeshBasicMaterial({ color: '#2bd9ff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending }));
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 1.35;
+  halo.layers.set(NO_INK_LAYER);
+  g.add(halo);
+  const light = new THREE.PointLight('#2bd9ff', 12, 9);
+  light.position.y = 1;
+  g.add(light);
+  return g;
+}
+
+/** Witty Alien's flying saucer, with an optional tractor beam. */
+export function buildUFO(scale = 1, beam = true): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'ufo';
+  const hull = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      [new THREE.Vector2(0, -0.35), new THREE.Vector2(1.1, -0.28), new THREE.Vector2(2.4, -0.05), new THREE.Vector2(2.6, 0.05), new THREE.Vector2(2.2, 0.22), new THREE.Vector2(1.0, 0.35), new THREE.Vector2(0, 0.38)],
+      40,
+    ),
+    toon('#b8c4d6', { emissive: '#2a3550', emissiveIntensity: 0.25 }),
+  );
+  hull.castShadow = true;
+  g.add(hull);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.09, 8, 48), toon('#5a6478'));
+  rim.rotation.x = Math.PI / 2;
+  g.add(rim);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshToonMaterial({ color: '#9dff8a', transparent: true, opacity: 0.6, emissive: new THREE.Color('#3aff5a'), emissiveIntensity: 0.4, gradientMap: undefined }),
+  );
+  dome.position.y = 0.3;
+  g.add(dome);
+  // a tiny green pilot in the dome
+  const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10), toon('#7ddc6b'));
+  pilot.position.y = 0.55;
+  g.add(pilot);
+  for (const x of [-0.14, 0.14]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), toon('#0b0b12'));
+    eye.scale.set(1, 1.4, 0.6);
+    eye.position.set(x, 0.62, 0.32);
+    g.add(eye);
+  }
+  // running lights
+  const lights = new THREE.Group();
+  lights.name = 'lights';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ffd166' : '#7dff8a' }));
+    l.position.set(Math.cos(a) * 2.3, -0.02, Math.sin(a) * 2.3);
+    l.layers.set(NO_INK_LAYER);
+    lights.add(l);
+  }
+  g.add(lights);
+  if (beam) {
+    const b = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 3.2, 12, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#9dff8a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    b.position.y = -6.2;
+    b.name = 'beam';
+    b.layers.set(NO_INK_LAYER);
+    g.add(b);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}

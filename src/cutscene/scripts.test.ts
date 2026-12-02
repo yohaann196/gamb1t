@@ -85,5 +85,26 @@ describe('cutscene scripts', () => {
     });
     valid(S.unlockCutscene(hero, [COSMETICS[1], COSMETICS[2]]));
     valid(S.bossIntroCutscene(hero, LEGEND_BY_ID.tahl, 'Forest', false, false, 3));
+    valid(S.passantFirstDeathCutscene(hero, actor('tahl')));
+    valid(S.passantFirstDeathCutscene(hero, null));
+    valid(S.passantReviveCutscene(hero, actor('kasparoth')));
+    valid(S.passantBackstoryCutscene(hero, false));
+    valid(S.passantBackstoryCutscene(hero, true));
+    for (const id of S.BOSS_ORDER) valid(S.passantThroneCutscene(hero, id, 3));
+    valid(S.passantRevealCutscene(hero));
+    valid(S.passantFinaleCutscene(hero));
+    valid(S.passantCameoCutscene(hero));
+    for (let i = 0; i < 3; i++) {
+      valid(S.sightingIntroCutscene(hero, i));
+      valid(S.sightingOutroCutscene(hero, i, true));
+      valid(S.sightingOutroCutscene(hero, i, false));
+    }
+    valid(S.mothershipIntroCutscene(hero));
+    valid(S.mothershipOutroCutscene(hero, true));
+    valid(S.mothershipOutroCutscene(hero, false));
+    for (const k of ['blunder', 'first_capture', 'check_given', 'checked', 'promotion', 'time_pressure', 'taunt'] as const) valid(S.beatCutscene(k, hero, actor('nakamora')));
+    valid(S.colosseumWalkoutCutscene('x', GLADIATORS[0]));
+    valid(S.chestCutscene(hero));
+    valid(S.endingCutscene(hero, 'peacemaker', { spared: ['tahl'], absorbed: [], alien: true }));
   });
 });

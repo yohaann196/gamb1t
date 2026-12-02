@@ -33,6 +33,8 @@ export interface Panel {
 }
 
 interface ShotBase {
+  /** stream chat messages scrolling over the shot ("user: message") */
+  chat?: string[];
   transition?: Transition;
   particles?: Particles;
   /** colour used by particles / aura / slash */

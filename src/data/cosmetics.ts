@@ -27,6 +27,7 @@ export const COSMETICS: Cosmetic[] = [
   { id: 'board-ice', slot: 'board', name: 'Frostglass', desc: 'Carved from Frostfang ice.', rating: 1400, swatch: ['#e0f4ff', '#5fa8d3'] },
   { id: 'board-jade', slot: 'board', name: 'Imperial Jade', desc: 'Polished jade from the eastern courts.', arena: true, swatch: ['#d8f3dc', '#2d6a4f'] },
   { id: 'board-obsidian', slot: 'board', name: 'Obsidian & Ember', desc: 'Forged in the Ember Peaks.', rating: 1800, swatch: ['#5a4a4a', '#1a0f0f'] },
+  { id: 'board-alien', slot: 'board', name: 'Alien Green', desc: 'Straight from the mothership. Faintly glowing. Do not lick.', arena: true, swatch: ['#d8ffd0', '#2f6b3a'] },
   { id: 'board-neon', slot: 'board', name: 'Gotham Neon', desc: 'Streamer setup. Lights on.', rating: 2200, swatch: ['#ff4d6d', '#14142a'] },
   // pieces
   { id: 'pieces-classic', slot: 'pieces', name: 'Staunton', desc: 'Ivory and ebony.', rating: 0, swatch: ['#fdf6e3', '#1b1224'] },
@@ -81,6 +82,7 @@ export const BOARD_SKINS: Record<string, { light: string; dark: string; frame: s
   'board-jade': { light: '#d8f3dc', dark: '#2d6a4f', frame: '#1b4332' },
   'board-obsidian': { light: '#5a4a4a', dark: '#1a0f0f', frame: '#0a0505', emissive: '#3a0a00' },
   'board-neon': { light: '#2a2a4a', dark: '#14142a', frame: '#ff4d6d', emissive: '#ff4d6d' },
+  'board-alien': { light: '#d8ffd0', dark: '#2f6b3a', frame: '#1b2b22', emissive: '#3aff5a' },
 };
 
 /** Piece body colours (white side, black side) for each piece skin. */

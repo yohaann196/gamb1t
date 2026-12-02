@@ -75,8 +75,10 @@ export interface Settings {
   cutscenes: 'all' | 'short' | 'off';
   showCoords: boolean;
   reduceMotion: boolean;
+  /** Gotham's stream chat reacting to funny moments */
+  chat: boolean;
 }
-export const DEFAULT_SETTINGS: Settings = { quality: 'high', clashes: 'all', sensitivity: 1, invertY: false, music: 0.5, sfx: 0.7, ink: true, cutscenes: 'all', showCoords: false, reduceMotion: false };
+export const DEFAULT_SETTINGS: Settings = { quality: 'high', clashes: 'all', sensitivity: 1, invertY: false, music: 0.5, sfx: 0.7, ink: true, cutscenes: 'all', showCoords: false, reduceMotion: false, chat: true };
 
 export function loadSettings(): Settings {
   try {

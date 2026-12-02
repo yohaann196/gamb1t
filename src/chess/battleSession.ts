@@ -27,6 +27,8 @@ export interface MomentEvent {
 
 export type SessionStatus = 'intro' | 'player' | 'thinking' | 'cutscene' | 'over';
 
+export type BeatKind = 'blunder' | 'first_capture' | 'check_given' | 'checked' | 'promotion' | 'time_pressure' | 'taunt';
+
 export interface SessionResult {
   /** from the player's perspective */
   result: 'win' | 'loss' | 'draw';
@@ -104,6 +106,14 @@ export class BattleSession {
   /** once per battle: the enemy is nearly broken and makes a last stand */
   onLastStand: (() => Promise<void>) | null = null;
   private desperationUsed = false;
+  /** short dramatic beats (each at most once per battle, taunts twice) */
+  onBeat: ((kind: BeatKind) => Promise<void> | void) | null = null;
+  private beats = new Set<string>();
+  private async beat(kind: BeatKind, key: string = kind) {
+    if (this.beats.has(key) || !this.onBeat || this.status === 'over') return;
+    this.beats.add(key);
+    await this.onBeat(kind);
+  }
   private lastStandUsed = false;
   onEnd: ((r: SessionResult) => void) | null = null;
   onKi: ((delta: number, why: string) => void) | null = null;
@@ -186,6 +196,7 @@ export class BattleSession {
       last = now;
       if (!this.bank || this.status !== 'player' || this.isPaused()) return;
       this.bank[this.player] = Math.max(0, this.bank[this.player] - dt);
+      if (this.bank[this.player] < 30 && (this.info.clock?.base ?? 0) >= 120) void this.beat('time_pressure');
       if (this.bank[this.player] <= 0) {
         this.stopBank();
         this.finish({ result: 'loss', reason: 'Flagged: your clock ran out' });
@@ -275,6 +286,12 @@ export class BattleSession {
     if (m.captured) this.gainKi(VAL[m.captured] * 4 + 2, 'Capture');
     if (this.chess.inCheck()) this.gainKi(4, 'Check');
     await this.refreshEval();
+    if (!this.chess.isGameOver()) {
+      if (evalBefore !== null && this.evalCp !== null && evalBefore - this.evalCp > 250 && evalBefore > -400) await this.beat('blunder');
+      else if (m.promotion) await this.beat('promotion');
+      else if (m.captured) await this.beat('first_capture');
+      else if (this.chess.inCheck()) await this.beat('check_given');
+    }
     await this.checkMoments(fenBefore, m, evalBefore, this.evalCp, 'player');
     this.tickFrozen(this.player);
     if (this.checkGameOver()) return true;
@@ -517,6 +534,11 @@ export class BattleSession {
     await this.onAnimate?.(m);
     if (m.captured) this.gainKi(2, 'Fury');
     await this.refreshEval();
+    if (!this.chess.isGameOver()) {
+      if (this.chess.inCheck()) await this.beat('checked');
+      else if (this.sanHistory.length >= 20 && this.sanHistory.length < 22) await this.beat('taunt', 'taunt1');
+      else if (this.sanHistory.length >= 50 && this.sanHistory.length < 52) await this.beat('taunt', 'taunt2');
+    }
     await this.checkMoments(fenBefore, m, evalBefore, this.evalCp, 'enemy');
     this.tickFrozen(this.enemy);
     if (this.checkGameOver()) return;

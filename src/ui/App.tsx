@@ -7,6 +7,7 @@ import { Modals } from './Modals';
 import { BattleHUD } from './BattleHUD';
 import { PuzzleHUD } from './PuzzleHUD';
 import { CutsceneOverlay } from './Cutscene';
+import { ChatPanel, QuipBubble } from './Chat';
 import { quitToTitle } from '../app/flow';
 import { HERO } from '../adventure/state';
 import { Portrait } from './Portrait';
@@ -42,6 +43,8 @@ export function App() {
       {screen === 'puzzle' && <PuzzleHUD />}
       {screen === 'ending' && <Ending />}
       <Modals />
+      <ChatPanel />
+      <QuipBubble />
       <CutsceneOverlay />
       <div className="toasts">
         {toasts.map((t) => (

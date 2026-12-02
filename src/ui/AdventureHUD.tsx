@@ -1,3 +1,4 @@
+import { trackedTarget } from '../adventure/quests';
 import { useEffect, useRef, useState } from 'react';
 import { useUI } from './store';
 import { getDungeon, getWorldStage, useElixir } from '../app/flow';
@@ -39,11 +40,11 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       const k = e.key.toLowerCase();
       if (k === 'r') useElixir();
       if (k === 'm' && !dungeon) useUI.getState().openModal({ kind: 'menu', tab: 'map' });
-      if ((k === 'tab' || k === 'i') && !dungeon) {
+      if ((k === 'tab' || k === 'j') && !dungeon) {
         e.preventDefault();
-        useUI.getState().openModal({ kind: 'menu', tab: 'retinue' });
+        useUI.getState().openModal({ kind: 'menu', tab: 'quests' });
       }
-      if (k === 'escape' && !document.pointerLockElement) useUI.getState().openModal({ kind: 'menu', tab: dungeon ? 'settings' : 'map' });
+      if (k === 'escape' && !document.pointerLockElement) useUI.getState().openModal({ kind: 'menu', tab: dungeon ? 'settings' : 'quests' });
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -67,7 +68,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           </div>
           <Bar value={hp} color={hp < 0.3 ? '#ff2d55' : '#ff5d73'} label={`${adv.hero.hp}/${adv.hero.maxHp}`} height={12} />
           <Bar value={adv.hero.ki / 100} color="#7df9ff" label={`Ki ${Math.round(adv.hero.ki)}`} height={8} glow />
-          {!dungeon && <Bar value={stamina / 100} color="#ffd166" height={5} />}
+          {!dungeon && stamina < 99 && <Bar value={stamina / 100} color="#ffd166" height={5} />}
         </div>
       </div>
       <div className="quickbar">
@@ -86,6 +87,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         </div>
       </div>
       {!dungeon && <div ref={compassRef} className="compass" />}
+      {!dungeon && <div id="quest-tracker" className="quest-tracker" style={{ display: 'none' }} />}
       {!dungeon && regionName && <div className="region-name">{regionName}</div>}
       {prompt && !modal && !inCutscene && (
         <div className="prompt">
@@ -93,20 +95,14 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         </div>
       )}
       {!locked && !modal && !useUI.getState().cutscene && (
-        <div className="lockhint">Click to control the camera · Esc for menu</div>
+        <div className="lockhint">Click to look around · Tab: quests · M: map · Esc: menu</div>
       )}
       {card && <TitleCardView />}
-      <div className="controls-hint">
-        {dungeon ? (
-          <>
-            <span className="hint-key">WASD</span> move <span className="hint-key">Space</span> knight leap <span className="hint-key">E</span> interact
-          </>
-        ) : (
-          <>
-            <span className="hint-key">Shift</span> sprint <span className="hint-key">Space</span> jump <span className="hint-key">Q</span> dodge <span className="hint-key">LMB</span> strike <span className="hint-key">M</span> map <span className="hint-key">Tab</span> retinue
-          </>
-        )}
-      </div>
+      {dungeon && (
+        <div className="controls-hint">
+          <span className="hint-key">WASD</span> move <span className="hint-key">Space</span> knight leap <span className="hint-key">E</span> interact
+        </div>
+      )}
     </>
   );
 }
@@ -211,6 +207,34 @@ function drawCompass(el: HTMLDivElement | null, yaw: number, x: number, z: numbe
     ctx.fillText(glyph, px, 34);
     ctx.globalAlpha = 1;
   }
+  // the tracked quest: a bright diamond, plus the tracker text
+  const t = trackedTarget(s);
+  const tracker = document.getElementById('quest-tracker');
+  if (t) {
+    const ang = Math.atan2(t.z - z, t.x - x);
+    let px = toX(ang);
+    const off = px < 8 || px > W - 8;
+    px = Math.max(10, Math.min(W - 10, px));
+    ctx.save();
+    ctx.translate(px, 34);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = t.color;
+    ctx.shadowColor = t.color;
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.restore();
+    if (off) {
+      ctx.fillStyle = t.color;
+      ctx.font = '700 12px Inter, sans-serif';
+      ctx.fillText(px < W / 2 ? '◀' : '▶', px < W / 2 ? px + 16 : px - 16, 38);
+    }
+    if (tracker) {
+      tracker.style.display = 'block';
+      tracker.style.borderColor = t.color;
+      const txt = `◆ ${t.title === t.label ? t.title : `${t.title}: ${t.label}`} · ${Math.round(Math.hypot(t.x - x, t.z - z))}m`;
+      if (tracker.textContent !== txt) tracker.textContent = txt;
+    }
+  } else if (tracker) tracker.style.display = 'none';
   void REGION_BY_ID;
 }
 

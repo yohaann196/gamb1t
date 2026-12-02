@@ -308,3 +308,115 @@ export function grudgeLine(survivor: string, fallen: string, choice: 'spared' | 
   if (r && choice === 'absorbed') return r;
   return (GRUDGES[survivor]?.[choice] ?? '{x} has fallen.').replaceAll('{x}', fallenName);
 }
+
+// ------------------------------------------------------------------ Passant, the spirit of en passant
+
+/** The reviver: the ghost of the rule the Seven outlawed. */
+export const PASSANT = {
+  name: 'Passant',
+  title: 'Spirit of En Passant',
+  color: '#2bd9ff',
+  spec: { kind: 'spirit', skin: '#8ff3ff', hair: '#8ff3ff', hairStyle: 'short', eyes: '#2bd9ff', eyeShape: 'round', accessory: 'none', outfit: '#2bd9ff', trim: '#ffffff', age: 'young' } as PortraitSpec,
+  firstDeath: [
+    'Holy hell.',
+    'You died. Google how to not die.',
+    "Okay, okay, I'm dragging you back. New response just dropped: resurrection.",
+  ],
+  intro: "Name's Passant. The spirit of en passant. You know, the rule everyone thinks is fake? Yeah. The Seven made it fake. Literally. Outlawed it.",
+  backstory: 'When the Seven split the Crown, they burned the rulebook and wrote their own. Castling: kept. Promotion: kept. En passant: "too confusing for peasants." Banned. And just like that, I became a myth.',
+  heroReply: "So you're the reason my chat spams 'holy hell' every single game.",
+  comeback: 'I AM the holy hell. Now go. Every throne you break gives me a little more of myself back.',
+  deaths: [
+    'Holy hell. Again?',
+    "Actual zombie. That's you. You're the zombie.",
+    "Call the exorcist. Wait, don't, I'm the one doing the reviving.",
+    'You hung your king. Google en passant. Then google "how to defend".',
+    'Back you go. That one cost you some gold, by the way. Spirits have fees.',
+  ],
+  /** said at the next shrine after a throne falls */
+  thrones: {
+    nakamora: "The Shogun is down! I can feel my e-file again. Do you know how long I've been stuck on one file?",
+    tahl: "Tahl's forest is lifting. I remember now... he always loved me. The only legend who ever used me to sacrifice something.",
+    fyscher: 'Fyscher is beaten. He knew every rule ever written, you know. Even me. Especially me. He just never trusted anyone enough to say so.',
+    kasparoth: "The Beast is gone and I'm glowing. Like, actually glowing. Is that normal? Don't answer that.",
+    karpoff: "Karpoff's coils are loose. I can move two squares again! And capture things that moved two squares! Wait, that's my whole job.",
+    anandar: 'The Tiger fell. Five crowns in his treasury, and not one of them had my rule written in it. Now one does.',
+  } as Record<string, string>,
+  reveal: 'The Crown of Sixty-Four had sixty-four squares... and one secret. A sixty-fifth move, hidden inside every pawn. Me. The Seven sealed the Citadel with the one rule they banned. Only en passant can open it.',
+  finaleMugnus: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.',
+  finalePassant: 'NEW RESPONSE JUST DROPPED!',
+  epilogue: 'En passant is legal again. Every child who learns chess still asks "wait, that\'s a rule?" And somewhere, a little ghost pawn laughs.',
+};
+
+// ------------------------------------------------------------------ Witty Alien
+
+export const ALIEN = {
+  name: 'Witty Alien',
+  title: 'Visitor from the Ninth Dimension',
+  color: '#7ddc6b',
+  spec: { kind: 'alien', skin: '#7ddc6b', hair: '#7ddc6b', hairStyle: 'short', eyes: '#0b0b12', eyeShape: 'round', accessory: 'none', outfit: '#2b2d42', trim: '#7ddc6b', age: 'adult' } as PortraitSpec,
+};
+
+export interface Sighting {
+  title: string;
+  twist: string;
+  intro: string;
+  reply: string;
+  win: string;
+  loss: string;
+}
+
+/** Three close encounters, then the mothership. */
+export const SIGHTINGS: Sighting[] = [
+  {
+    title: 'Close Encounter of the First Kind',
+    twist: 'Alien setup: the back ranks are scrambled (Chess960).',
+    intro: "Greetings, Earth streamer. I have studied your planet's chess. Mostly your thumbnails. Tell me, why is everyone's mouth always open in them?",
+    reply: '...Witty? Is that you? Why are you green?',
+    win: 'Fascinating. Your species is more dangerous than the simulations predicted. I must recalibrate. And recolour.',
+    loss: 'Beep boop. That is alien for "too easy". Come back when your mouth is closed.',
+  },
+  {
+    title: 'Close Encounter of the Second Kind',
+    twist: 'Alien interference: your techniques are jammed for this game.',
+    intro: 'On my planet we play on a nine-dimensional board. This little eight-by-eight? Adorable. I have jammed your techniques. Just to see what you are without them.',
+    reply: "Without them? I'm a guy who's been playing since he was a kid. Let's go.",
+    win: 'Impressive. Even without your little tricks. I am beginning to like you, human.',
+    loss: 'As predicted: without techniques, you are mostly hair and enthusiasm.',
+  },
+  {
+    title: 'Close Encounter of the Third Kind',
+    twist: 'Abduction: both of your knights were taken for study.',
+    intro: 'I abducted your knights. For science. They will be returned. Probably. They seemed to enjoy being probed... for tactics.',
+    reply: 'You took my KNIGHTS? Those are my favourite pieces!',
+    win: 'You win again. Meet me in the sky, human. Bring your best opening. And a jacket. It is cold up there.',
+    loss: 'Your knights say hi. They are very happy on my ship. They have a little hay bed.',
+  },
+];
+
+export const MOTHERSHIP = {
+  title: 'The Mothership',
+  intro: 'This is it, Gotham. The mothership. If you win, I join your quest. If I win, I take your king to my planet as a souvenir. It will go on my shelf. Next to the other kings.',
+  reply: "Other kings? ...How many kings do you have up there?",
+  alienAnswer: 'Several. Do not ask questions you do not want answered.',
+  win: "Okay. Okay. You are officially the strongest human I have ever met. Mostly because I have met three. Let's go dethrone some legends. I will provide air support. And commentary.",
+  loss: 'Your king looks lovely on my shelf. Try again, I will return it. Eventually.',
+};
+
+/** Alien rule-bending phases for the mothership battle. */
+export const MOTHERSHIP_PHASES = [
+  { name: 'Tractor Beam', atMaterial: 0.8, effects: [{ kind: 'freeze', count: 2, turns: 3 }], line: 'Activating tractor beam! Two of your pieces are now... temporarily mine.', sky: 'night' },
+  { name: 'Warp Drive', atMaterial: 0.55, effects: [{ kind: 'fury', moves: 1 }], line: 'Warp drive engaged! I move faster than your light. And your thinking.' },
+  { name: 'Cloaking Field', atMaterial: 0.35, effects: [{ kind: 'darkness' }], line: 'Cloaking field! You cannot defeat what you cannot see. Beep boop.' },
+] as const;
+
+/** Things Witty Alien says while following you around. */
+export const ALIEN_QUIPS: Record<string, string[]> = {
+  realm: ['Ooh, new biome. My scanners say: vibes.', 'This place smells like a Sicilian Najdorf. Do not ask how I know.', 'Scanning... scanning... yes. Many trees. Very Earth.'],
+  boss: ['Boss detected. Threat level: Grandmaster. Your threat level: content.', 'If you lose this one, I am beaming up and pretending I do not know you.'],
+  guard: ['Two guards. Classic. Try not to hang your queen this time.', 'Guards! On my planet, guards are just very tall pawns.'],
+  chest: ['Loot! Can I keep the box?', 'Is it treasure? Is it a relic? Is it a smaller box? I love Earth.'],
+  death: ['I did not see that. I was looking at a cloud. A very interesting cloud.', 'Your ghost friend is very glowy. I would like to study him.'],
+  win: ['W. That is what your chat says, yes? W.', 'Excellent. I am adding this to my documentary.'],
+  idle: ['Did you know on my planet the knight moves in a straight line? Boring planet.', 'I have been to 400 planets and you are the only species that invented the Bongcloud. Respect.', 'Should I abduct a merchant? For discounts?'],
+};

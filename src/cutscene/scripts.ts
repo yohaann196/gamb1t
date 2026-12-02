@@ -5,7 +5,8 @@ import type { Relic } from '../data/relics';
 import type { MomentId } from '../chess/detectors';
 import type { PieceType } from '../core/types';
 import { Rng } from '../core/rng';
-import { GRUDGES, grudgeLine, MOTIVE, type Gladiator, type Guard } from '../adventure/story';
+import { ALIEN, GRUDGES, grudgeLine, MOTHERSHIP, MOTIVE, PASSANT, SIGHTINGS, type Gladiator, type Guard } from '../adventure/story';
+import { chatBurst } from '../data/chat';
 import type { Cosmetic } from '../data/cosmetics';
 
 /**
@@ -402,7 +403,8 @@ export function realmEntryCutscene(hero: Actor, regionId: string, bossId: string
     id: `realm-${regionId}`,
     accent: boss.color,
     shots: [
-      { type: 'scene', bg: st.bg, title: REALM_TITLE[regionId] ?? regionId.toUpperCase(), caption: `${chapter} · ${blurb}`, duration: 3.4, particles: st.particles, tint: st.tint, transition: 'iris' },
+      { type: 'world', focus: bossId, move: 'orbit', duration: 2.8, text: undefined, transition: 'iris' },
+      { type: 'scene', bg: st.bg, title: REALM_TITLE[regionId] ?? regionId.toUpperCase(), caption: `${chapter} · ${blurb}`, duration: 3.4, particles: st.particles, tint: st.tint, transition: 'ink' },
       { type: 'silhouette', actor: a2(boss, 'smirk'), text: boss.name.toUpperCase(), sub: LEGEND_BY_ID[bossId].title, duration: 2.4, transition: 'ink' },
       say(boss, 'smirk', st.entry, { crop: 'eyes', glow: boss.color, bg: st.bg, move: 'drift', duration: 2.8, particles: st.particles, tint: st.tint, transition: 'wipe' }),
       say(hero, 'determined', st.heroEntry, { bg: st.bg, move: 'push', duration: 2.6, particles: st.particles, tint: st.tint }),
@@ -418,6 +420,7 @@ export function barrierBreakCutscene(hero: Actor): CutsceneScript {
     id: 'barrier',
     accent: '#ffd166',
     shots: [
+      { type: 'world', focus: 'mugnus', move: 'rise', duration: 3, text: 'The barrier around the Citadel shudders...', transition: 'iris' },
       { type: 'lineup', actors: six, title: 'SIX THRONES HAVE FALLEN', caption: 'The six shards burn in your hands, calling to the seventh.', duration: 3.4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
       say(hero, 'determined', 'Six down. One to go.', { aura: hero.color, glow: '#ffd166', shake: 8, duration: 2, particles: 'embers', tint: '#ffd166' }),
       { type: 'shout', text: '開門', sub: 'THE CITADEL BARRIER FALLS', bg: 'throne', duration: 2, particles: 'shards', tint: '#ffd166', transition: 'shatter' },
@@ -648,7 +651,7 @@ export function heroDefeatCutscene(hero: Actor, foe: Actor | null): CutsceneScri
   shots.push(
     say(hero, 'grit', undefined, { crop: 'eyes', bg: 'storm', move: 'push', duration: 1.4, particles: 'rain', transition: 'ink' }),
     { type: 'flashback', text: '"Get up. Every legend on those thrones lost a thousand games before they won one."', actor: a2(hero, 'determined'), duration: 3.2, transition: 'ink' },
-    { type: 'scene', bg: 'sunset', title: 'You awaken at the shrine.', caption: 'The light of Caissa mends your wounds. The board is waiting.', duration: 2.8, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+    { type: 'scene', bg: 'sunset', title: 'You awaken at the shrine.', caption: 'A ghost pawn hums beside you. The board is waiting.', duration: 2.8, particles: 'motes', tint: '#ffd166', transition: 'iris' },
   );
   return { id: 'defeat', accent: '#c1121f', shots };
 }
@@ -656,6 +659,8 @@ export function heroDefeatCutscene(hero: Actor, foe: Actor | null): CutsceneScri
 export interface EndingCast {
   spared: string[];
   absorbed: string[];
+  /** Witty Alien joined the party */
+  alien?: boolean;
 }
 
 export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'champion', cast: EndingCast = { spared: [], absorbed: [] }): CutsceneScript {
@@ -679,6 +684,8 @@ export function endingCutscene(hero: Actor, kind: 'peacemaker' | 'devourer' | 'c
     shots.push({ type: 'lineup', actors: cast.absorbed.map((id) => L2(id, 'neutral')), silhouette: true, title: 'THOSE YOU CONSUMED', caption: 'Their power is yours. Their thrones stand empty.', duration: 3.6, particles: 'ash', transition: 'ink' });
     for (const id of cast.absorbed.slice(0, 2)) if (BOSS_STORY[id]?.epiAbsorbed) shots.push({ type: 'flashback', text: BOSS_STORY[id].epiAbsorbed, actor: L2(id, 'sad'), duration: 3.2, transition: 'ink' });
   }
+  shots.push({ type: 'flashback', text: PASSANT.epilogue, actor: { portrait: PASSANT.spec, name: PASSANT.name, color: PASSANT.color, expr: 'smile' }, duration: 4.2, transition: 'ink' });
+  if (cast.alien) shots.push(say({ name: ALIEN.name, portrait: ALIEN.spec, color: ALIEN.color }, 'smile', 'Documentary complete. Title: "The Human Who Dethroned Everyone." Rated five stars on my planet. Which is the only planet that matters.', { bg: 'sky', aura: ALIEN.color, duration: 4, particles: 'sparkles', tint: ALIEN.color }));
   shots.push({ type: 'lineup', actors: ['capablanqua', 'morphey', 'polgara', 'alekhin', 'yifang'].map((id) => L2(id, 'smile')), title: 'AND THE WANDERERS OF THE BOARD', caption: 'Who still challenge every traveller to one more game.', duration: 3.4, particles: 'sparkles', transition: 'wipe' });
   shots.push(
     say(hero, kind === 'devourer' ? 'smug' : 'smile', 'Ladies and gentlemen... thank you for watching. Seven legends. Seven thrones. And one very, very long stream.', { bg: kind === 'devourer' ? 'blood' : 'sunset', move: 'pull', duration: 4, particles: kind === 'devourer' ? 'embers' : 'petals', transition: 'wipe' }),
@@ -823,7 +830,7 @@ export function shrineCutscene(hero: Actor, first: boolean, realm: string): Cuts
     id: 'shrine-first',
     accent: '#ffd166',
     shots: [
-      { type: 'scene', bg: 'sunset', title: 'A SHRINE OF CAISSA', caption: 'The goddess of the board keeps a light burning for every challenger.', piece: 'q', pieceColor: 'w', duration: 3.4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+      { type: 'scene', bg: 'sunset', title: 'A SHRINE OF PASSANT', caption: 'Once lit for Caïssa, goddess of chess. Now haunted by a very smug ghost pawn.', piece: 'p', pieceColor: 'w', duration: 3.4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
       { type: 'flashback', text: 'Rest here, and your wounds will mend. Pray here, and your troops will train. Return here, if you fall.', duration: 3.6, transition: 'ink' },
       say(hero, 'smile', 'A save point. Chat, we love a save point.', { bg: 'gold', move: 'drift', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
     ],
@@ -1037,6 +1044,239 @@ export function unlockCutscene(hero: Actor, items: Cosmetic[]): CutsceneScript {
     shots: [
       { type: 'panels', layout: 'split', duration: 1.8, panels: [{ relicColor: it.swatch[0], bg: 'sparkle', caption: items.length > 1 ? `${items.length} new rewards` : 'New reward' }, { portrait: hero.portrait, expr: 'smile', crop: 'face', bg: 'gold', flip: true, text: 'Ooh. Shiny.', speaker: nm(hero) }] },
       { type: 'title', text: it.name.toUpperCase(), sub: items.length > 1 ? `${it.desc} (+${items.length - 1} more in your Collection)` : it.desc, color: it.swatch[0], bg: 'sparkle', duration: 2.2, particles: 'sparkles', tint: it.swatch[0] },
+    ],
+  };
+}
+
+// ================================================================== Passant, the spirit of en passant
+
+const passantActor: Actor = { name: PASSANT.name, portrait: PASSANT.spec, color: PASSANT.color };
+const alienActor: Actor = { name: ALIEN.name, portrait: ALIEN.spec, color: ALIEN.color };
+const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+
+/** The very first time you fall: Passant drags you back and introduces himself. */
+export function passantFirstDeathCutscene(hero: Actor, foe: Actor | null): CutsceneScript {
+  const P = passantActor;
+  const shots: Shot[] = [
+    { type: 'impact', text: '敗北', sub: 'YOU HAVE FALLEN', duration: 1.2 },
+  ];
+  if (foe) shots.push(say(foe, 'smug', foe.lines?.win?.[0] ?? 'Is that all?', { bg: 'blood', move: 'pull', duration: 2.2, particles: 'ash', transition: 'cut' }));
+  shots.push(
+    { type: 'scene', bg: 'void', title: '...', caption: 'Darkness. Then, somewhere in it, a tiny voice.', duration: 2.6, particles: 'motes', tint: P.color, transition: 'ink' },
+    say(P, 'shock', PASSANT.firstDeath[0], { bg: 'void', glow: undefined, move: 'push', duration: 1.8, particles: 'motes', tint: P.color, chat: chatBurst('death', 5) }),
+    say(P, 'smug', PASSANT.firstDeath[1], { bg: 'void', move: 'drift', duration: 2.4, particles: 'motes', tint: P.color }),
+    say(hero, 'shock', 'Is that... a pawn? A GHOST pawn?', { crop: 'face', bg: 'storm', duration: 2.2, transition: 'slide' }),
+    talk(P, 'angry', 'Spirit. SPIRIT. Show some respect.', 'right', hero, 'shock', 'void'),
+    talk(P, 'smile', PASSANT.intro, 'right', hero, 'neutral', 'void'),
+    say(P, 'shout', PASSANT.firstDeath[2], { aura: P.color, bg: 'aura', move: 'pull', shake: 8, duration: 2.6, particles: 'sparkles', tint: P.color, chat: chatBurst('revive', 6) }),
+    { type: 'shout', text: 'HOLY HELL', sub: 'PASSANT, SPIRIT OF EN PASSANT, BRINGS YOU BACK', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: P.color, transition: 'flash' },
+    { type: 'scene', bg: 'sunset', title: 'You awaken at the shrine.', caption: 'A ghost pawn hums smugly beside you.', duration: 2.6, particles: 'motes', tint: P.color, transition: 'iris' },
+  );
+  return { id: 'passant-first', accent: P.color, shots };
+}
+
+/** Every later death: a quick revive with a Passant quip and chat clowning. */
+export function passantReviveCutscene(hero: Actor, foe: Actor | null): CutsceneScript {
+  const P = passantActor;
+  const shots: Shot[] = [{ type: 'impact', text: '敗北', sub: 'YOU HAVE FALLEN', duration: 1, chat: chatBurst('death', 6) }];
+  if (foe) shots.push(say(foe, 'smug', foe.lines?.win?.[1] ?? foe.lines?.win?.[0] ?? 'Pathetic.', { bg: 'blood', move: 'pull', duration: 2, transition: 'cut' }));
+  shots.push(
+    say(P, rnd(['smug', 'smirk', 'shock'] as Expression[]), rnd(PASSANT.deaths), { bg: 'void', move: 'push', duration: 2.4, particles: 'motes', tint: P.color, transition: 'ink', chat: chatBurst('revive', 5) }),
+    { type: 'scene', bg: 'sunset', title: 'Back at the shrine.', caption: 'Passant dusts you off. Spirits have fees: you dropped some gold.', duration: 2, particles: 'motes', tint: P.color, transition: 'iris' },
+  );
+  return { id: 'passant-revive', accent: P.color, shots };
+}
+
+/** First rest at a shrine after meeting him: how en passant was banned. */
+export function passantBackstoryCutscene(hero: Actor, met = true): CutsceneScript {
+  const P = passantActor;
+  const meet: Shot[] = met
+    ? []
+    : [
+        say(P, 'smug', 'Holy hell, a visitor! Do not be alarmed. I am a ghost. A pawn ghost. A ghost pawn.', { bg: 'aura', aura: P.color, move: 'push', duration: 3, particles: 'motes', tint: P.color }),
+        talk(P, 'smile', PASSANT.intro, 'right', hero, 'shock', 'void'),
+      ];
+  return {
+    id: 'passant-backstory',
+    accent: P.color,
+    shots: [
+      { type: 'scene', bg: 'sunset', title: 'SHRINE OF PASSANT', caption: 'The ghost pawn settles on the stone like it owns the place. It does.', duration: 2.6, particles: 'motes', tint: P.color, transition: 'iris' },
+      ...meet,
+      { type: 'flashback', text: PASSANT.backstory, actor: a2(P, 'sad'), duration: 5.2, transition: 'ink' },
+      { type: 'flashback', text: 'Every board in the realm was re-carved. My little diagonal step was scraped out of every rulebook. Children stopped believing in me.', piece: 'p', duration: 4, transition: 'ink' },
+      talk(hero, 'smirk', PASSANT.heroReply, 'left', P, 'smug', 'tone'),
+      talk(P, 'shout', PASSANT.comeback, 'right', hero, 'smile', 'aura'),
+      { type: 'shout', text: 'e.p.', sub: 'PASSANT JOINS YOUR QUEST', actor: a2(P, 'smile'), bg: 'aura', duration: 1.8, particles: 'sparkles', tint: P.color },
+    ],
+  };
+}
+
+/** At the next shrine after a throne falls, Passant takes back a piece of himself. */
+export function passantThroneCutscene(hero: Actor, bossId: string, count: number): CutsceneScript {
+  const P = passantActor;
+  const line = PASSANT.thrones[bossId] ?? 'Another throne down. I can feel the rule coming back.';
+  return {
+    id: `passant-${bossId}`,
+    accent: P.color,
+    shots: [
+      { type: 'world', focus: '__shrine__', move: 'orbit', duration: 2.2, text: undefined, transition: 'iris' },
+      say(P, 'smile', line, { bg: 'aura', aura: P.color, move: 'push', duration: 3, particles: 'sparkles', tint: P.color }),
+      say(hero, 'smile', rnd(['One down at a time, buddy.', "You're glowing again. That's new.", 'Holy hell indeed.']), { bg: 'gold', duration: 2, transition: 'slide' }),
+      { type: 'shout', text: `${count}/7`, sub: 'PASSANT GROWS STRONGER', actor: a2(P, 'shout'), bg: 'aura', duration: 1.6, particles: 'shards', tint: P.color },
+    ],
+  };
+}
+
+/** After the barrier breaks: the sixty-fifth move. */
+export function passantRevealCutscene(hero: Actor): CutsceneScript {
+  const P = passantActor;
+  return {
+    id: 'passant-reveal',
+    accent: P.color,
+    shots: [
+      { type: 'flashback', text: 'The Crown of Sixty-Four, whole, long ago. Look closely at the pawns carved around its rim.', piece: 'k', duration: 3.4, transition: 'ink' },
+      say(P, 'determined', PASSANT.reveal, { bg: 'throne', aura: P.color, glow: '#ffffff', move: 'push', duration: 4.4, particles: 'motes', tint: P.color }),
+      say(hero, 'shock', "Wait. YOU'RE the key to the Citadel? The meme is the key?", { bg: 'tone', duration: 2.4, transition: 'slide' }),
+      say(P, 'smug', 'The meme was always the key. Google en passant.', { bg: 'aura', duration: 2.2, chat: chatBurst('en_passant', 6) }),
+      { type: 'shout', text: '第六十五手', sub: 'THE SIXTY-FIFTH MOVE', actor: a2(P, 'shout'), bg: 'throne', duration: 2.2, particles: 'shards', tint: P.color, transition: 'shatter' },
+    ],
+  };
+}
+
+/** Mugnus outlaws en passant one last time; Passant breaks the rule open. */
+export function passantFinaleCutscene(hero: Actor): CutsceneScript {
+  const P = passantActor;
+  const M = legendAct('mugnus');
+  return {
+    id: 'passant-finale',
+    accent: P.color,
+    shots: [
+      say(M, 'angry', PASSANT.finaleMugnus, { bg: 'throne', aura: M.color, move: 'pull', shake: 8, duration: 3, particles: 'motes', tint: '#9ad1ff' }),
+      say(P, 'shout', PASSANT.finalePassant, { bg: 'aura', aura: P.color, glow: '#ffffff', move: 'push', shake: 14, duration: 2.4, particles: 'shards', tint: P.color, transition: 'flash', chat: chatBurst('en_passant', 8) }),
+      { type: 'shout', text: 'HOLY HELL', sub: 'EN PASSANT IS LEGAL AGAIN · +50 KI', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: P.color },
+      say(M, 'shock', '...What. What is that. Who let the PAWN in?', { crop: 'face', bg: 'void', duration: 2.2, transition: 'cut' }),
+    ],
+  };
+}
+
+/** Whenever you actually play en passant. */
+export function passantCameoCutscene(hero: Actor): CutsceneScript {
+  const P = passantActor;
+  return {
+    id: 'passant-cameo',
+    accent: P.color,
+    shots: [
+      { type: 'shout', text: 'HOLY HELL', sub: 'EN PASSANT', actor: a2(P, 'shout'), bg: 'aura', duration: 1.8, particles: 'sparkles', tint: P.color, chat: chatBurst('en_passant', 7) },
+      say(P, rnd(['smile', 'smug'] as Expression[]), rnd(['Google en passant.', 'New response just dropped.', 'You called? I came.', 'THAT is my move. My ONE move.']), { bg: 'aura', aura: P.color, duration: 2, particles: 'motes', tint: P.color }),
+    ],
+  };
+}
+
+// ================================================================== Witty Alien
+
+export function sightingIntroCutscene(hero: Actor, i: number): CutsceneScript {
+  const S = SIGHTINGS[i];
+  const A = alienActor;
+  const shots: Shot[] = [
+    { type: 'scene', bg: 'storm', title: S.title.toUpperCase(), caption: S.twist, duration: 2.6, particles: 'sparkles', tint: A.color, transition: 'iris', chat: i === 0 ? chatBurst('alien', 6) : undefined },
+  ];
+  if (i === 0) shots.push({ type: 'silhouette', actor: a2(A, 'smirk'), text: 'WITTY ALIEN', sub: ALIEN.title, duration: 2.4 });
+  shots.push(
+    say(A, 'smirk', S.intro, { bg: 'void', aura: A.color, move: 'pull', duration: 3.4, particles: 'motes', tint: A.color, transition: 'wipe' }),
+    say(hero, 'shock', S.reply, { bg: 'tone', duration: 2.2, transition: 'slide' }),
+    { type: 'clash', left: a2(hero, 'shout'), right: a2(A, 'shout'), text: '遭遇', duration: 1.7 },
+    { type: 'board', mode: 'orbit', duration: 1.2, caption: S.twist },
+  );
+  return { id: `ufo-${i}`, accent: A.color, shots };
+}
+
+export function sightingOutroCutscene(hero: Actor, i: number, won: boolean): CutsceneScript {
+  const S = SIGHTINGS[i];
+  const A = alienActor;
+  return {
+    id: 'ufo-out',
+    accent: A.color,
+    shots: won
+      ? [
+          { type: 'slash', text: '勝利', sub: 'THE ALIEN RETREATS', duration: 1.4 },
+          say(A, 'smile', S.win, { bg: 'void', aura: A.color, move: 'pull', duration: 3, particles: 'sparkles', tint: A.color, transition: 'ink', chat: chatBurst('alien', 5) }),
+          { type: 'scene', bg: 'storm', title: 'THE SAUCER VANISHES', caption: i === 2 ? 'A tractor beam lights the sky above the Citadel road. The mothership is waiting.' : 'Strange lights flicker somewhere far away...', duration: 2.6, particles: 'motes', tint: A.color, transition: 'iris' },
+        ]
+      : [{ type: 'impact', text: '敗北', sub: 'ABDUCTED... YOUR DIGNITY', duration: 1 }, say(A, 'smug', S.loss, { bg: 'void', duration: 2.4, transition: 'cut', chat: chatBurst('loss', 5) })],
+  };
+}
+
+export function mothershipIntroCutscene(hero: Actor): CutsceneScript {
+  const A = alienActor;
+  return {
+    id: 'mothership',
+    accent: A.color,
+    shots: [
+      { type: 'scene', bg: 'storm', title: 'THE MOTHERSHIP', caption: 'A chessboard hangs in the clouds beneath an enormous saucer.', piece: 'k', pieceColor: 'b', duration: 3, particles: 'sparkles', tint: A.color, transition: 'iris' },
+      say(A, 'smug', MOTHERSHIP.intro, { bg: 'void', aura: A.color, move: 'pull', duration: 3.6, particles: 'motes', tint: A.color }),
+      talk(hero, 'shock', MOTHERSHIP.reply, 'left', A, 'smug', 'tone'),
+      talk(A, 'smirk', MOTHERSHIP.alienAnswer, 'right', hero, 'shock', 'void'),
+      { type: 'clash', left: a2(hero, 'shout'), right: a2(A, 'shout'), text: '宇宙戦', duration: 1.9 },
+      { type: 'board', mode: 'orbit', duration: 1.6, caption: 'Chess above the clouds' },
+    ],
+  };
+}
+
+export function mothershipOutroCutscene(hero: Actor, won: boolean): CutsceneScript {
+  const A = alienActor;
+  if (!won) return { id: 'mothership-out', accent: A.color, shots: [{ type: 'impact', text: '敗北', sub: 'YOUR KING IS ON A SHELF NOW', duration: 1.1 }, say(A, 'smug', MOTHERSHIP.loss, { bg: 'void', duration: 2.6, chat: chatBurst('loss', 5) })] };
+  return {
+    id: 'mothership-out',
+    accent: A.color,
+    shots: [
+      { type: 'slash', text: '撃墜', sub: 'MOTHERSHIP DOWN', duration: 1.6 },
+      say(A, 'smile', MOTHERSHIP.win, { bg: 'void', aura: A.color, move: 'pull', duration: 4, particles: 'sparkles', tint: A.color, chat: chatBurst('alien', 7) }),
+      { type: 'lineup', actors: [a2(hero, 'smile'), a2(A, 'smile'), a2(passantActor, 'smile')], title: 'THE PARTY GROWS', caption: 'A streamer, a ghost pawn and an alien walk into a chess war...', duration: 3.4, particles: 'sparkles', transition: 'iris' },
+      { type: 'shout', text: '仲間', sub: 'WITTY ALIEN JOINS YOU', actor: a2(A, 'shout'), bg: 'gold', duration: 2, particles: 'shards', tint: A.color },
+    ],
+  };
+}
+
+// ================================================================== battle beats
+
+/** Short in-battle beats: blunders, checks, first blood, promotion, time pressure, taunts. */
+export function beatCutscene(kind: 'blunder' | 'first_capture' | 'check_given' | 'checked' | 'promotion' | 'time_pressure' | 'taunt', hero: Actor, foe: Actor): CutsceneScript {
+  const taunt = foe.lines?.taunt?.length ? rnd(foe.lines.taunt) : rnd(['Is that your plan? Really?', 'You are running out of moves.', 'I have seen beginners defend better.']);
+  const by: Record<typeof kind, Shot[]> = {
+    blunder: [
+      { type: 'impact', text: '??', sub: 'BLUNDER', duration: 0.9, chat: chatBurst('blunder', 6) },
+      say(foe, 'smug', rnd(['Thank you. Truly. Thank you.', 'Did you mean to do that?', 'And there it is.', "I'll take that."]), { bg: 'blood', move: 'pull', duration: 1.9, transition: 'cut' }),
+      say(hero, 'shock', undefined, { crop: 'eyes', bg: 'storm', duration: 0.9, shake: 6, transition: 'cut' }),
+    ],
+    first_capture: [{ type: 'shout', text: '初撃', sub: 'FIRST BLOOD', actor: a2(hero, 'shout'), bg: 'speed', duration: 1.3, particles: 'shards', tint: hero.color }],
+    check_given: [{ type: 'impact', text: '王手', sub: 'CHECK!', duration: 0.9, chat: chatBurst('check', 3) }],
+    checked: [say(hero, 'grit', undefined, { crop: 'eyes', bg: 'blood', duration: 0.8, shake: 8 }), { type: 'impact', text: '王手', sub: 'YOUR KING IS IN CHECK', duration: 0.8 }],
+    promotion: [{ type: 'shout', text: '昇格', sub: 'PROMOTION! A PAWN BECOMES A QUEEN', actor: a2(hero, 'shout'), bg: 'gold', duration: 1.6, particles: 'sparkles', tint: '#ffd166', chat: chatBurst('promotion', 4) }],
+    time_pressure: [
+      say(hero, 'grit', 'Clock. Clock. CLOCK.', { crop: 'face', bg: 'blood', move: 'push', shake: 6, duration: 1.4 }),
+      { type: 'shout', text: '秒読み', sub: 'TIME PRESSURE · UNDER 30 SECONDS', bg: 'blood', duration: 1.3, particles: 'ash', chat: chatBurst('flag_loss', 4) },
+    ],
+    taunt: [say(foe, 'smirk', taunt, { bg: 'speed', aura: foe.color, move: 'pull', duration: 2, transition: 'cut' })],
+  };
+  return { id: `beat-${kind}`, accent: foe.color, shots: by[kind] };
+}
+
+/** The Colosseum walkout before each bout. */
+export function colosseumWalkoutCutscene(entityId: string, g: Gladiator): CutsceneScript {
+  return {
+    id: 'walkout',
+    accent: '#ffd166',
+    shots: [{ type: 'world', focus: entityId, move: 'orbit', duration: 2.6, text: `Ladies and gentlemen... in the far corner... ${g.name}, ${g.title}!`, speaker: 'The Announcer', color: '#ffd166', chat: chatBurst('arena_win', 5), transition: 'iris' }],
+  };
+}
+
+/** The first chest you open. */
+export function chestCutscene(hero: Actor): CutsceneScript {
+  return {
+    id: 'chest',
+    accent: '#ffd166',
+    shots: [
+      { type: 'panels', layout: 'split', duration: 1.8, panels: [{ relicColor: '#ffd166', bg: 'gold', sfx: 'ガチャ' }, { portrait: hero.portrait, expr: 'smile', crop: 'face', bg: 'speed', flip: true, text: 'Loot! Chat, we are RICH.', speaker: nm(hero) }] },
     ],
   };
 }

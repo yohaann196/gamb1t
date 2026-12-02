@@ -173,7 +173,7 @@ export function BattleHUD() {
               <span className={`gc ${session.turn === them && session.status !== 'over' ? 'on' : ''} ${session.bank[them] < 20 ? 'low' : ''}`}>{fmtClock(session.bank[them])}</span>
             </div>
           )}
-          <div className="fg-terrain">{TERRAIN_RULES[info.terrain].name}</div>
+          {info.terrain !== 'plains' && <div className="fg-terrain">{TERRAIN_RULES[info.terrain].name}</div>}
           {session.extraMoves > 0 && <div className="fg-buff">時 TIME STOP READY</div>}
           {session.fury > 0 && <div className="fg-debuff">FURY ×{session.fury}</div>}
         </div>
@@ -227,7 +227,7 @@ export function BattleHUD() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          {!boss && <button className="btn small" style={{ flex: 1 }} disabled={session.status !== 'player'} onClick={() => { if (!session.offerDraw()) useUI.getState().toast('Your offer is refused.', 'bad'); }}>½ Draw</button>}
+          {!boss && !info.clock && <button className="btn small" style={{ flex: 1 }} disabled={session.status !== 'player'} onClick={() => { if (!session.offerDraw()) useUI.getState().toast('Your offer is refused.', 'bad'); }}>½ Draw</button>}
           <button className="btn small red" style={{ flex: 1 }} disabled={session.status === 'over'} onClick={() => { if (confirm('Yield this battle?')) session.resign(); }}>🏳 Yield</button>
         </div>
         <button className="btn small ghost" style={{ width: '100%', marginTop: 6 }} onClick={() => b.stage.resetView()}>⟲ Camera</button>

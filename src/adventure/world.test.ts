@@ -30,6 +30,8 @@ describe('open world', () => {
       expect(guards.length, b.data).toBe(2);
       for (const g of guards) expect(Math.hypot(g.x - b.x, g.z - b.z)).toBeLessThan(45);
     }
+    const ufos = w.entities.filter((e) => e.kind === 'ufo').map((e) => e.data).sort();
+    expect(ufos).toEqual(['0', '1', '2', '3']);
     const col = w.entities.filter((e) => e.kind === 'colosseum');
     expect(col.length).toBe(1);
     expect(Math.hypot(col[0].x, col[0].z)).toBeLessThan(200);

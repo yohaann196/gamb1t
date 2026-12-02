@@ -75,6 +75,7 @@ export const BOSS_PHASES: Record<string, BossPhase[]> = {
     { name: 'Eternal Winter', atMaterial: 0.85, effects: [{ kind: 'freeze', count: 2, turns: 4 }, { kind: 'darkness' }], line: 'Let\'s play. I have all night.', sky: 'snow' },
     { name: 'The Grind', atMaterial: 0.6, effects: [{ kind: 'restore', count: 2 }, { kind: 'clock', seconds: 20 }], line: 'Equal? Only on paper. Now the real game begins.', sky: 'storm' },
     { name: 'King of Sixty-Four', atMaterial: 0.35, effects: [{ kind: 'fury', moves: 1 }, { kind: 'reinforce', piece: 'q', count: 1 }, { kind: 'clock', seconds: 12 }], line: 'I am the King. The board itself obeys me!', sky: 'blood' },
+    { name: 'En Passant Is Illegal', atMaterial: 0.2, effects: [{ kind: 'fury', moves: 1 }], line: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.', sky: 'night' },
   ],
 };
 
@@ -119,6 +120,10 @@ export interface AdventureState {
   rewards: string[];
   /** equipped cosmetics by slot */
   cosmetics: Record<CosmeticSlot, string>;
+  /** Witty Alien questline: sightings won (0-3), 4 = mothership beaten, he's your companion */
+  alien: number;
+  /** quest pinned to the HUD tracker */
+  tracked?: string;
 }
 
 export function newAdventure(opt: { rating: number; difficulty: string; seed?: number }): AdventureState {
@@ -153,6 +158,7 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     peakRating: opt.rating,
     rewards: [],
     cosmetics: { ...DEFAULT_COSMETICS },
+    alien: 0,
   };
 }
 
@@ -166,6 +172,7 @@ export function migrateAdventure(raw: any): AdventureState | null {
   s.peakRating ??= Math.max(s.rating ?? 0, s.startRating ?? 0);
   s.rewards ??= [];
   s.cosmetics = { ...DEFAULT_COSMETICS, ...(s.cosmetics ?? {}) };
+  s.alien ??= 0;
   s.version = SAVE_VERSION;
   return s;
 }

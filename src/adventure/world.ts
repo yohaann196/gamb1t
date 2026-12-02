@@ -54,7 +54,7 @@ export const WANDERERS: { legend: string; region: BiomeId; offset: [number, numb
   { legend: 'yifang', region: 'sakura', offset: [40, -60] },
 ];
 
-export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate' | 'guard' | 'colosseum';
+export type EntityKind = 'shrine' | 'enemy' | 'elite' | 'dungeon' | 'boss' | 'merchant' | 'lore' | 'chest' | 'wanderer' | 'gate' | 'guard' | 'colosseum' | 'ufo';
 
 export interface WorldEntity {
   id: string;
@@ -462,6 +462,21 @@ function placeEntities(w: WorldData) {
       add('colosseum', regionAt(x, z).id, x, z, 'colosseum', 0);
       break colosseum;
     }
+  // Witty Alien: three sightings and the mothership landing site
+  const ufoRealms: BiomeId[] = ['meadow', 'forest', 'desert', 'citadel'];
+  ufoRealms.forEach((rid, i) => {
+    const reg = REGION_BY_ID[rid];
+    for (let t = 0; t < 300; t++) {
+      const a = rng.range(0, Math.PI * 2);
+      const rr = rid === 'citadel' ? rng.range(115, 190) : rng.range(30, reg.radius * 0.75);
+      const x = (rid === 'citadel' ? 0 : reg.center[0]) + Math.cos(a) * rr;
+      const z = (rid === 'citadel' ? 0 : reg.center[1]) + Math.sin(a) * rr;
+      if (!land(x, z) || !free(x, z, 30)) continue;
+      flatten(w, x, z, 9, Math.max(1.5, heightAt(x, z)));
+      add('ufo', regionAt(x, z).id, x, z, String(i), 0);
+      break;
+    }
+  });
   for (const e of ents) if (e.r > 0) w.colliders.push({ x: e.x, z: e.z, r: e.r });
 }
 

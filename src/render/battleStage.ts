@@ -6,7 +6,7 @@ import { NO_INK_LAYER, toon, toonUnique } from './toon';
 import { BOARD_SKINS, PIECE_SKINS } from '../data/cosmetics';
 import { buildSky, SKY_PRESETS } from './sky';
 import { cactusGeometry, peakGeometry, reedGeometry, rockGeometry, treeGeometry } from './models';
-import { darkTreeGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry } from './adventureModels';
+import { buildUFO, darkTreeGeometry, lavaRockGeometry, mushroomGeometry, sakuraTreeGeometry } from './adventureModels';
 import { Rng } from '../core/rng';
 import { disposeScene } from './dispose';
 
@@ -26,7 +26,7 @@ export interface BattleStageOptions {
   /** decorative/title mode: no interaction, slow orbit */
   showcase?: boolean;
   /** open-world realm the fight takes place in (dresses the arena) */
-  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel';
+  theme?: 'meadow' | 'sakura' | 'forest' | 'snow' | 'volcano' | 'marsh' | 'desert' | 'citadel' | 'sky';
   /** cosmetic skins (Collection) */
   boardSkin?: string;
   pieceSkin?: string;
@@ -211,7 +211,7 @@ export class BattleStage implements Stage {
     const t = this.opts.terrain;
     const rng = new Rng(this.opts.seed);
     const groundCol: Record<BattleTerrain, string> = { plains: '#8fc85f', forest: '#5f9e4b', mountain: '#9aa070', marsh: '#6e8f63', desert: '#e3bf74', snow: '#eef3fa' };
-    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c' };
+    const themeGround: Record<string, string> = { sakura: '#9ad67a', forest: '#2f5e34', volcano: '#2e2628', citadel: '#3b3552', marsh: '#5f7d4c', sky: '#e8eef8' };
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), toon(themeGround[this.opts.theme ?? ''] ?? groundCol[t]));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.92;
@@ -246,6 +246,26 @@ export class BattleStage implements Stage {
       const glow = new THREE.PointLight('#ff6b2b', 120, 40);
       glow.position.set(0, 6, -14);
       this.scene.add(glow);
+    } else if (theme === 'sky') {
+      // chess above the clouds, under the mothership
+      const cloud = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), toon('#ffffff', { emissive: '#9db4ff', emissiveIntensity: 0.15 }), 90);
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < 90; i++) {
+        const a = rng.range(0, Math.PI * 2);
+        const r = rng.range(9, 40);
+        const sc = rng.range(1.5, 4.5);
+        m.compose(new THREE.Vector3(Math.cos(a) * r, -1.2 + rng.range(-0.8, 0.6), Math.sin(a) * r), new THREE.Quaternion(), new THREE.Vector3(sc * 1.6, sc * 0.7, sc));
+        cloud.setMatrixAt(i, m);
+      }
+      cloud.receiveShadow = true;
+      this.scene.add(cloud);
+      const ufo = buildUFO(2.6, false);
+      ufo.position.set(0, 15, -2);
+      ufo.name = 'mothership';
+      this.scene.add(ufo);
+      const glow = new THREE.PointLight('#9dff8a', 160, 40);
+      glow.position.set(0, 10, 0);
+      this.scene.add(glow);
     } else if (theme === 'citadel') {
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -260,7 +280,7 @@ export class BattleStage implements Stage {
         this.scene.add(crown);
       }
     }
-    if (theme && ['sakura', 'forest', 'volcano', 'citadel'].includes(theme)) {
+    if (theme && ['sakura', 'forest', 'volcano', 'citadel', 'sky'].includes(theme)) {
       /* themed arenas replace the generic terrain dressing */
     } else switch (t) {
       case 'forest':
@@ -835,6 +855,11 @@ export class BattleStage implements Stage {
   // ---------------------------------------------------------------- frame
 
   update(dt: number, time: number) {
+    const ms = this.scene.getObjectByName('mothership');
+    if (ms) {
+      ms.rotation.y = time * 0.25;
+      ms.position.y = 15 + Math.sin(time * 0.8) * 0.5;
+    }
     this.sky.tick(time);
     this.sky.position.copy(this.camera.position);
     if (this.opts.showcase) {

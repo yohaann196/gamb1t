@@ -38,6 +38,8 @@ export interface PortraitOpts {
 }
 
 export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', opts: PortraitOpts = {}): string {
+  if (spec.kind === 'spirit') return spiritSVG(spec, expr, opts);
+  if (spec.kind === 'alien') return alienSVG(spec, expr, opts);
   const id = `p${uid++}`;
   const skinShadow = shade(spec.skin, -0.16);
   const hairShadow = shade(spec.hair, -0.35);
@@ -399,4 +401,121 @@ export function npcSpec(seed: number): PortraitSpec {
     facialHair: fem ? undefined : (['beard', 'moustache', 'stubble', undefined, undefined] as const)[r(5)],
     fem,
   };
+}
+
+// ---------------------------------------------------------------- special characters
+
+function wrapSVG(body: string, opts: PortraitOpts) {
+  const flip = opts.flip ? ' transform="translate(200 0) scale(-1 1)"' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="480" viewBox="0 0 200 240"><g${flip}>${body}</g></svg>`;
+}
+
+/** Big cartoon eyes shared by Passant and Witty Alien. */
+function bigEyes(expr: Expression, opts: PortraitOpts, cfg: { lx: number; rx: number; y: number; rx0: number; ry0: number; iris: string; sclera: string; tilt: number }) {
+  if (opts.blink) return `<path d="M${cfg.lx - cfg.rx0} ${cfg.y} Q${cfg.lx} ${cfg.y + 8} ${cfg.lx + cfg.rx0} ${cfg.y} M${cfg.rx - cfg.rx0} ${cfg.y} Q${cfg.rx} ${cfg.y + 8} ${cfg.rx + cfg.rx0} ${cfg.y}" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`;
+  const squint = expr === 'smug' || expr === 'smirk' ? 0.62 : expr === 'angry' || expr === 'grit' || expr === 'determined' ? 0.72 : expr === 'shock' ? 1.18 : 1;
+  const ry = cfg.ry0 * squint;
+  const eye = (x: number, side: number) => {
+    const t = cfg.tilt * side * (expr === 'angry' || expr === 'grit' ? 2 : 1);
+    const glow = opts.glow ?? cfg.iris;
+    return `<g transform="rotate(${t} ${x} ${cfg.y})">
+      <ellipse cx="${x}" cy="${cfg.y}" rx="${cfg.rx0}" ry="${ry}" fill="${cfg.sclera}" stroke="${INK}" stroke-width="2.6"/>
+      <ellipse cx="${x + side * 1.5}" cy="${cfg.y + ry * 0.12}" rx="${cfg.rx0 * 0.55}" ry="${ry * 0.7}" fill="${glow}"/>
+      <ellipse cx="${x + side * 1.5}" cy="${cfg.y + ry * 0.15}" rx="${cfg.rx0 * 0.28}" ry="${ry * 0.38}" fill="${INK}"/>
+      <circle cx="${x - cfg.rx0 * 0.25}" cy="${cfg.y - ry * 0.35}" r="${cfg.rx0 * 0.18}" fill="#fff"/>
+    </g>`;
+  };
+  let lids = '';
+  if (expr === 'angry' || expr === 'grit' || expr === 'determined')
+    lids = `<path d="M${cfg.lx - cfg.rx0 - 4} ${cfg.y - ry - 6} L${cfg.lx + cfg.rx0 + 2} ${cfg.y - ry + 2} M${cfg.rx + cfg.rx0 + 4} ${cfg.y - ry - 6} L${cfg.rx - cfg.rx0 - 2} ${cfg.y - ry + 2}" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`;
+  if (expr === 'sad') lids = `<path d="M${cfg.lx - cfg.rx0} ${cfg.y - ry + 2} L${cfg.lx + cfg.rx0} ${cfg.y - ry - 6} M${cfg.rx + cfg.rx0} ${cfg.y - ry + 2} L${cfg.rx - cfg.rx0} ${cfg.y - ry - 6}" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>`;
+  return eye(cfg.lx, -1) + eye(cfg.rx, 1) + lids;
+}
+
+function cartoonMouth(expr: Expression, opts: PortraitOpts, x: number, y: number, w: number) {
+  if (opts.talk && expr !== 'shout' && expr !== 'shock') return `<ellipse cx="${x}" cy="${y + 4}" rx="${w * 0.45}" ry="${w * 0.32}" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/>`;
+  switch (expr) {
+    case 'smile':
+      return `<path d="M${x - w} ${y} Q${x} ${y + w * 1.1} ${x + w} ${y} Z" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/><path d="M${x - w * 0.5} ${y + w * 0.55} Q${x} ${y + w * 0.3} ${x + w * 0.5} ${y + w * 0.55}" fill="#ff7aa2"/>`;
+    case 'smirk':
+    case 'smug':
+      return `<path d="M${x - w} ${y + 3} Q${x + w * 0.2} ${y + w * 0.6} ${x + w} ${y - 4}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+    case 'shout':
+      return `<path d="M${x - w} ${y - 3} Q${x} ${y - 8} ${x + w} ${y - 3} Q${x + w * 0.8} ${y + w * 1.4} ${x} ${y + w * 1.5} Q${x - w * 0.8} ${y + w * 1.4} ${x - w} ${y - 3} Z" fill="#3a0f2a" stroke="${INK}" stroke-width="2.6"/><path d="M${x - w * 0.5} ${y + w} Q${x} ${y + w * 0.7} ${x + w * 0.5} ${y + w}" fill="#ff7aa2"/>`;
+    case 'shock':
+      return `<ellipse cx="${x}" cy="${y + 6}" rx="${w * 0.35}" ry="${w * 0.55}" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/>`;
+    case 'sad':
+      return `<path d="M${x - w * 0.7} ${y + 8} Q${x} ${y - 2} ${x + w * 0.7} ${y + 8}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+    case 'grit':
+      return `<rect x="${x - w}" y="${y - 3}" width="${w * 2}" height="${w * 0.7}" rx="3" fill="#fff" stroke="${INK}" stroke-width="2.4"/><path d="M${x - w * 0.33} ${y - 3} v${w * 0.7} M${x + w * 0.33} ${y - 3} v${w * 0.7}" stroke="${INK}" stroke-width="1.4"/>`;
+    default:
+      return `<path d="M${x - w * 0.6} ${y + 2} Q${x} ${y + 7} ${x + w * 0.6} ${y + 2}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  }
+}
+
+/** Passant, the spirit of en passant: a translucent ghost-pawn with a wispy tail. */
+function spiritSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `s${uid++}`;
+  const body = spec.skin || '#8ff3ff';
+  const deep = shade(body, -0.35);
+  const parts: string[] = [];
+  parts.push(`<defs>
+    <radialGradient id="${id}g" cx="0.5" cy="0.4" r="0.6"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="${body}"/><stop offset="1" stop-color="${deep}"/></radialGradient>
+    <radialGradient id="${id}h" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${body}" stop-opacity="0.55"/><stop offset="1" stop-color="${body}" stop-opacity="0"/></radialGradient>
+    <filter id="${id}b"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>`);
+  if (opts.bg) parts.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // aura
+  parts.push(`<ellipse cx="100" cy="120" rx="96" ry="112" fill="url(#${id}h)"/>`);
+  // wispy tail
+  parts.push(`<path d="M46 170 C40 200 70 214 62 238 L80 240 C90 220 82 206 96 196 C104 214 96 228 108 240 L128 240 C122 222 134 206 128 190 C144 204 140 222 152 236 L166 232 C158 206 166 186 154 168 Z" fill="${body}" opacity="0.55" filter="url(#${id}b)"/>`);
+  // pawn body (collar + flared base)
+  parts.push(`<path d="M58 176 C58 150 76 140 86 132 L114 132 C124 140 142 150 142 176 C142 186 124 192 100 192 C76 192 58 186 58 176 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.6" opacity="0.92"/>`);
+  parts.push(`<ellipse cx="100" cy="130" rx="34" ry="9" fill="${body}" stroke="${INK}" stroke-width="2.4" opacity="0.95"/>`);
+  // the "e.p." badge
+  parts.push(`<text x="100" y="172" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="17" fill="${deep}">e.p.</text>`);
+  // head
+  parts.push(`<circle cx="100" cy="86" r="48" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8" opacity="0.95"/>`);
+  parts.push(`<path d="M68 62 Q84 44 104 46" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>`);
+  // blush
+  parts.push(`<ellipse cx="70" cy="104" rx="8" ry="4" fill="#ff9ecd" opacity="0.55"/><ellipse cx="130" cy="104" rx="8" ry="4" fill="#ff9ecd" opacity="0.55"/>`);
+  parts.push(bigEyes(expr, opts, { lx: 80, rx: 120, y: 86, rx0: 13, ry0: 16, iris: '#2bd9ff', sclera: '#ffffff', tilt: 6 }));
+  parts.push(cartoonMouth(expr, opts, 100, 110, 12));
+  // floating sparkles
+  parts.push(`<path d="M30 60 l3 -9 l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 Z M168 46 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 Z" fill="#ffffff" opacity="0.85"/>`);
+  return wrapSVG(parts.join(''), opts);
+}
+
+/** Witty Alien: a green chess-streamer alien with a headset and antennae. */
+function alienSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `a${uid++}`;
+  const skin = spec.skin || '#7ddc6b';
+  const dark = shade(skin, -0.35);
+  const parts: string[] = [];
+  parts.push(`<defs><radialGradient id="${id}g" cx="0.45" cy="0.35" r="0.7"><stop offset="0" stop-color="${shade(skin, 0.35)}"/><stop offset="1" stop-color="${dark}"/></radialGradient></defs>`);
+  if (opts.bg) parts.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // hoodie
+  parts.push(`<path d="M24 240 C26 196 54 176 100 174 C146 176 174 196 176 240 Z" fill="${spec.outfit || '#2b2d42'}" stroke="${INK}" stroke-width="2.6"/>`);
+  parts.push(`<path d="M80 176 L100 206 L120 176" fill="none" stroke="${spec.trim || '#7ddc6b'}" stroke-width="4"/>`);
+  parts.push(`<text x="100" y="230" text-anchor="middle" font-family="Impact, sans-serif" font-size="15" fill="${spec.trim || '#7ddc6b'}">WITTY</text>`);
+  // neck
+  parts.push(`<path d="M88 150 L88 180 Q100 186 112 180 L112 150 Z" fill="${skin}" stroke="${INK}" stroke-width="2.2"/>`);
+  // antennae
+  parts.push(`<path d="M76 40 C70 22 60 14 52 12 M124 40 C130 22 140 14 148 12" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="52" cy="12" r="7" fill="${shade(skin, 0.3)}" stroke="${INK}" stroke-width="2.4"/><circle cx="148" cy="12" r="7" fill="${shade(skin, 0.3)}" stroke="${INK}" stroke-width="2.4"/>`);
+  // head: big cranium tapering to a small chin
+  parts.push(`<path d="M100 30 C160 30 172 76 162 104 C152 132 126 160 100 162 C74 160 48 132 38 104 C28 76 40 30 100 30 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // headset
+  parts.push(`<path d="M40 92 C38 40 162 40 160 92" fill="none" stroke="#1b1b2a" stroke-width="7"/><rect x="28" y="84" width="16" height="30" rx="6" fill="#1b1b2a"/><rect x="156" y="84" width="16" height="30" rx="6" fill="#1b1b2a"/><path d="M36 112 C40 132 56 140 74 140" fill="none" stroke="#1b1b2a" stroke-width="3.5"/><circle cx="76" cy="140" r="4.5" fill="#ff4d6d"/>`);
+  // almond alien eyes
+  if (opts.blink) parts.push(`<path d="M58 98 Q78 108 92 98 M108 98 Q122 108 142 98" fill="none" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/>`);
+  else {
+    const sq = expr === 'smug' || expr === 'smirk' ? 0.6 : expr === 'shock' ? 1.2 : 1;
+    const eye = opts.glow ?? '#0b0b12';
+    parts.push(`<path d="M56 96 C62 ${84 - 4 * sq} 86 ${86 - 6 * sq} 94 ${100} C${84} ${108 + 6 * sq} 62 ${108 + 2 * sq} 56 96 Z" fill="${eye}" stroke="${INK}" stroke-width="2"/>`);
+    parts.push(`<path d="M144 96 C138 ${84 - 4 * sq} 114 ${86 - 6 * sq} 106 ${100} C${116} ${108 + 6 * sq} 138 ${108 + 2 * sq} 144 96 Z" fill="${eye}" stroke="${INK}" stroke-width="2"/>`);
+    parts.push(`<ellipse cx="70" cy="93" rx="5" ry="3.5" fill="#fff"/><ellipse cx="130" cy="93" rx="5" ry="3.5" fill="#fff"/>`);
+    if (expr === 'angry' || expr === 'grit') parts.push(`<path d="M54 82 L92 90 M146 82 L108 90" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`);
+  }
+  parts.push(cartoonMouth(expr, opts, 100, 132, 11));
+  return wrapSVG(parts.join(''), opts);
 }

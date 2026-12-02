@@ -17,6 +17,7 @@ import { setVolumes, sfx } from '../audio/audio';
 import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
 import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
+import { computeQuests, type Quest } from '../adventure/quests';
 import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
 import { getWorld, GRID, HALF, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
 
@@ -72,7 +73,7 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
     case 'choice':
       return <Choice bossId={modal.bossId} />;
     case 'menu':
-      return <Menu adv={adv!} tab={modal.tab ?? 'map'} close={close} />;
+      return <Menu adv={adv!} tab={modal.tab ?? 'quests'} close={close} />;
     case 'saves':
       return <SavesModal adv={adv} close={close} />;
     case 'settings':
@@ -132,23 +133,25 @@ function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close
           <div className="muted" style={{ fontSize: 12 }}>{opp?.title} · rated {b.opponentRating}</div>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <div className="infobox">
-          <b>⚔ {rule.name}</b>
-          <div className="muted" style={{ fontSize: 12.5 }}>{rule.desc}</div>
-          {b.notes.map((n, i) => <div key={i} style={{ fontSize: 12, marginTop: 4, color: '#ffd166' }}>• {n}</div>)}
-          {b.phases.map((p, i) => (
-            <div key={i} style={{ fontSize: 12, marginTop: 3, color: '#ff9aa8' }}>
-              Phase {i + 2}: <b>{p.name}</b> — {p.effects.map((e) => e.kind).join(', ')}
-            </div>
-          ))}
+      <div className="infobox" style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: 14 }}>
+          {b.clock && <b style={{ color: '#ffd166' }}>⏱ {Math.round(b.clock.base / 60)}+{b.clock.inc} · </b>}
+          <b>{rule.name}</b> · odds <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b>
+          {b.whiteMissing.length > 0 && <span className="bad"> · {b.whiteMissing.length} wounded absent</span>}
         </div>
-        <div className="infobox">
-          <MissingRow label="Your wounded (absent)" slots={b.whiteMissing} color={b.playerColor} />
-          <div style={{ fontSize: 12.5, marginTop: 6 }}>Ki: <b style={{ color: '#7df9ff' }}>{Math.round(adv.hero.ki)}</b> · Techniques: {adv.equipped.map((t) => TECH_BY_ID[t].name).join(', ')}</div>
-          <div style={{ fontSize: 12.5, marginTop: 6 }}>Estimated odds: <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b></div>
-          {boss && <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>Lose and you fall: you awaken at your last shrine.</div>}
-        </div>
+        {b.notes[0] && <div style={{ fontSize: 12.5, marginTop: 4, color: '#ffd166' }}>{b.notes[0]}</div>}
+        {(b.phases.length > 0 || b.notes.length > 1) && (
+          <details style={{ marginTop: 6, fontSize: 12 }}>
+            <summary className="muted" style={{ cursor: 'pointer' }}>Details</summary>
+            <div className="muted" style={{ fontSize: 12.5 }}>{rule.desc}</div>
+            {b.notes.slice(1).map((n, i) => <div key={i} style={{ color: '#ffd166' }}>• {n}</div>)}
+            {b.phases.map((p, i) => (
+              <div key={i} style={{ color: '#ff9aa8' }}>Phase {i + 2}: <b>{p.name}</b></div>
+            ))}
+            <MissingRow label="Your wounded (absent)" slots={b.whiteMissing} color={b.playerColor} />
+            {boss && <div className="muted">Lose and you fall: Passant drags you back to your last shrine.</div>}
+          </details>
+        )}
       </div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 14 }}>
         <button className="btn ghost" onClick={close}>Not yet</button>
@@ -169,7 +172,7 @@ function Shrine({ adv, shrineId, close }: { adv: AdventureState; shrineId: strin
     <div className="modal panel shrine" style={{ width: 640 }}>
       <button className="btn small close" onClick={() => { getWorldStage()?.setRest(false); close(); }}>✕</button>
       <div className="shrine-kanji">祠</div>
-      <h2>Shrine of Caissa</h2>
+      <h2>Shrine of Passant</h2>
       <div className="muted" style={{ marginBottom: 10 }}>{REGION_BY_ID[here.region].name} · Rested: health restored, the wounded tended, foes return.</div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {(['travel', 'techniques'] as const).map((t) => (
@@ -227,7 +230,6 @@ function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
   const fallen = adv.retinue.troops.filter((t) => t.injured === -1).length;
   const items: { id: 'elixir' | 'tonic' | 'revive'; name: string; desc: string; price: number; icon: string; disabled?: boolean }[] = [
     { id: 'elixir', name: 'Elixir of Caissa', desc: 'Restores 50 HP (press R).', price: 40, icon: '⚗' },
-    { id: 'tonic', name: 'Ki Tonic', desc: '+40 Ki immediately.', price: 50, icon: '✺' },
     { id: 'revive', name: 'Field Surgeon', desc: `Revive a fallen soldier (${fallen} fallen).`, price: 30, icon: '✚', disabled: fallen === 0 },
   ];
   return (
@@ -295,7 +297,7 @@ function Choice({ bossId }: { bossId: string }) {
 
 function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; close: () => void }) {
   const [tab, setTab] = useState(initial);
-  const tabs = ['map', 'powers', 'collection', 'codex', 'settings'];
+  const tabs = ['quests', 'map', 'powers', 'collection', 'settings'];
   return (
     <div className="modal panel menu" style={{ width: 980, maxWidth: '96vw' }}>
       <button className="btn small close" onClick={close}>✕</button>
@@ -318,13 +320,7 @@ function Menu({ adv, tab: initial, close }: { adv: AdventureState; tab: string; 
         </div>
       )}
       {tab === 'collection' && <Collection adv={adv} />}
-      {tab === 'codex' && (
-        <div className="scroll-col">
-          <Legends />
-          <h3 className="sec">Moments</h3>
-          <Moments adv={adv} />
-        </div>
-      )}
+      {tab === 'quests' && <QuestsView adv={adv} />}
       {tab === 'settings' && <SettingsBody />}
     </div>
   );
@@ -525,6 +521,7 @@ export function SettingsBody() {
         <span>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={`btn small ${settings.quality === q ? 'gold' : ''}`} onClick={() => set({ quality: q })}>{q}</button>)}</span>
       </div>
       <div className="stat-row"><span>Ink outlines</span><input type="checkbox" checked={settings.ink} onChange={(e) => set({ ink: e.target.checked })} /></div>
+      <div className="stat-row"><span>Stream chat reactions</span><input type="checkbox" checked={settings.chat !== false} onChange={(e) => set({ chat: e.target.checked })} /></div>
       <div className="stat-row"><span>Story cutscenes</span>
         <span>{(['all', 'short', 'off'] as const).map((q) => <button key={q} className={`btn small ${settings.cutscenes === q ? 'gold' : ''}`} onClick={() => set({ cutscenes: q })}>{q}</button>)}</span>
       </div>
@@ -612,6 +609,71 @@ function Collection({ adv }: { adv: AdventureState }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- quests
+
+const GROUP_LABEL: Record<Quest['group'], string> = { Main: 'Dethrone the Seven', Passant: "Passant's Story", Side: 'Side Quests' };
+
+function QuestsView({ adv }: { adv: AdventureState }) {
+  const quests = computeQuests(adv);
+  const [open, setOpen] = useState<string | null>(adv.tracked ?? quests.find((q) => !q.done)?.id ?? null);
+  const track = (id: string) => {
+    const s = useUI.getState().adv!;
+    s.tracked = s.tracked === id ? undefined : id;
+    sfx('click');
+    useUI.getState().bump();
+  };
+  const done = quests.filter((q) => q.done).length;
+  return (
+    <div className="quests">
+      <div className="q-list scroll-col">
+        <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>{done}/{quests.length} quests complete</div>
+        {(['Main', 'Passant', 'Side'] as const).map((g) => (
+          <div key={g}>
+            <h3 className="sec">{GROUP_LABEL[g]}</h3>
+            {quests.filter((q) => q.group === g).map((q) => (
+              <button key={q.id} className={`q-row ${open === q.id ? 'open' : ''} ${q.done ? 'done' : ''}`} onClick={() => setOpen(q.id)}>
+                <span className="q-icon" style={{ color: q.color }}>{q.icon}</span>
+                <span className="q-title">{q.title}</span>
+                {adv.tracked === q.id && <span className="tag">tracked</span>}
+                <span className="q-prog">{q.done ? '✓' : `${q.progress[0]}/${q.progress[1]}`}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="q-detail">
+        {(() => {
+          const q = quests.find((x) => x.id === open);
+          if (!q) return <div className="muted">Choose a quest.</div>;
+          return (
+            <>
+              <div className="q-dicon" style={{ color: q.color }}>{q.icon}</div>
+              <h2 style={{ color: q.color, marginTop: 0 }}>{q.title}</h2>
+              <p style={{ marginTop: 0 }}>{q.hook}</p>
+              <div className="bar" style={{ height: 8, marginBottom: 12 }}>
+                <div className="bar-fill" style={{ width: `${Math.min(1, q.progress[0] / Math.max(1, q.progress[1])) * 100}%`, background: q.color }} />
+              </div>
+              {q.steps && (
+                <ul className="q-steps">
+                  {q.steps.map((st, i) => (
+                    <li key={i} className={st.done ? 'done' : ''}>{st.done ? '✓' : '○'} {st.text}</li>
+                  ))}
+                </ul>
+              )}
+              {q.bio && <p className="muted" style={{ fontStyle: 'italic', fontSize: 13 }}>{q.bio}</p>}
+              {!q.done && q.target && (
+                <button className={`btn ${adv.tracked === q.id ? '' : 'gold'}`} onClick={() => track(q.id)}>
+                  {adv.tracked === q.id ? 'Stop tracking' : `Track: ${q.target.label}`}
+                </button>
+              )}
+            </>
+          );
+        })()}
+      </div>
     </div>
   );
 }

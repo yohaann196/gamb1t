@@ -354,6 +354,7 @@ export class CutscenePlayer {
         break;
     }
     this.drawParticles();
+    if (s.chat?.length) this.drawChat(s.chat, W, H);
     ctx.restore();
     this.drawTransition(W, H);
     if (this.chroma > 0.02) {
@@ -366,6 +367,50 @@ export class CutscenePlayer {
       ctx.restore();
       this.chroma *= Math.pow(0.01, dt);
     }
+  }
+
+  // ------------------------------------------------------------------ stream chat overlay
+
+  private drawChat(lines: string[], W: number, H: number) {
+    const ctx = this.ctx;
+    const shown = Math.min(lines.length, Math.floor(this.t / 0.32) + 1);
+    const fs = Math.max(13, Math.min(17, W * 0.012));
+    const w = Math.min(360, W * 0.3);
+    const lh = fs * 1.55;
+    const x = W - w - W * 0.02;
+    const y0 = H * 0.16;
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 10, 24, 0.78)';
+    ctx.strokeStyle = 'rgba(145, 70, 255, 0.85)';
+    ctx.lineWidth = 2;
+    const h = lh * Math.min(shown, 9) + fs * 2.2;
+    ctx.beginPath();
+    ctx.roundRect?.(x, y0, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `800 ${fs * 0.8}px Inter, sans-serif`;
+    ctx.fillStyle = '#bf94ff';
+    ctx.textAlign = 'left';
+    ctx.fillText('STREAM CHAT', x + 12, y0 + fs * 1.2);
+    const COLORS = ['#ff7a7a', '#7ad7ff', '#ffd166', '#9dff8a', '#ff9ecd', '#c9a7ff', '#ffb37a'];
+    const visible = lines.slice(Math.max(0, shown - 9), shown);
+    visible.forEach((line, i) => {
+      const [user, ...rest] = line.split(': ');
+      const msg = rest.join(': ');
+      const yy = y0 + fs * 2.4 + i * lh;
+      let hsh = 0;
+      for (const c of user) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+      ctx.font = `800 ${fs}px Inter, sans-serif`;
+      ctx.fillStyle = msg ? COLORS[hsh % COLORS.length] : '#ffd166';
+      const uw = msg ? ctx.measureText(user + ': ').width : 0;
+      if (msg) ctx.fillText(user + ':', x + 12, yy);
+      ctx.font = `600 ${fs}px Inter, sans-serif`;
+      ctx.fillStyle = '#f4efe6';
+      let text = msg || user;
+      while (ctx.measureText(text).width > w - 24 - uw && text.length > 3) text = text.slice(0, -2);
+      ctx.fillText(text, x + 12 + uw, yy);
+    });
+    ctx.restore();
   }
 
   // ------------------------------------------------------------------ transitions

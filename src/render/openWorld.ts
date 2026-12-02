@@ -1421,7 +1421,8 @@ export class OpenWorldStage implements Stage {
       const nt = h.t + dt * 0.09 * h.dir;
       const nx = h.x + Math.cos(nt) * R;
       const nz = h.z + Math.sin(nt) * R;
-      if (heightAt(nx, nz) > WATER_LEVEL + 0.4) {
+      const blocked = this.colliders.near(nx, nz).some((c) => Math.hypot(nx - c.x, nz - c.z) < c.r + 0.9);
+      if (heightAt(nx, nz) > WATER_LEVEL + 0.4 && slopeAt(nx, nz) < 0.85 && !blocked) {
         h.t = nt;
         moving = true;
       } else h.dir *= -1;

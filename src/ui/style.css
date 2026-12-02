@@ -1692,3 +1692,4 @@ body.cosmetic-font .phase-banner {
 .tf b { font: 700 12px Cinzel, serif; margin-top: 2px; }
 .tf span:last-child { font: 500 10.5px Inter, sans-serif; color: #c9c3d8; }
 @media (max-width: 700px) { .title-features { display: none; } }
+.ba-super { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: rgba(43, 217, 255, 0.14); border: 1px solid #2bd9ff; color: #bff4ff; font: 800 11.5px Inter, sans-serif; animation: pulse 1.2s infinite alternate; }

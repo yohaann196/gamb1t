@@ -96,6 +96,7 @@ export function BossAbility({ info, session, color }: { info: BattleInfo; sessio
           <div key={i} className="ba-desc">{d}</div>
         ),
       )}
+      {session.broken.has('noEnPassant') && <div className="ba-super">e.p. HOLY HELL: capturing en passant now freezes their army and gives +30 Energy.</div>}
       {clockFx.length > 0 && <div className="ba-clock">{clockFx.join(' · ')}</div>}
       <div className="ba-pips">
         {all.map((p, i) => (

@@ -11,10 +11,22 @@ export interface SessionAids {
   /** piece types whose hanging-piece warnings are shown (trained to Veteran+) */
   warnTypes: PieceType[];
   evalBar: boolean;
-  /** free uses that cost no Ki (relics) */
+  /** free uses that cost no Energy (relics) */
   freeHints: number;
-  /** extra Ki per sacrifice (relics) */
+  /** extra Energy per sacrifice (relics) */
   kiOnSac: number;
+  /** free Threat Sight uses (relics) */
+  freeThreat?: number;
+  /** free Rally uses (relics) */
+  freeRally?: number;
+  /** fraction more Energy from every source (relics) */
+  energyBoost?: number;
+  /** extra seconds on your clock in timed games */
+  timeBonus?: number;
+  /** extra increment for you */
+  incBonus?: number;
+  /** free Oracle uses granted when the game reaches an endgame */
+  endgameHint?: number;
 }
 
 export interface MomentEvent {
@@ -42,7 +54,7 @@ const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const FILES = 'abcdefgh';
 
 /**
- * One chess battle: rules, AI turns, eval tracking, moment detection, Ki and
+ * One chess battle: rules, AI turns, eval tracking, moment detection, Energy and
  * techniques, boss phases that bend the rules, fog of war, frozen pieces, the
  * move clock and casualty tracking.
  */
@@ -69,7 +81,7 @@ export class BattleSession {
   fog: boolean;
   rng: Rng;
   sanHistory: string[] = [];
-  /** Ki: the fighting spirit that powers techniques (0..100). */
+  /** Energy: the fighting spirit that powers techniques (0..100). */
   ki: number;
   techniques: { id: string; cost: number }[];
   targetMode: TargetMode = null;
@@ -84,6 +96,11 @@ export class BattleSession {
   /** the clock does not run while this returns true (cutscenes, menus) */
   isPaused: () => boolean = () => false;
   private bankTimer: number | null = null;
+  /** boss clock abilities (reset at each new phase) */
+  drainFactor = 1;
+  playerIncOff = false;
+  enemyIncBonus = 0;
+  stopClockMoves = 0;
   fury = 0;
   extraMoves = 0;
   phaseIdx = -1;
@@ -132,6 +149,7 @@ export class BattleSession {
     this.ki = opts.ki;
     if (info.clock) {
       this.bank = { w: info.clock.base, b: info.clock.base };
+      this.bank[this.player] += aids.timeBonus ?? 0;
       this.increment = info.clock.inc;
     }
     this.techniques = opts.techniques;
@@ -158,7 +176,11 @@ export class BattleSession {
     return Math.max(0, Math.min(1, materialOf(this.chess, color) / this.startMaterial[color]));
   }
 
+  /** set once the game has begun (after the intro cutscene) */
+  started = false;
+
   async start() {
+    this.started = true;
     engine.newGame();
     await this.refreshEval();
     await this.checkPhase(true);
@@ -195,7 +217,7 @@ export class BattleSession {
       const dt = (now - last) / 1000;
       last = now;
       if (!this.bank || this.status !== 'player' || this.isPaused()) return;
-      this.bank[this.player] = Math.max(0, this.bank[this.player] - dt);
+      this.bank[this.player] = Math.max(0, this.bank[this.player] - dt * this.drainFactor);
       if (this.bank[this.player] < 30 && (this.info.clock?.base ?? 0) >= 120) void this.beat('time_pressure');
       if (this.bank[this.player] <= 0) {
         this.stopBank();
@@ -218,12 +240,16 @@ export class BattleSession {
     const phase = fenMoves < 10 ? 0.35 : fenMoves < 40 ? 1 : 0.7;
     let think = (base / 60) * phase * (0.6 + this.rng.next() * 1.1);
     if (this.bank[this.enemy] < 20) think = Math.min(think, 1 + this.rng.next());
+    if (this.stopClockMoves > 0) {
+      this.stopClockMoves--;
+      think = 0;
+    }
     this.bank[this.enemy] = Math.max(0, this.bank[this.enemy] - think);
     if (this.bank[this.enemy] <= 0) {
       this.finish({ result: 'win', reason: 'Flagged: their clock ran out' });
       return true;
     }
-    this.bank[this.enemy] += this.increment;
+    this.bank[this.enemy] += this.increment + this.enemyIncBonus;
     return false;
   }
 
@@ -262,6 +288,7 @@ export class BattleSession {
 
   private gainKi(n: number, why: string) {
     if (n <= 0) return;
+    n = Math.round(n * (1 + (this.aids.energyBoost ?? 0)));
     const before = this.ki;
     this.ki = Math.min(100, this.ki + n);
     if (this.ki > before) this.onKi?.(this.ki - before, why);
@@ -273,7 +300,7 @@ export class BattleSession {
     const legal = this.chess.moves({ square: from as Square, verbose: true }).find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')));
     if (!legal) return false;
     this.stopClock();
-    if (this.bank) this.bank[this.player] += this.increment;
+    if (this.bank && !this.playerIncOff) this.bank[this.player] += this.increment + (this.aids.incBonus ?? 0);
     this.rallySnapshot = { fen: this.chess.fen(), slots: { ...this.slots }, lost: { w: [...this.lost.w], b: [...this.lost.b] }, cap: { w: [...this.capturedPieces.w], b: [...this.capturedPieces.b] }, history: [...this.sanHistory] };
     const evalBefore = this.evalCp;
     const fenBefore = this.chess.fen();
@@ -394,6 +421,10 @@ export class BattleSession {
     if (!this.endgameAwarded && isEndgame(this.chess)) {
       this.endgameAwarded = true;
       this.gainKi(15, 'Endgame focus');
+      if (this.aids.endgameHint) {
+        this.aids.freeHints += this.aids.endgameHint;
+        this.onKi?.(0, `Endgame relic: +${this.aids.endgameHint} free Oracle's Eye`);
+      }
     }
     if (!moments.length) return;
     const priority: MomentId[] = ['smothered_mate', 'back_rank_mate', 'queen_sac', 'greek_gift', 'rook_sac', 'underpromotion', 'royal_fork', 'comeback', 'en_passant', 'minor_sac', 'checkmate', 'promotion', 'queen_captured'];
@@ -426,6 +457,7 @@ export class BattleSession {
     this.status = 'cutscene';
     this.emit();
     if (this.onPhase) await this.onPhase(next, this.phaseIdx);
+    this.resetClockEffects();
     for (const e of next.effects) this.applyEffect(e);
     this.boardRev++;
     this.status = prev;
@@ -477,8 +509,31 @@ export class BattleSession {
     return out;
   }
 
+  /** Clear the boss's clock abilities (a new phase replaces them; Passant can break them). */
+  resetClockEffects() {
+    this.drainFactor = 1;
+    this.playerIncOff = false;
+    this.enemyIncBonus = 0;
+    this.clock = 0;
+  }
+
   private applyEffect(e: PhaseEffect) {
     switch (e.kind) {
+      case 'drain':
+        this.drainFactor = Math.max(this.drainFactor, e.factor);
+        break;
+      case 'steal':
+        if (this.bank) this.bank[this.player] = Math.max(5, this.bank[this.player] - e.seconds);
+        break;
+      case 'stopClock':
+        this.stopClockMoves += e.moves;
+        break;
+      case 'noIncrement':
+        this.playerIncOff = true;
+        break;
+      case 'bonusInc':
+        this.enemyIncBonus += e.seconds;
+        break;
       case 'darkness':
         this.fog = true;
         break;
@@ -609,6 +664,8 @@ export class BattleSession {
   canUse(id: string) {
     if (this.status !== 'player') return false;
     if (id === 'oracle' && this.aids.freeHints > 0) return true;
+    if (id === 'threat' && (this.aids.freeThreat ?? 0) > 0) return true;
+    if (id === 'rally' && (this.aids.freeRally ?? 0) > 0 && this.rallySnapshot) return true;
     if (id === 'oracle' && this.info.terrain === 'desert') return false;
     if (id === 'rally' && !this.rallySnapshot) return false;
     return this.ki >= this.cost(id);
@@ -617,6 +674,14 @@ export class BattleSession {
   private spend(id: string) {
     if (id === 'oracle' && this.aids.freeHints > 0) {
       this.aids.freeHints--;
+      return;
+    }
+    if (id === 'threat' && (this.aids.freeThreat ?? 0) > 0) {
+      this.aids.freeThreat!--;
+      return;
+    }
+    if (id === 'rally' && (this.aids.freeRally ?? 0) > 0) {
+      this.aids.freeRally!--;
       return;
     }
     this.ki -= this.cost(id);

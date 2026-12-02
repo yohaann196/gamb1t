@@ -1,3 +1,5 @@
+import { RELIC_BY_ID } from '../data/relics';
+import { TECH_BY_ID } from '../adventure/state';
 import { trackedTarget } from '../adventure/quests';
 import { useEffect, useRef, useState } from 'react';
 import { useUI } from './store';
@@ -67,8 +69,18 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
             {HERO.short} <span className="muted">· {adv.rating}</span>
           </div>
           <Bar value={hp} color={hp < 0.3 ? '#ff2d55' : '#ff5d73'} label={`${adv.hero.hp}/${adv.hero.maxHp}`} height={12} />
-          <Bar value={adv.hero.ki / 100} color="#7df9ff" label={`Ki ${Math.round(adv.hero.ki)}`} height={8} glow />
+          <Bar value={adv.hero.ki / 100} color="#7df9ff" label={`Energy ${Math.round(adv.hero.ki)}`} height={8} glow />
           {!dungeon && stamina < 99 && <Bar value={stamina / 100} color="#ffd166" height={5} />}
+          <div className="vital-kit">
+            {adv.equipped.map((id) => (
+              <span key={id} className="vk-tech" title={`${TECH_BY_ID[id]?.name}: ${TECH_BY_ID[id]?.desc}`}>{TECH_BY_ID[id]?.kanji}</span>
+            ))}
+            {adv.relics.slice(0, 8).map((id) => {
+              const r = RELIC_BY_ID[id];
+              return r ? <span key={id} className="vk-relic" style={{ color: r.color, borderColor: r.color }} title={`${r.name}: ${r.effectText}`}>◆</span> : null;
+            })}
+            {adv.relics.length > 8 && <span className="vk-more">+{adv.relics.length - 8}</span>}
+          </div>
         </div>
       </div>
       <div className="quickbar">

@@ -49,6 +49,8 @@ interface UIState {
   busy: string | null;
   /** stream chat lines currently on screen */
   chat: { id: number; text: string }[];
+  /** something on screen that should pause battle clocks (rules intro) */
+  holdClock: boolean;
   /** a companion line (Witty Alien / Passant) */
   quip: { who: 'alien' | 'passant'; text: string; id: number } | null;
   pushChat: (lines: string[]) => void;
@@ -79,6 +81,7 @@ export const useUI = create<UIState>((set, get) => ({
   busy: null,
   chat: [],
   quip: null,
+  holdClock: false,
   pushChat: (lines) => {
     // stream the burst in one line at a time, then let it scroll away
     lines.forEach((text, i) =>

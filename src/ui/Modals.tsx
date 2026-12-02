@@ -18,6 +18,8 @@ import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
 import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
 import { computeQuests, type Quest } from '../adventure/quests';
+import { battleBadges } from '../chess/formats';
+import { BadgeStrip } from './BattleWidgets';
 import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
 import { getWorld, GRID, HALF, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
 
@@ -134,10 +136,9 @@ function PreFight({ b, adv, close }: { b: BattleInfo; adv: AdventureState; close
         </div>
       </div>
       <div className="infobox" style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: 14 }}>
-          {b.clock && <b style={{ color: '#ffd166' }}>⏱ {Math.round(b.clock.base / 60)}+{b.clock.inc} · </b>}
-          <b>{rule.name}</b> · odds <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b>
-          {b.whiteMissing.length > 0 && <span className="bad"> · {b.whiteMissing.length} wounded absent</span>}
+        <BadgeStrip badges={battleBadges(b, { relics: adv.relics.map((id) => RELICS.find((r) => r.id === id)).filter(Boolean).slice(0, 4).map((r) => ({ name: r!.name, text: r!.effectText, color: r!.color })) })} />
+        <div style={{ fontSize: 13, marginTop: 6 }}>
+          Estimated odds <b className={odds >= 50 ? 'good' : 'bad'}>{odds}%</b> · hover a badge for details
         </div>
         {b.notes[0] && <div style={{ fontSize: 12.5, marginTop: 4, color: '#ffd166' }}>{b.notes[0]}</div>}
         {(b.phases.length > 0 || b.notes.length > 1) && (
@@ -215,7 +216,7 @@ function TechniquesBody({ adv }: { adv: AdventureState }) {
             <div style={{ textAlign: 'left' }}>
               <div style={{ fontWeight: 800 }}>{owned ? t.name : '???'} {eq && <span className="tag">equipped</span>}</div>
               <div style={{ fontSize: 12, opacity: 0.85 }}>{owned ? t.desc : `Defeat ${LEGEND_BY_ID[t.source]?.name ?? 'a legend'} to learn.`}</div>
-              <div style={{ fontSize: 11, color: '#7df9ff' }}>{owned ? `${techCost(adv, t.id)} Ki · ${src}` : ''}</div>
+              <div style={{ fontSize: 11, color: '#7df9ff' }}>{owned ? `${techCost(adv, t.id)} Energy · ${src}` : ''}</div>
             </div>
           </button>
         );
@@ -285,7 +286,7 @@ function Choice({ bossId }: { bossId: string }) {
         <button className="choice-card absorb" onClick={() => bossChoice(bossId, 'absorbed')}>
           <div className="choice-kanji">吸</div>
           <b>Absorb their power</b>
-          <div style={{ fontSize: 12.5 }}>Take <b>{tech?.name}</b> by force: it costs 30% less Ki. +15 max HP.</div>
+          <div style={{ fontSize: 12.5 }}>Take <b>{tech?.name}</b> by force: it costs 30% less Energy. +15 max HP.</div>
         </button>
       </div>
       <div className="muted" style={{ fontSize: 11.5, marginTop: 10, textAlign: 'center' }}>Your choices shape the ending.</div>

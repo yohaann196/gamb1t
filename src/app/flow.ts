@@ -3,7 +3,8 @@ import { ui, useUI } from '../ui/store';
 import { runtime } from './runtime';
 import { OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
-import { ALIEN, ALIEN_QUIPS, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
+import { ALIEN, ALIEN_QUIPS, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
+import { FORMATS, type FormatId } from '../chess/formats';
 import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
@@ -32,7 +33,7 @@ import { hashString, Rng } from '../core/rng';
 import { engine } from '../chess/engine';
 import { getWorld, LORE, REGION_BY_ID, REGIONS, regionAt, type BiomeId, type WorldEntity } from '../adventure/world';
 import {
-  BOSS_PHASES, bossRating, HERO, newAdventure, PIECE_ENEMY, techCost, TECH_BY_ID, updateRating, type AdventureState,
+  BOSS_PHASES, PHASE_ONE, bossRating, HERO, newAdventure, PIECE_ENEMY, techCost, TECH_BY_ID, updateRating, type AdventureState,
 } from '../adventure/state';
 
 // ---------------------------------------------------------------- module state
@@ -63,6 +64,35 @@ export function getDungeon() {
 
 export const heroActor = (): Actor => ({ name: HERO.name, short: HERO.short, portrait: HERO.portrait, color: HERO.color, lines: HERO.lines as Legend['lines'] });
 export const legendActor = (l: Legend): Actor => ({ name: l.name, portrait: l.portrait, color: l.color, lines: l.lines });
+
+/** Give the hero a relic (applies permanent effects such as max health). */
+function grantRelic(id: string) {
+  const s = A();
+  if (s.relics.includes(id)) return;
+  s.relics.push(id);
+  const hp = RELIC_BY_ID[id]?.effect.maxHp ?? 0;
+  if (hp) {
+    s.hero.maxHp += hp;
+    s.hero.hp += hp;
+  }
+}
+
+/** Add gold, boosted by relics. Returns the amount actually gained. */
+function addGold(n: number) {
+  const s = A();
+  const g = Math.round(n * (1 + fx().goldBonus));
+  s.gold += g;
+  return g;
+}
+
+/** Use up one consumable item from the inventory (merchant goods). Returns 1 if one was used. */
+function consumeItem(id: string) {
+  const s = A();
+  const n = s.items?.[id] ?? 0;
+  if (n <= 0) return 0;
+  s.items![id] = n - 1;
+  return 1;
+}
 
 function fx() {
   return relicEffects(A().relics);
@@ -400,7 +430,7 @@ async function openChest(e: WorldEntity) {
     const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
     if (pool.length) {
       const r = rng.pick(pool);
-      s.relics.push(r.id);
+      grantRelic(r.id);
       lines.push(`Relic: ${r.name}`, r.effectText);
       world?.refresh(s);
       sfx('relic');
@@ -412,8 +442,7 @@ async function openChest(e: WorldEntity) {
     s.elixirs += 1;
     lines.push('+1 Elixir of Caissa');
   }
-  const g = 25 + rng.int(0, 40);
-  s.gold += g;
+  const g = addGold(25 + rng.int(0, 40));
   lines.push(`+${g} gold`);
   sfx('good');
   world?.refresh(s);
@@ -487,7 +516,7 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
   sfx('impact');
   if (ambush) {
     s.hero.ki = Math.min(100, s.hero.ki + 10);
-    ui().toast('Ambush! +10 Ki', 'good');
+    ui().toast('Ambush! +10 Energy', 'good');
   }
   await playCutscene(encounterCutscene(heroActor(), enemy, firstTime(`enemy-${enemy.piece}`), ambush));
   const reg = REGION_BY_ID[e.region];
@@ -504,10 +533,9 @@ async function enemyContact(e: WorldEntity, ambush: boolean) {
       if (ok) {
         s.stats.wins++;
         s.defeated.push(e.id);
-        const g = enemy.gold + (ambush ? 5 : 0);
-        s.gold += g;
+        const g = addGold(enemy.gold + (ambush ? 5 : 0));
         s.hero.ki = Math.min(100, s.hero.ki + 15);
-        ui().toast(`${enemy.name} shattered!  +${g} gold · +15 Ki`, 'good');
+        ui().toast(`${enemy.name} shattered!  +${g} gold · +15 Energy`, 'good');
         setTimeout(() => world?.shatter(e.x, e.z), 300);
       } else {
         s.stats.losses++;
@@ -559,10 +587,21 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   const session = new BattleSession(
     info,
     { ...persona },
-    { warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1), evalBar: f.evalBar > 0, freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length, kiOnSac: f.moraleOnSac },
-    { ki: s.hero.ki, techniques: opts.noTechniques ? [] : techList() },
+    {
+      warnTypes: (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 1),
+      evalBar: f.evalBar > 0,
+      freeHints: f.hints + (['p', 'n', 'b', 'r', 'q'] as PieceType[]).filter((t) => ranks[t] >= 2).length + consumeItem('engine_line'),
+      kiOnSac: f.energyOnSac,
+      freeThreat: f.seeThreat,
+      freeRally: f.rally + consumeItem('illegal_move'),
+      energyBoost: f.energyBoost,
+      timeBonus: info.clock ? f.timeBonus + 30 * consumeItem('clockwork_time') : 0,
+      incBonus: f.incBonus,
+      endgameHint: f.endgameHint,
+    },
+    { ki: Math.min(100, s.hero.ki + f.energyStart), techniques: opts.noTechniques ? [] : techList() },
   );
-  session.isPaused = () => !!ui().cutscene || !!ui().modal;
+  session.isPaused = () => !!ui().cutscene || !!ui().modal || ui().holdClock;
   battle = { session, stage, info };
   stage.setPosition(session.fen);
   stage.showGhosts(session.setup.absent);
@@ -617,6 +656,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       await playCutscene(passantFinaleCutscene(heroActor()));
       session.ki = Math.min(100, session.ki + 50);
       session.fury = 0;
+      session.resetClockEffects();
       chatReact('en_passant');
     }
   };
@@ -646,8 +686,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     await playCutscene(beatCutscene(kind, heroActor(), foeActor(info)));
   };
   session.onKi = (delta, why) => {
-    if (delta > 0) ui().toast(`+${delta} Ki · ${why}`, 'good');
-    else ui().toast(why, 'info');
+    window.dispatchEvent(new CustomEvent('gamb1t-energy', { detail: { delta, why } }));
+    if (delta <= 0) ui().toast(why, 'info');
   };
   session.onEnd = async (r) => {
     s.hero.ki = Math.round(session.ki);
@@ -677,7 +717,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     }
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];
-    for (const t of s.retinue.troops) if (t.injured === 0 && addXp(t, r.result === 'win' ? 35 : 15)) promoted.push(t);
+    for (const t of s.retinue.troops) if (t.injured === 0 && addXp(t, Math.round((r.result === 'win' ? 35 : 15) * (1 + fx().xp)))) promoted.push(t);
     if (promoted.length) {
       lines.push(`Promoted: ${promoted.map((t) => t.name).join(', ')}`);
       sfx('promote');
@@ -744,6 +784,12 @@ async function onMoment(m: MomentEvent) {
   await playCutscene(momentCutscene(m.id, m.by, heroActor(), foe, m.san, short, b.opponentLegend ?? undefined));
 }
 
+/** Apply a standard format (clock and rules) to a battle. */
+function setFormat(info: BattleInfo, id: FormatId) {
+  info.format = id;
+  info.clock = FORMATS[id].clock ? { ...FORMATS[id].clock! } : undefined;
+}
+
 function baseInfo(kind: BattleInfo['kind'], terrain: BattleTerrain, ref: string, rating: number, name: string, legend: string | null): BattleInfo {
   const s = A();
   return {
@@ -774,15 +820,15 @@ function startElite(e: WorldEntity, ambush: boolean) {
   info.blackMissing = rng.shuffle(pool).slice(0, ambush ? 7 : 5);
   if (e.data === 'q') info.blackMissing = info.blackMissing.filter((x) => x !== 'd1');
   info.notes.push(ambush ? 'Ambush! The squad is scattered.' : 'An elite squad blocks your path.');
+  setFormat(info, 'bullet');
   const foe: Actor = { ...npcActor(enemy.name), color: '#ff5d73' };
   fight(info, {
     intro: battleStartCutscene(heroActor(), foe, `${enemy.title} · ${reg.name}`, !firstTime(`elite-${enemy.piece}`), undefined, enemy.piece),
     onWin: () => {
       s.cleared.push(e.id);
-      const g = enemy.gold;
-      s.gold += g;
+      const g = addGold(enemy.gold);
       s.hero.ki = Math.min(100, s.hero.ki + 20);
-      ui().openModal({ kind: 'reward', title: `${enemy.name} defeated`, lines: [`+${g} gold`, '+20 Ki', ...(lastOutcome?.lines ?? [])] });
+      ui().openModal({ kind: 'reward', title: `${enemy.name} defeated`, lines: [`+${g} gold`, '+20 Energy', ...(lastOutcome?.lines ?? [])] });
       world?.refresh(s);
     },
     onLoss: async () => {
@@ -801,6 +847,7 @@ function prepareWanderer(e: WorldEntity) {
   info.whiteMissing = [];
   info.playerColor = new Rng(hashString(e.id)).chance(0.5) ? 'w' : 'b';
   info.notes.push(`${L.name} offers an honour duel. Full sets, no tricks. Win their relic.`);
+  setFormat(info, 'duel');
   ui().openModal({ kind: 'prefight', battle: info });
 }
 
@@ -819,20 +866,13 @@ function prepareBoss(e: WorldEntity) {
   const final = e.region === 'citadel';
   const info = baseInfo(final ? 'final' : 'boss', reg.terrain, e.data, bossRating(s, L.id), L.name, L.id);
   info.phases = BOSS_PHASES[L.id] ?? [];
-  info.clock = clockFor('boss');
+  setFormat(info, final ? 'final' : 'boss');
+  info.phaseOne = PHASE_ONE[L.id];
   info.skyPreset = reg.sky;
   info.notes.push(`${info.phases.length + 1} phases. ${L.perk.name}.`);
   ui().openModal({ kind: 'prefight', battle: info });
 }
 
-/** Chess clock for a fight, scaled by difficulty. */
-function clockFor(kind: 'boss' | 'guard' | 'gladiator'): { base: number; inc: number } {
-  const d = A().difficulty;
-  const c = d === 'squire' ? { base: 900, inc: 10 } : d === 'knight' ? { base: 600, inc: 5 } : d === 'lord' ? { base: 300, inc: 3 } : { base: 180, inc: 2 };
-  if (kind === 'gladiator') return { base: Math.min(c.base, 300), inc: Math.max(2, c.inc) };
-  if (kind === 'guard') return { base: Math.round(c.base * 0.7), inc: c.inc };
-  return c;
-}
 
 /** A throne guard: a short full game against a thinned squad, on the clock. */
 async function startGuard(e: WorldEntity) {
@@ -846,7 +886,7 @@ async function startGuard(e: WorldEntity) {
   const info = baseInfo('elite', reg.terrain, e.id, s.rating - 60 + thrones * 30 + (g.boss === 'mugnus' ? 120 : 0), g.name, null);
   info.opponentPortrait = g.spec;
   info.opponentColor = boss.color;
-  info.clock = clockFor('guard');
+  setFormat(info, 'blitz');
   const rng = new Rng(hashString(g.id));
   info.blackMissing = rng.shuffle(['a2', 'b2', 'g2', 'h2', 'b1', 'g1', 'a1', 'h1', 'c1']).slice(0, 4);
   info.notes.push(`${g.title}. Defeat both guards to unseal ${boss.name}'s throne.`);
@@ -858,7 +898,7 @@ async function startGuard(e: WorldEntity) {
       s.guards.push(g.id);
       const remaining = GUARDS[g.boss].filter((x) => !s.guards.includes(x.id)).length;
       await playCutscene(guardOutroCutscene(heroActor(), g, true, remaining));
-      s.gold += 40;
+      addGold(40);
       s.hero.ki = Math.min(100, s.hero.ki + 20);
       world?.refresh(s);
       ui().toast(remaining ? `${g.name} falls. One guard remains.` : `${boss.name}'s throne is unsealed!`, 'relic');
@@ -889,7 +929,8 @@ async function startSighting(e: WorldEntity) {
   info.whiteMissing = i === 2 ? ['b1', 'g1'] : [];
   info.opponentPortrait = ALIEN.spec;
   info.opponentColor = ALIEN.color;
-  info.clock = clockFor(mothership ? 'boss' : 'gladiator');
+  setFormat(info, mothership ? 'boss' : 'blitz');
+  if (mothership) info.phaseOne = MOTHERSHIP_PHASE_ONE;
   if (mothership) info.phases = MOTHERSHIP_PHASES.map((p) => ({ ...p, effects: p.effects.map((x) => ({ ...x })) })) as any;
   info.notes.push(mothership ? 'Chess above the clouds. Alien phases: Tractor Beam, Warp Drive, Cloaking Field.' : ['Alien setup: Chess960.', 'Your techniques are jammed.', 'Your knights were abducted.'][i]);
   fight(info, {
@@ -899,8 +940,7 @@ async function startSighting(e: WorldEntity) {
     onWin: async () => {
       s.alien = i + 1;
       await playCutscene(mothership ? mothershipOutroCutscene(heroActor(), true) : sightingOutroCutscene(heroActor(), i, true));
-      s.gold += mothership ? 250 : 60;
-      const lines = [`+${mothership ? 250 : 60} gold`];
+      const lines = [`+${addGold(mothership ? 250 : 60)} gold`];
       if (mothership && !s.rewards.includes('board-alien')) {
         s.rewards.push('board-alien');
         lines.push('Unlocked: Alien Green board', 'Witty Alien now follows you');
@@ -938,7 +978,7 @@ async function enterColosseum(_e: WorldEntity) {
   info.whiteMissing = [];
   info.opponentPortrait = g.spec;
   info.opponentColor = g.spec.trim;
-  info.clock = clockFor('gladiator');
+  setFormat(info, 'blitz');
   info.playerColor = rank % 2 ? 'b' : 'w';
   info.notes.push(`Colosseum bout ${rank + 1}/${GLADIATORS.length}: full sets, no tricks.`);
   await playCutscene(colosseumWalkoutCutscene(_e.id, g));
@@ -949,8 +989,7 @@ async function enterColosseum(_e: WorldEntity) {
       const champion = s.arenaRank >= GLADIATORS.length;
       chatReact('arena_win', 5);
       await playCutscene(gladiatorOutroCutscene(heroActor(), g, true, champion));
-      s.gold += g.reward.gold;
-      const lines = [`+${g.reward.gold} gold`];
+      const lines = [`+${addGold(g.reward.gold)} gold`];
       const item = g.reward.unlock ? COSMETIC_BY_ID[g.reward.unlock] : null;
       if (item && !s.rewards.includes(item.id)) {
         s.rewards.push(item.id);
@@ -974,6 +1013,7 @@ export function confirmFight(info: BattleInfo) {
     const L = LEGEND_BY_ID[info.opponentLegend!];
     const ent = getWorld().entities.find((x) => x.id === info.ref)!;
     fight(info, {
+      noTechniques: true,
       intro: wandererIntroCutscene(heroActor(), L),
       onWin: async () => {
         await playCutscene(wandererOutroCutscene(heroActor(), L, true));
@@ -982,11 +1022,11 @@ export function confirmFight(info: BattleInfo) {
         const relic = pool.find((r) => r.id.includes(L.id.slice(0, 4))) ?? pool[0];
         const lines = [...(lastOutcome?.lines ?? [])];
         if (relic) {
-          s.relics.push(relic.id);
+          grantRelic(relic.id);
           await playCutscene(relicCutscene(heroActor(), relic));
           lines.unshift(`Relic: ${relic.name} — ${relic.effectText}`);
         }
-        s.gold += 60;
+        addGold(60);
         ui().openModal({ kind: 'reward', title: `${L.name} bows`, lines: [`"${L.lines.lose[0]}"`, ...lines, '+60 gold'], color: L.color });
         world?.refresh(s);
       },
@@ -1040,7 +1080,7 @@ export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') 
     s.hero.maxHp += 15;
     s.hero.hp = s.hero.maxHp;
   } else {
-    s.gold += 150;
+    addGold(150);
   }
   ui().set({ modal: null, modalStack: [] });
   chatReact(choice === 'absorbed' ? 'absorb' : 'spare', 5);
@@ -1207,12 +1247,12 @@ async function dungeonChest() {
   if (!s.cleared.includes(e.id)) s.cleared.push(e.id);
   s.hero.maxHp += 10;
   s.hero.hp = s.hero.maxHp;
-  s.gold += 50;
+  addGold(50);
   const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
   const relic = pool[hashString(e.id) % Math.max(1, pool.length)];
   const lines = ['+10 max HP', '+50 gold'];
   if (relic) {
-    s.relics.push(relic.id);
+    grantRelic(relic.id);
     dungeon.stage.frozen = true;
     await playCutscene(relicCutscene(heroActor(), relic));
     dungeon.stage.frozen = false;

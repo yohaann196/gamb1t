@@ -30,7 +30,17 @@ export type PhaseEffect =
   | { kind: 'clock'; seconds: number }
   | { kind: 'fury'; moves: number }
   | { kind: 'freeze'; count: number; turns: number }
-  | { kind: 'restore'; count: number };
+  | { kind: 'restore'; count: number }
+  /** your clock runs this many times faster (until the next phase) */
+  | { kind: 'drain'; factor: number }
+  /** take seconds from your clock */
+  | { kind: 'steal'; seconds: number }
+  /** their clock is not charged for their next N moves */
+  | { kind: 'stopClock'; moves: number }
+  /** you lose your increment (until the next phase) */
+  | { kind: 'noIncrement' }
+  /** they gain extra increment (until the next phase) */
+  | { kind: 'bonusInc'; seconds: number };
 
 export interface BossPhase {
   name: string;
@@ -58,6 +68,10 @@ export interface BattleInfo {
   /** what this fight is attached to in the world (boss id, enemy id, legend id) */
   ref: string;
   skyPreset?: string;
+  /** standard format (see chess/formats.ts) */
+  format?: import('../chess/formats').FormatId;
+  /** name and description of the opening phase (phase I) */
+  phaseOne?: { name: string; desc: string };
   /** portrait for non-legend opponents (guards, gladiators) */
   opponentPortrait?: import('../data/legends').PortraitSpec;
   /** accent colour for non-legend opponents */

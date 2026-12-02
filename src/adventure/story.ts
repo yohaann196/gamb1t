@@ -405,10 +405,10 @@ export const MOTHERSHIP = {
 
 /** Alien rule-bending phases for the mothership battle. */
 export const MOTHERSHIP_PHASES = [
-  { name: 'Tractor Beam', atMaterial: 0.8, effects: [{ kind: 'freeze', count: 2, turns: 3 }], line: 'Activating tractor beam! Two of your pieces are now... temporarily mine.', sky: 'night' },
-  { name: 'Warp Drive', atMaterial: 0.55, effects: [{ kind: 'fury', moves: 1 }], line: 'Warp drive engaged! I move faster than your light. And your thinking.' },
-  { name: 'Cloaking Field', atMaterial: 0.35, effects: [{ kind: 'darkness' }], line: 'Cloaking field! You cannot defeat what you cannot see. Beep boop.' },
+  { name: 'Tractor Beam', atMaterial: 0.7, effects: [{ kind: 'freeze', count: 2, turns: 3 }], line: 'Activating tractor beam! Two of your pieces are now... temporarily mine.', sky: 'night' },
+  { name: 'Warp Drive', atMaterial: 0.4, effects: [{ kind: 'fury', moves: 1 }, { kind: 'drain', factor: 1.5 }], line: 'Warp drive engaged! I move faster than your light. And your clock.' },
 ] as const;
+export const MOTHERSHIP_PHASE_ONE = { name: 'Abduction Protocol', desc: 'Weird but beatable. At 70% his tractor beam freezes two pieces; at 40% he warps (moves twice, your clock runs faster).' };
 
 /** Things Witty Alien says while following you around. */
 export const ALIEN_QUIPS: Record<string, string[]> = {

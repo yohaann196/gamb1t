@@ -11,6 +11,7 @@ import { TERRAIN_RULES } from '../chess/setup';
 import { sfx } from '../audio/audio';
 import { HERO, TECH_BY_ID } from '../adventure/state';
 import { Board2D } from './Board2D';
+import { BadgeIntro, BadgeStrip, BossAbility, computeBadges, Loadout } from './BattleWidgets';
 
 export function BattleHUD() {
   const adv = useUI((s) => s.adv)!;
@@ -23,6 +24,8 @@ export function BattleHUD() {
   const [hover, setHover] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; mood: 'smug' | 'shock' } | null>(null);
   const prevEval = useRef<number | null>(null);
+  const [intro, setIntro] = useState(false);
+  const introShown = useRef<string | null>(null);
   const lastRev = useRef(0);
   const b = battle;
 
@@ -138,8 +141,16 @@ export function BattleHUD() {
     stage.setTargets(session.targetSquares(), session.targetMode?.tech === 'freeze' ? '#7df9ff' : '#c77dff');
   });
 
+  // the rules badges pop in once, right after the intro cutscene
+  useEffect(() => {
+    if (!b || cutsceneOn || !b.session.started || introShown.current === b.info.id || b.session.sanHistory.length > 0) return;
+    introShown.current = b.info.id;
+    setIntro(true);
+  });
+
   if (!b) return null;
   const { session, info } = b;
+  const badges = computeBadges(info, session, adv);
   const opp = info.opponentLegend ? LEGEND_BY_ID[info.opponentLegend] : null;
   const oppSpec = opp ? opp.portrait : info.opponentPortrait ?? npcSpec(hashString(info.opponentName));
   const me = session.player;
@@ -173,47 +184,17 @@ export function BattleHUD() {
               <span className={`gc ${session.turn === them && session.status !== 'over' ? 'on' : ''} ${session.bank[them] < 20 ? 'low' : ''}`}>{fmtClock(session.bank[them])}</span>
             </div>
           )}
-          {info.terrain !== 'plains' && <div className="fg-terrain">{TERRAIN_RULES[info.terrain].name}</div>}
+          <BadgeStrip badges={badges.filter((x) => x.icon !== '◆')} />
           {session.extraMoves > 0 && <div className="fg-buff">時 TIME STOP READY</div>}
           {session.fury > 0 && <div className="fg-debuff">FURY ×{session.fury}</div>}
         </div>
         <Fighter right spec={oppSpec} name={info.opponentName.split(',')[0]} sub={opp?.title ?? `${info.opponentRating}`} hp={session.hp(them)} color={accent} captured={session.capturedPieces[me]} capColor={me} active={session.turn === them && session.status !== 'over'} thinking={thinking && session.turn === them} expr={bubble ? (bubble.mood === 'smug' ? 'smug' : 'shock') : session.phaseIdx >= 0 ? 'angry' : 'smirk'} phases={boss ? phases : 0} phaseIdx={session.phaseIdx} />
       </div>
+      {info.phases.length > 0 && <BossAbility info={info} session={session} color={accent} />}
       {bubble && <div className="speech" style={{ position: 'fixed', top: 118, right: 40, zIndex: 11 }}>{bubble.text}</div>}
-      {session.phaseIdx >= 0 && info.phases[session.phaseIdx] && (
-        <div className="phase-banner" style={{ borderColor: accent }}>
-          PHASE {session.phaseIdx + 2}: {info.phases[session.phaseIdx].name.toUpperCase()}
-        </div>
-      )}
+      {intro && !cutsceneOn && <BadgeIntro badges={badges} onDone={() => setIntro(false)} />}
 
-      {/* Ki + techniques */}
-      <div className="ki-dock">
-        <div className="ki-gauge">
-          <div className="ki-fill" style={{ width: `${session.ki}%` }} />
-          {[20, 40, 60, 80].map((p) => <div key={p} className="ki-tick" style={{ left: `${p}%` }} />)}
-          <span className="ki-label">気 {Math.round(session.ki)}</span>
-        </div>
-        <div className="tech-row">
-          {session.techniques.map((t, i) => {
-            const T = TECH_BY_ID[t.id];
-            const can = session.canUse(t.id);
-            const free = t.id === 'oracle' && session.aids.freeHints > 0;
-            return (
-              <button key={t.id} className={`tech-btn ${can ? 'ready' : ''} ${session.targetMode?.tech === t.id ? 'active' : ''}`} disabled={!can} onClick={() => session.useTechnique(t.id)} title={T.desc}>
-                <span className="tech-k">{T.kanji}</span>
-                <span className="tech-n">{T.name}</span>
-                <span className="tech-c">{free ? `free ×${session.aids.freeHints}` : `${t.cost} Ki`}</span>
-                <span className="hint-key">{i + 1}</span>
-              </button>
-            );
-          })}
-        </div>
-        {session.targetMode && (
-          <div className="target-hint">
-            {session.targetMode.tech === 'phantom' ? (session.targetMode.first ? 'Choose the piece to swap with' : 'Choose a piece to phase') : session.targetMode.tech === 'freeze' ? 'Choose an enemy piece to bind' : 'Choose a square on your third rank'} · <span className="hint-key">Esc</span> cancel
-          </div>
-        )}
-      </div>
+      <Loadout session={session} adv={adv} info={info} targetMode={!!session.targetMode} />
 
       {/* side: moves */}
       <div className="panel interactive battle-side">
@@ -235,7 +216,7 @@ export function BattleHUD() {
 
       {adv.stats.fights < 2 && session.status !== 'over' && (
         <div className="panel" style={{ position: 'fixed', bottom: 14, left: 14, padding: '8px 14px', fontSize: 12, zIndex: 10, maxWidth: 360 }}>
-          Click a piece, then a highlighted square. Capture to build <b style={{ color: '#7df9ff' }}>Ki</b>, then unleash techniques with <span className="hint-key">1</span><span className="hint-key">2</span><span className="hint-key">3</span>. Right-drag orbits the camera.
+          Click a piece, then a highlighted square. Capture, check and sacrifice to earn <b style={{ color: '#7df9ff' }}>⚡ Energy</b>, then spend it on techniques with <span className="hint-key">1</span><span className="hint-key">2</span><span className="hint-key">3</span>. Right-drag orbits the camera.
         </div>
       )}
 

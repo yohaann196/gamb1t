@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { BattleSession } from './battleSession';
+import { BOSS_PHASES, PHASE_ONE } from '../adventure/state';
+import { MOTHERSHIP_PHASES } from '../adventure/story';
+import { battleBadges, describeEffect, FORMATS } from './formats';
+import { REGIONS } from '../adventure/world';
+import type { BattleInfo, PhaseEffect } from '../core/types';
+
+const info = (extra: Partial<BattleInfo> = {}): BattleInfo => ({
+  id: 't', kind: 'boss', terrain: 'plains', playerColor: 'w', opponentRating: 1200, opponentName: 'Boss', opponentLegend: 'tahl',
+  whiteMissing: [], blackMissing: [], seed: 3, notes: [], phases: [], ref: 'x', clock: { base: 180, inc: 2 }, format: 'boss', ...extra,
+});
+const aids = { warnTypes: [], evalBar: false, freeHints: 0, kiOnSac: 0 };
+
+describe('standard formats', () => {
+  it('every boss has three phases, Mugnus five, each with an opening description', () => {
+    for (const r of REGIONS.filter((x) => x.boss)) {
+      expect(BOSS_PHASES[r.boss!].length + 1, r.boss!).toBe(r.boss === 'mugnus' ? 5 : 3);
+      expect(PHASE_ONE[r.boss!]?.desc.length).toBeGreaterThan(10);
+      const at = BOSS_PHASES[r.boss!].map((p) => p.atMaterial);
+      expect([...at].sort((a, b) => b - a)).toEqual(at);
+    }
+    expect(MOTHERSHIP_PHASES.length + 1).toBe(3);
+    expect(FORMATS.boss.phases).toBe(3);
+    expect(FORMATS.final.phases).toBe(5);
+  });
+
+  it('every ability has a plain-language description', () => {
+    const all: PhaseEffect[] = [...Object.values(BOSS_PHASES).flatMap((p) => p.flatMap((x) => x.effects)), ...MOTHERSHIP_PHASES.flatMap((p) => p.effects as unknown as PhaseEffect[])];
+    for (const e of all) expect(describeEffect(e).length).toBeGreaterThan(8);
+  });
+
+  it('badges always lead with the format, and list phases, wounds and relics', () => {
+    const b = battleBadges(info({ phases: BOSS_PHASES.tahl, whiteMissing: ['b1'], terrain: 'forest' }), { relics: [{ name: 'Opera Glass', text: 'x', color: '#fff' }] });
+    expect(b[0].title).toBe('BLITZ 3+2');
+    const titles = b.map((x) => x.title).join('|');
+    expect(titles).toMatch(/3 PHASES/);
+    expect(titles).toMatch(/CHESS960/);
+    expect(titles).toMatch(/WOUNDED/);
+    expect(titles).toMatch(/OPERA GLASS/);
+  });
+});
+
+describe('boss clock abilities', () => {
+  const mk = () => new BattleSession(info(), { rating: 1000, style: 'universal', book: [] }, { ...aids, timeBonus: 30 }, { ki: 0, techniques: [] });
+  it('time bonus is added to your clock only', () => {
+    const s = mk();
+    expect(s.bank!.w).toBe(210);
+    expect(s.bank!.b).toBe(180);
+  });
+  it('steal, drain, no increment, bonus increment and stopped clock', () => {
+    const s = mk();
+    (s as any).applyEffect({ kind: 'steal', seconds: 20 });
+    expect(s.bank!.w).toBe(190);
+    (s as any).applyEffect({ kind: 'drain', factor: 2 });
+    expect(s.drainFactor).toBe(2);
+    (s as any).applyEffect({ kind: 'noIncrement' });
+    expect(s.playerIncOff).toBe(true);
+    (s as any).applyEffect({ kind: 'bonusInc', seconds: 5 });
+    expect(s.enemyIncBonus).toBe(5);
+    (s as any).applyEffect({ kind: 'stopClock', moves: 2 });
+    const before = s.bank!.b;
+    (s as any).chargeAi(20);
+    expect(s.bank!.b).toBe(before + 2 + 5);
+    s.resetClockEffects();
+    expect(s.drainFactor).toBe(1);
+    expect(s.playerIncOff).toBe(false);
+    expect(s.enemyIncBonus).toBe(0);
+  });
+  it('steal never drops you below five seconds', () => {
+    const s = mk();
+    s.bank!.w = 8;
+    (s as any).applyEffect({ kind: 'steal', seconds: 20 });
+    expect(s.bank!.w).toBe(5);
+  });
+});

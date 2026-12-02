@@ -1518,3 +1518,73 @@ body.cosmetic-font .phase-banner {
 .q-steps { list-style: none; padding: 0; margin: 0 0 14px; }
 .q-steps li { padding: 5px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.08); font-size: 14px; }
 .q-steps li.done { color: #8d86a0; text-decoration: line-through; }
+
+/* ===================== battle widgets ===================== */
+/* rules badges intro */
+.badge-intro { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(10, 6, 18, 0.55), rgba(10, 6, 18, 0.85)); cursor: pointer; }
+.bi-title { font: 900 15px Cinzel, serif; letter-spacing: 0.45em; color: #ffd166; margin-bottom: 18px; animation: biFade 0.4s ease-out both; }
+.bi-row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 1100px; padding: 0 20px; }
+.bi-badge { width: 190px; background: linear-gradient(180deg, rgba(36, 22, 58, 0.96), rgba(14, 9, 24, 0.96)); border: 3px solid; border-radius: 14px; padding: 14px 14px 12px; text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); animation: biPop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.bi-badge.main { width: 230px; transform-origin: center; }
+.bi-icon { font-size: 40px; line-height: 1.1; }
+.bi-name { font: 400 26px Bangers, Impact, sans-serif; letter-spacing: 1px; margin: 4px 0 6px; }
+.bi-badge.main .bi-name { font-size: 34px; }
+.bi-text { font: 600 12.5px Inter, sans-serif; color: #e9e2f5; line-height: 1.35; }
+.bi-skip { margin-top: 22px; font: 700 11px Inter, sans-serif; color: #8d86a0; letter-spacing: 2px; text-transform: uppercase; animation: biFade 0.4s 1.5s both; }
+@keyframes biPop { from { opacity: 0; transform: scale(0.3) rotate(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes biFade { from { opacity: 0; } }
+/* persistent strip */
+.badge-strip { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; max-width: 360px; }
+.bs-badge { font: 800 10.5px Inter, sans-serif; letter-spacing: 0.5px; padding: 2px 7px; border: 1.5px solid; border-radius: 999px; background: rgba(10, 6, 18, 0.8); white-space: nowrap; cursor: help; }
+/* boss ability panel */
+.boss-ability { position: fixed; top: 104px; right: 16px; width: 330px; z-index: 11; background: linear-gradient(180deg, rgba(36, 18, 40, 0.96), rgba(14, 9, 24, 0.96)); border: 2px solid; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); color: #f4efe6; }
+.ba-head { display: flex; align-items: center; gap: 8px; }
+.ba-phase { font: 900 11px Cinzel, serif; color: #12091c; padding: 2px 8px; border-radius: 5px; letter-spacing: 1px; }
+.ba-name { font: 900 15px Cinzel, serif; flex: 1; }
+.ba-icons { font-size: 16px; }
+.ba-desc { font: 600 13px Inter, sans-serif; margin-top: 5px; line-height: 1.35; }
+.ba-clock { margin-top: 6px; font: 800 12px Inter, sans-serif; color: #ffd166; }
+.ba-pips { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.ba-pip { font: 900 10px Cinzel, serif; min-width: 22px; text-align: center; padding: 2px 3px; border-radius: 4px; border: 1px solid #4a3a5a; color: #8d86a0; cursor: help; }
+.ba-pip.past { background: #2a2038; color: #6c6480; text-decoration: line-through; }
+.ba-pip.now { color: #12091c; border-color: transparent; }
+.ba-next { font: 600 10.5px Inter, sans-serif; color: #8d86a0; margin-left: 4px; }
+/* loadout */
+.loadout { position: fixed; left: 14px; top: 120px; width: 260px; z-index: 10; display: flex; flex-direction: column; gap: 8px; }
+.lo-sec { position: relative; background: linear-gradient(180deg, rgba(30, 18, 48, 0.95), rgba(14, 9, 24, 0.95)); border: 2px solid #3a2a58; border-radius: 12px; padding: 10px 12px; color: #f4efe6; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.lo-label { font: 900 13px Cinzel, serif; letter-spacing: 1px; color: #7df9ff; }
+.lo-label b { font-size: 20px; color: #fff; }
+.lo-meter { position: relative; height: 16px; margin-top: 6px; border-radius: 8px; background: #120a1e; border: 1.5px solid #2d6a8a; overflow: visible; cursor: help; }
+.lo-fill { height: 100%; border-radius: 8px; background: linear-gradient(90deg, #1fb6ff, #7df9ff, #ffffff); box-shadow: 0 0 14px #7df9ff; transition: width 0.35s ease-out; }
+.lo-notch { position: absolute; top: -4px; width: 3px; height: 24px; background: #4a3a5a; border-radius: 2px; transform: translateX(-1.5px); }
+.lo-notch.ok { background: #ffd166; box-shadow: 0 0 6px #ffd166; }
+.lo-hint { font: 600 11px Inter, sans-serif; color: #8d86a0; margin-top: 6px; }
+.lo-pops { position: absolute; left: 100%; top: 6px; margin-left: 10px; width: 220px; pointer-events: none; }
+.lo-pop { font: 900 15px Inter, sans-serif; color: #c9c3d8; text-shadow: 0 2px 6px #000; animation: loPop 2.2s ease-out both; white-space: nowrap; }
+.lo-pop.good { color: #7df9ff; }
+@keyframes loPop { 0% { opacity: 0; transform: translateY(10px) scale(0.7); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px); } }
+.lo-title { font: 900 11px Cinzel, serif; letter-spacing: 2px; color: #ffd166; margin-bottom: 6px; }
+.lo-tech { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin-bottom: 6px; padding: 7px 8px; border-radius: 9px; border: 2px solid #2e2448; background: rgba(10, 6, 18, 0.7); color: #8d86a0; cursor: pointer; }
+.lo-tech.ready { border-color: #7df9ff; color: #f4efe6; box-shadow: 0 0 12px rgba(125, 249, 255, 0.35); }
+.lo-tech.active { border-color: #ffd166; box-shadow: 0 0 16px rgba(255, 209, 102, 0.6); }
+.lo-tech:disabled { cursor: default; opacity: 0.65; }
+.lo-key { font: 900 11px Inter, sans-serif; width: 18px; height: 18px; border-radius: 4px; background: #2e2448; color: #ffd166; display: flex; align-items: center; justify-content: center; flex: none; }
+.lo-kanji { font: 900 22px "Noto Serif JP", serif; width: 26px; text-align: center; flex: none; }
+.lo-tbody { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.lo-tname { font: 800 13px Inter, sans-serif; }
+.lo-tdesc { font: 500 10.5px Inter, sans-serif; opacity: 0.8; line-height: 1.25; }
+.lo-cost { font: 900 12px Inter, sans-serif; color: #7df9ff; flex: none; }
+.lo-target { font: 700 11px Inter, sans-serif; color: #ffd166; }
+.lo-muted { font: 600 12px Inter, sans-serif; color: #8d86a0; }
+.lo-aid { font: 700 12px Inter, sans-serif; margin: 2px 0; }
+.lo-relics { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.lo-relic { width: 26px; height: 26px; border: 2px solid; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: rgba(10, 6, 18, 0.8); cursor: help; font-size: 13px; }
+.lo-wound { font: 700 12px Inter, sans-serif; color: #ff9aa8; }
+/* move list sits bottom-right so the boss panel owns the top-right */
+.battle-side { top: auto !important; bottom: 14px; }
+
+/* world HUD: equipped techniques and relics */
+.vital-kit { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.vk-tech { font: 900 13px "Noto Serif JP", serif; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: rgba(125, 249, 255, 0.14); border: 1.5px solid #7df9ff; color: #e9fdff; cursor: help; }
+.vk-relic { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: 1.5px solid; border-radius: 5px; background: rgba(10, 6, 18, 0.8); font-size: 11px; cursor: help; }
+.vk-more { font: 800 11px Inter, sans-serif; color: #c9c3d8; align-self: center; }

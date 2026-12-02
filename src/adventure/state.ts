@@ -48,35 +48,46 @@ export const TECH_BY_ID = Object.fromEntries(TECHNIQUES.map((t) => [t.id, t])) a
 /** Boss phase scripts: how each crowned legend bends the rules as the fight turns. */
 export const BOSS_PHASES: Record<string, BossPhase[]> = {
   nakamora: [
-    { name: 'Bullet Mode', atMaterial: 0.8, effects: [{ kind: 'clock', seconds: 15 }], line: 'Chat, it is BULLET time. Fifteen seconds a move!', sky: 'blood' },
-    { name: 'Premove Frenzy', atMaterial: 0.5, effects: [{ kind: 'fury', moves: 1 }, { kind: 'clock', seconds: 10 }], line: 'I already premoved this. Watch!' },
+    { name: 'Bullet Mode', atMaterial: 0.7, effects: [{ kind: 'drain', factor: 2 }], line: 'Chat, it is BULLET time. Your clock just got twice as fast. Mine did not.', sky: 'blood' },
+    { name: 'Premove Frenzy', atMaterial: 0.4, effects: [{ kind: 'fury', moves: 1 }, { kind: 'drain', factor: 2.5 }], line: 'I already premoved this. Watch me move twice!' },
   ],
   tahl: [
-    { name: 'The Dark Forest', atMaterial: 0.85, effects: [{ kind: 'darkness' }], line: 'Come, my friend. Into the forest, where you cannot see.', sky: 'night' },
-    { name: 'Magician\'s Return', atMaterial: 0.5, effects: [{ kind: 'restore', count: 1 }, { kind: 'reinforce', piece: 'n', count: 1 }], line: 'Sacrificed pieces return... for those who believe!' },
+    { name: 'The Dark Forest', atMaterial: 0.7, effects: [{ kind: 'darkness' }], line: 'Come, my friend. Into the forest, where you cannot see.', sky: 'night' },
+    { name: "Magician's Return", atMaterial: 0.4, effects: [{ kind: 'restore', count: 1 }, { kind: 'reinforce', piece: 'n', count: 1 }, { kind: 'darkness' }], line: 'Sacrificed pieces return from the dark!' },
   ],
   fyscher: [
-    { name: 'Best by Test', atMaterial: 0.8, effects: [{ kind: 'freeze', count: 2, turns: 4 }], line: 'Your pieces are frozen. Like the snow. Like your plan.', sky: 'storm' },
-    { name: 'The Lone Prodigy', atMaterial: 0.5, effects: [{ kind: 'restore', count: 2 }], line: 'I don\'t need help. I never needed help.' },
+    { name: 'Best by Test', atMaterial: 0.7, effects: [{ kind: 'freeze', count: 2, turns: 3 }, { kind: 'stopClock', moves: 3 }], line: 'Your pieces are frozen. My clock is frozen. Like the snow. Like your plan.', sky: 'snow' },
+    { name: 'The Lone Prodigy', atMaterial: 0.4, effects: [{ kind: 'restore', count: 2 }, { kind: 'bonusInc', seconds: 5 }], line: "I don't need help. I never needed help. I need TIME, and I have it." },
   ],
   kasparoth: [
-    { name: 'Iron Initiative', atMaterial: 0.85, effects: [{ kind: 'fury', moves: 1 }], line: 'The initiative is MINE. Two moves. Now!', sky: 'blood' },
-    { name: 'The Beast Unleashed', atMaterial: 0.55, effects: [{ kind: 'clock', seconds: 15 }, { kind: 'reinforce', piece: 'p', count: 2 }], line: 'You will remember this game. I promise you.' },
+    { name: 'Iron Initiative', atMaterial: 0.7, effects: [{ kind: 'fury', moves: 1 }, { kind: 'steal', seconds: 20 }], line: 'The initiative is MINE. Your time is mine. Two moves. Now!', sky: 'blood' },
+    { name: 'The Beast Unleashed', atMaterial: 0.4, effects: [{ kind: 'reinforce', piece: 'p', count: 2 }, { kind: 'steal', seconds: 20 }], line: 'You will remember this game. I will take every second you have!' },
   ],
   karpoff: [
-    { name: 'Constriction', atMaterial: 0.85, effects: [{ kind: 'freeze', count: 2, turns: 5 }], line: 'Slowly. Your pieces have nowhere to go.', sky: 'storm' },
-    { name: 'The Boa Tightens', atMaterial: 0.55, effects: [{ kind: 'reinforce', piece: 'p', count: 3 }, { kind: 'freeze', count: 1, turns: 6 }], line: 'Every move, a little less air.' },
+    { name: 'Constriction', atMaterial: 0.7, effects: [{ kind: 'freeze', count: 2, turns: 4 }], line: 'Slowly. Your pieces have nowhere to go.', sky: 'storm' },
+    { name: 'The Boa Tightens', atMaterial: 0.4, effects: [{ kind: 'reinforce', piece: 'p', count: 3 }, { kind: 'noIncrement' }], line: 'Every move, a little less air. And no more time.' },
   ],
   anandar: [
-    { name: 'Lightning Tiger', atMaterial: 0.8, effects: [{ kind: 'clock', seconds: 20 }, { kind: 'fury', moves: 1 }], line: 'Quick now. Quicker!', sky: 'blood' },
-    { name: 'Five Crowns', atMaterial: 0.5, effects: [{ kind: 'restore', count: 1 }, { kind: 'reinforce', piece: 'b', count: 1 }], line: 'I have worn five crowns. I will not lose the sixth.' },
+    { name: 'Lightning Tiger', atMaterial: 0.7, effects: [{ kind: 'bonusInc', seconds: 5 }, { kind: 'fury', moves: 1 }], line: 'Quick now. Quicker! The Tiger gains time with every strike.', sky: 'blood' },
+    { name: 'Five Crowns', atMaterial: 0.4, effects: [{ kind: 'restore', count: 1 }, { kind: 'reinforce', piece: 'b', count: 1 }, { kind: 'steal', seconds: 15 }], line: 'I have worn five crowns. I will not lose the sixth.' },
   ],
   mugnus: [
-    { name: 'Eternal Winter', atMaterial: 0.85, effects: [{ kind: 'freeze', count: 2, turns: 4 }, { kind: 'darkness' }], line: 'Let\'s play. I have all night.', sky: 'snow' },
-    { name: 'The Grind', atMaterial: 0.6, effects: [{ kind: 'restore', count: 2 }, { kind: 'clock', seconds: 20 }], line: 'Equal? Only on paper. Now the real game begins.', sky: 'storm' },
-    { name: 'King of Sixty-Four', atMaterial: 0.35, effects: [{ kind: 'fury', moves: 1 }, { kind: 'reinforce', piece: 'q', count: 1 }, { kind: 'clock', seconds: 12 }], line: 'I am the King. The board itself obeys me!', sky: 'blood' },
-    { name: 'En Passant Is Illegal', atMaterial: 0.2, effects: [{ kind: 'fury', moves: 1 }], line: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.', sky: 'night' },
+    { name: 'Eternal Winter', atMaterial: 0.75, effects: [{ kind: 'freeze', count: 2, turns: 4 }, { kind: 'darkness' }], line: "Let's play. I have all night. You have less.", sky: 'snow' },
+    { name: 'The Grind', atMaterial: 0.55, effects: [{ kind: 'restore', count: 2 }, { kind: 'noIncrement' }], line: 'Equal? Only on paper. Your increment is gone. Now the real game begins.', sky: 'storm' },
+    { name: 'King of Sixty-Four', atMaterial: 0.35, effects: [{ kind: 'fury', moves: 1 }, { kind: 'reinforce', piece: 'q', count: 1 }, { kind: 'drain', factor: 1.5 }], line: 'I am the King. The board itself obeys me!', sky: 'blood' },
+    { name: 'En Passant Is Illegal', atMaterial: 0.15, effects: [{ kind: 'fury', moves: 1 }, { kind: 'drain', factor: 2 }], line: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.', sky: 'night' },
   ],
+};
+
+/** Phase I of each boss: how they open, before any ability fires. */
+export const PHASE_ONE: Record<string, { name: string; desc: string }> = {
+  nakamora: { name: 'Speed Demon', desc: 'Plays instantly. At 70% of his army, Bullet Mode doubles the speed of your clock.' },
+  tahl: { name: 'Into the Forest', desc: 'Loves sacrifices. At 70% he turns out the lights: you only see what your pieces reach.' },
+  fyscher: { name: 'The Prepared Mind', desc: 'Deep preparation. At 70% he freezes two of your pieces and his own clock.' },
+  kasparoth: { name: 'The Beast Awakens', desc: 'Pure aggression. At 70% he moves twice and steals 20 seconds from you.' },
+  karpoff: { name: 'The Squeeze', desc: 'Slow and suffocating. At 70% he binds your pieces; at 40% he takes away your increment.' },
+  anandar: { name: 'Gentle Tiger', desc: 'Polite and lightning fast. At 70% he gains +5 seconds after every move.' },
+  mugnus: { name: 'The King Sits', desc: 'Five phases. Winter, the Grind, the King, and a final rule he will not tell you about.' },
 };
 
 /** Base rating offsets for each boss relative to the player's starting rating. */
@@ -124,6 +135,8 @@ export interface AdventureState {
   alien: number;
   /** quest pinned to the HUD tracker */
   tracked?: string;
+  /** consumable goods bought from the wandering merchants */
+  items: Record<string, number>;
 }
 
 export function newAdventure(opt: { rating: number; difficulty: string; seed?: number }): AdventureState {
@@ -159,6 +172,7 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     rewards: [],
     cosmetics: { ...DEFAULT_COSMETICS },
     alien: 0,
+    items: {},
   };
 }
 
@@ -173,12 +187,13 @@ export function migrateAdventure(raw: any): AdventureState | null {
   s.rewards ??= [];
   s.cosmetics = { ...DEFAULT_COSMETICS, ...(s.cosmetics ?? {}) };
   s.alien ??= 0;
+  s.items ??= {};
   s.version = SAVE_VERSION;
   return s;
 }
 
 export const DIFFICULTIES = [
-  { id: 'squire', name: 'Squire', rating: 600, desc: 'New to the board. Forgiving foes, generous Ki.' },
+  { id: 'squire', name: 'Squire', rating: 600, desc: 'New to the board. Forgiving foes, generous Energy.' },
   { id: 'knight', name: 'Knight', rating: 1000, desc: 'You know the rules and a few tricks.' },
   { id: 'lord', name: 'Lord', rating: 1400, desc: 'Club player. The legends will test you.' },
   { id: 'grandmaster', name: 'Grandmaster', rating: 1900, desc: 'Serious opposition. Bosses do not forgive.' },

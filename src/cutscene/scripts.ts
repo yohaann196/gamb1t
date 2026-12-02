@@ -563,7 +563,7 @@ export function desperationCutscene(hero: Actor): CutsceneScript {
       { type: 'flash', color: '#000000', duration: 0.3 },
       { type: 'flashback', text: rng.pick(['"Every grandmaster was once a beginner who refused to resign."', '"The hardest game to win is a won game. The easiest to lose... is one you gave up on."', '"Ladies and gentlemen, it is NOT over until the king falls."']), actor: a2(hero, 'smile'), duration: 3.2, transition: 'ink' },
       say(hero, 'grit', 'Not yet... I am NOT done!', { aura: hero.color, glow: '#ffffff', bg: 'aura', move: 'push', shake: 12, duration: 2.2, particles: 'embers', tint: hero.color, transition: 'flash' }),
-      { type: 'shout', text: 'まだだ!', sub: 'DESPERATION · +40 KI', actor: a2(hero, 'shout'), duration: 1.9, particles: 'sparkles', tint: hero.color },
+      { type: 'shout', text: 'まだだ!', sub: 'DESPERATION · +40 ENERGY', actor: a2(hero, 'shout'), duration: 1.9, particles: 'sparkles', tint: hero.color },
     ],
   };
 }
@@ -640,7 +640,7 @@ export function choiceAftermath(hero: Actor, boss: Legend, choice: 'spared' | 'a
           say(B, 'shock', st.absorb || 'W-what are you doing?!', { bg: 'blood', move: 'pull', shake: 10, duration: 2.6, particles: 'ash', transition: 'cut' }),
           { type: 'slash', text: '吸収', sub: 'ABSORBED', duration: 1.6 },
           say(hero, 'smug', 'Your power is mine now.', { aura: '#ff2244', glow: '#ff2244', bg: 'blood', duration: 2.2, particles: 'embers', tint: '#ff2244', transition: 'flash' }),
-          { type: 'title', text: techName.toUpperCase(), sub: 'Absorbed · costs 30% less Ki · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.4, particles: 'embers', tint: '#ff2244', actor: a2(hero, 'smug') },
+          { type: 'title', text: techName.toUpperCase(), sub: 'Absorbed · costs 30% less Energy · +15 max HP', color: '#ff5d73', bg: 'blood', duration: 2.4, particles: 'embers', tint: '#ff2244', actor: a2(hero, 'smug') },
         ],
       };
 }
@@ -1153,7 +1153,7 @@ export function passantFinaleCutscene(hero: Actor): CutsceneScript {
     shots: [
       say(M, 'angry', PASSANT.finaleMugnus, { bg: 'throne', aura: M.color, move: 'pull', shake: 8, duration: 3, particles: 'motes', tint: '#9ad1ff' }),
       say(P, 'shout', PASSANT.finalePassant, { bg: 'aura', aura: P.color, glow: '#ffffff', move: 'push', shake: 14, duration: 2.4, particles: 'shards', tint: P.color, transition: 'flash', chat: chatBurst('en_passant', 8) }),
-      { type: 'shout', text: 'HOLY HELL', sub: 'EN PASSANT IS LEGAL AGAIN · +50 KI', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: P.color },
+      { type: 'shout', text: 'HOLY HELL', sub: 'EN PASSANT IS LEGAL AGAIN · +50 ENERGY', actor: a2(P, 'shout'), bg: 'aura', duration: 2.2, particles: 'shards', tint: P.color },
       say(M, 'shock', '...What. What is that. Who let the PAWN in?', { crop: 'face', bg: 'void', duration: 2.2, transition: 'cut' }),
     ],
   };

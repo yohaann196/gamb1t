@@ -1228,7 +1228,16 @@ async function checkersPhase(session: BattleSession, chessStage: BattleStage) {
       sfx(m.caps.length ? 'capture' : 'move');
       stage.animateCheckers(m, () => res());
     });
+  const taunts = {
+    a: ['Jump! Jump! I love this game.', 'On Draughtonia, that is called a snack.', 'You are thinking like a chess player. Think FLATTER.'],
+    p: ['Hey! That disc had a family!', 'A double jump?! Who taught you that?', 'Okay. Okay. That was a good one.'],
+  };
+  let tauntN = 0;
   cs.onEvent = (kind, side) => {
+    if ((kind === 'capture' || kind === 'multi') && (side === 'a' || kind === 'multi') && tauntN++ % 2 === 0) {
+      const pool = taunts[side];
+      ui().sayQuip('alien', pool[Math.floor(Math.random() * pool.length)]);
+    }
     if (kind === 'crown') {
       sfx('promote');
       ui().toast(side === 'p' ? 'KINGED! Your disc can now move backwards.' : 'Witty crowned a king!', side === 'p' ? 'relic' : 'bad');

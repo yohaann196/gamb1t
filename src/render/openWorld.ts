@@ -557,6 +557,7 @@ export class OpenWorldStage implements Stage {
         g.userData.fixed = true;
       }
       if (e.kind === 'colosseum') g.userData.fixed = true;
+      this.addPad(e, g);
       g.traverse((o) => {
         if ((o as THREE.Mesh).isMesh && !o.layers.isEnabled(NO_INK_LAYER)) {
           o.castShadow = true;
@@ -804,7 +805,7 @@ export class OpenWorldStage implements Stage {
           }
         }
     }
-    this.pos.set(x, heightAt(x, z), z);
+    this.pos.set(x, this.groundAt(x, z), z);
     this.vel.set(0, 0, 0);
     this.lastSafe.copy(this.pos);
     if (yaw !== undefined) {
@@ -960,6 +961,54 @@ export class OpenWorldStage implements Stage {
     return p;
   }
 
+  /** Raised floors the hero can stand on (shrine platforms, arena boards, the Colosseum, trial gates). */
+  private pads: { x: number; z: number; top: number; r?: number; hw?: number; hd?: number; rot?: number }[] = [];
+
+  private addPad(e: WorldEntity, g: THREE.Group) {
+    const base = g.position.y;
+    const rot = g.rotation.y;
+    const s = g.scale.x;
+    switch (e.kind) {
+      case 'shrine':
+        this.pads.push({ x: e.x, z: e.z, r: 3.5 * s, top: base + 0.6 * s }, { x: e.x, z: e.z, r: 2.55 * s, top: base + 1.1 * s });
+        break;
+      case 'boss':
+        this.pads.push({ x: e.x, z: e.z, hw: 13.8 * s, hd: 13.8 * s, rot, top: base + 0.5 * s });
+        break;
+      case 'colosseum':
+        this.pads.push({ x: e.x, z: e.z, r: 21.8 * s, top: base + 0.35 * s }, { x: e.x, z: e.z, r: 16.4 * s, top: base + 0.5 * s });
+        break;
+      case 'dungeon':
+        this.pads.push({ x: e.x, z: e.z, hw: 4.5 * s, hd: 2.5 * s, rot, top: base + 0.6 * s });
+        break;
+    }
+  }
+
+  /**
+   * The floor under the hero: the terrain under their whole footprint (so a foot
+   * never sinks into a slope) and any raised floor they are standing on.
+   */
+  groundAt(x: number, z: number) {
+    const f = 0.22;
+    let h = Math.max(heightAt(x, z), heightAt(x + f, z), heightAt(x - f, z), heightAt(x, z + f), heightAt(x, z - f));
+    for (const p of this.pads) {
+      const dx = x - p.x;
+      const dz = z - p.z;
+      if (Math.abs(dx) > 30 || Math.abs(dz) > 30) continue;
+      let inside: boolean;
+      if (p.r != null) inside = Math.hypot(dx, dz) <= p.r;
+      else {
+        const c = Math.cos(p.rot ?? 0);
+        const sn = Math.sin(p.rot ?? 0);
+        const lx = dx * c - dz * sn;
+        const lz = dx * sn + dz * c;
+        inside = Math.abs(lx) <= p.hw! && Math.abs(lz) <= p.hd!;
+      }
+      if (inside && p.top > h) h = p.top;
+    }
+    return h;
+  }
+
   /** Can the hero stand at (x, z)? (not deep water, not inside an obstacle, not off the world) */
   private standable(x: number, z: number, pad = 0.35) {
     if (heightAt(x, z) < WATER_LEVEL - 1.3) return false;
@@ -970,8 +1019,8 @@ export class OpenWorldStage implements Stage {
 
   /** Is the step from the current position to (x, z) climbable? */
   private passable(x: number, z: number) {
-    const from = heightAt(this.pos.x, this.pos.z);
-    const to = heightAt(x, z);
+    const from = this.groundAt(this.pos.x, this.pos.z);
+    const to = this.groundAt(x, z);
     const d = Math.hypot(x - this.pos.x, z - this.pos.z) || 1e-4;
     // going down is always fine; going up is fine unless it is a sheer cliff
     if (to > from + 0.35 && (to - from) / d > 2.2 && to > this.pos.y + 0.6) return false;
@@ -1106,7 +1155,7 @@ export class OpenWorldStage implements Stage {
     const p = this.lastSafe.lengthSq() > 0 ? this.lastSafe : null;
     if (p) this.pos.copy(p);
     else this.teleport(this.pos.x, this.pos.z);
-    this.pos.y = heightAt(this.pos.x, this.pos.z);
+    this.pos.y = this.groundAt(this.pos.x, this.pos.z);
     this.vel.set(0, 0, 0);
     this.grounded = true;
     this.shake = 0.2;
@@ -1162,7 +1211,7 @@ export class OpenWorldStage implements Stage {
     }
     this.moveHorizontal(this.vel.x * dt, this.vel.z * dt);
     this.pos.y += this.vel.y * dt;
-    const ground = heightAt(this.pos.x, this.pos.z);
+    const ground = this.groundAt(this.pos.x, this.pos.z);
     if (this.pos.y <= ground) {
       if (!this.grounded && this.vel.y < -12) {
         this.shake = 0.25;

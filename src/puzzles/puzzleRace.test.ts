@@ -52,6 +52,26 @@ describe('puzzle race', () => {
     r.dispose();
   });
 
+  it('gladiators solve a puzzle every 2-10 seconds and rubber-band to your score', async () => {
+    const slow = new PuzzleRace({ name: 'G', rank: 0 }, 900, [], 3, 180);
+    const fast = new PuzzleRace({ name: 'G', rank: 7 }, 900, [], 3, 180);
+    const p = { rating: 900 } as any;
+    const avg = (r: PuzzleRace) => Array.from({ length: 40 }, () => r.solveTime(p)).reduce((a, b) => a + b) / 40;
+    expect(avg(slow)).toBeGreaterThan(avg(fast));
+    for (const r of [slow, fast]) for (let i = 0; i < 40; i++) {
+      const t = r.solveTime(p);
+      expect(t).toBeGreaterThanOrEqual(2);
+      expect(t).toBeLessThanOrEqual(10);
+    }
+    const base = avg(slow);
+    slow.me = 5;
+    expect(avg(slow)).toBeLessThan(base);
+    // a barrier: a minute in with zero points, they hurry
+    const late = new PuzzleRace({ name: 'G', rank: 0 }, 900, [], 3, 180);
+    late.timeLeft = 100;
+    expect(avg(late)).toBeLessThan(4);
+  });
+
   it('a tie at the buzzer goes to sudden death', async () => {
     const r = new PuzzleRace({ name: 'G', rank: 0 }, 900, [], 3, 1);
     const p = r.start();

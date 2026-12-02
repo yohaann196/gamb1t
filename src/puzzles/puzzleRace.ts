@@ -46,6 +46,7 @@ export class PuzzleRace {
 
   constructor(public opp: RaceOpponent, public rating: number, seen: string[], seed: number, seconds = 180) {
     this.timeLeft = seconds;
+    this.length = seconds;
     this.rng = new Rng(seed);
     this.seen = [...seen];
   }
@@ -71,10 +72,33 @@ export class PuzzleRace {
     return pickPuzzle(target, { seen: this.seen, rng: this.rng });
   }
 
-  private solveTime(p: Puzzle) {
-    const base = 30 - this.opp.rank * 2.5;
-    const diff = (p.rating - this.rating) / 40;
-    return Math.max(6, Math.min(45, (base + diff) * (0.8 + this.rng.next() * 0.45)));
+  /** total race length, for pacing */
+  private length: number;
+
+  /**
+   * How long the gladiator needs for this puzzle. Real players solve one every
+   * 2-10 seconds: stronger gladiators are faster, harder puzzles take longer,
+   * and they push harder when you lead (and coast when they lead). Score
+   * barriers keep them realistic: never absurdly far behind or ahead for the
+   * time that has passed.
+   */
+  solveTime(p: Puzzle) {
+    const r = this.opp.rank;
+    let t = 8.2 - r * 0.6; // rank 0 ~8s, rank 7 ~4s
+    t += Math.max(-1.5, Math.min(3, (p.rating - this.rating) / 250)); // harder puzzles take longer
+    t *= 0.8 + this.rng.next() * 0.45;
+    const lead = this.me - this.them;
+    if (lead >= 4) t *= 0.6;
+    else if (lead >= 2) t *= 0.78;
+    else if (lead <= -4) t *= 1.5;
+    else if (lead <= -2) t *= 1.25;
+    // score barriers for the time elapsed
+    const elapsed = this.length - this.timeLeft;
+    const floor = Math.floor(elapsed / (11 - r * 0.6));
+    const ceil = Math.ceil(elapsed / (3.2 - r * 0.15)) + 1;
+    if (this.them < floor) t = Math.min(t, 2.5 + this.rng.next());
+    if (this.them >= ceil) t = Math.max(t, 8.5 + this.rng.next() * 1.5);
+    return Math.max(2, Math.min(10, t));
   }
 
   async start() {

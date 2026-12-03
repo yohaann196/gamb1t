@@ -118,8 +118,8 @@ export interface MatchRound {
 /** Three games that decide the title, and a sudden-death tiebreak if they do not. */
 export const GENEVA_ROUNDS: MatchRound[] = [
   { game: 'GAME 1', title: 'The Opening Bell', white: 'gukesh', blurb: 'The first move of the match. Nerves, preparation, and nobody wants to blink first.' },
-  { game: 'GAME 7', title: 'Opposite Castles', white: 'sindarov', blurb: 'A razor-sharp Najdorf: kings castled on opposite wings and pawns already storming. Whoever attacks faster wins.', startFen: 'r2q1rk1/3nbppp/p2pbn2/4p1P1/1p2P3/1NN1BP2/PPPQ3P/2KR1B1R w - - 0 13' },
-  { game: 'GAME 14', title: 'The Last Classical Game', white: 'gukesh', blurb: 'The final classical game. Everything the match has built comes down to this board.' },
+  { game: 'GAME 2', title: 'Opposite Castles', white: 'sindarov', blurb: 'A razor-sharp Najdorf: kings castled on opposite wings and pawns already storming. Whoever attacks faster wins.', startFen: 'r2q1rk1/3nbppp/p2pbn2/4p1P1/1p2P3/1NN1BP2/PPPQ3P/2KR1B1R w - - 0 13' },
+  { game: 'GAME 3', title: 'The Last Classical Game', white: 'gukesh', blurb: 'The final classical game. Everything the match has built comes down to this board.' },
   { game: 'ARMAGEDDON', title: 'Sudden Death', white: 'sindarov', blurb: 'Tied after classical. Three minutes each. A draw counts as a win for Black.', armageddon: true },
 ];
 

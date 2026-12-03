@@ -1046,7 +1046,7 @@ function SpecialEvents({ close }: { close: () => void }) {
           <button className="btn gold big" onClick={() => { unlockAudio(); startSpecialEvent(ev.id, side, level); }}>
             ▶ {ongoing && ongoing.event === ev.id ? 'New match' : 'Start the match'}
           </button>
-          <span className="muted" style={{ fontSize: 12 }}>Games 1, 7 and 14 (Rapid 10+5), Armageddon if tied · no techniques or relics</span>
+          <span className="muted" style={{ fontSize: 12 }}>Three games (Rapid 10+5), Armageddon if tied · no techniques or relics</span>
         </div>
         <div className="ev-stakes" style={{ marginTop: 10, fontSize: 12.5 }}>
           <b style={{ letterSpacing: 1 }}>STAKES</b>{' '}

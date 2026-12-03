@@ -56,7 +56,7 @@ Every board, piece set, font and outfit for Gotham is listed under **Items** on 
 
 ## Special event: Geneva 2026
 
-Take either seat in the Gukesh vs Sindaroff title match: three key games (Game 1, a razor-sharp Najdorf in Game 7, and the last classical Game 14), with an Armageddon tiebreak if it is level, where a draw wins for Black. Each side has its own flashback story, rival lines, between-game scorecards and trophy ending, and the opponent plays in that player's style. Progress saves between games, so you can stop and continue later. Finishing Game 1 earns the Geneva Hall board, winning the match earns that side's outfit for Gotham, and winning at Master strength or above earns the Championship piece set.
+Take either seat in the Gukesh vs Sindaroff title match: three games (an opening game, a razor-sharp Najdorf in Game 2, and the last classical game in Game 3), with an Armageddon tiebreak if it is level, where a draw wins for Black. Each side has its own flashback story, rival lines, between-game scorecards and trophy ending, and the opponent plays in that player's style. Progress saves between games, so you can stop and continue later. Finishing Game 1 earns the Geneva Hall board, winning the match earns that side's outfit for Gotham, and winning at Master strength or above earns the Championship piece set.
 
 ## Roadmap / TODO
 

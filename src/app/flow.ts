@@ -30,7 +30,8 @@ import type { CutsceneScript } from '../cutscene/types';
 import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
-  lastStandCutscene, desperationCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
+  lastStandCutscene, desperationCutscene,
+  rookRageCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, 
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
   passantBackstoryCutscene, passantThroneCutscene, passantRevealCutscene, passantFinaleCutscene, passantCameoCutscene,
@@ -81,6 +82,13 @@ export const heroActor = (): Actor => ({ name: HERO.name, short: HERO.short, por
 export const legendActor = (l: Legend): Actor => ({ name: l.name, portrait: l.portrait, color: l.color, lines: l.lines });
 
 /** Give the hero a relic (applies permanent effects such as max health). */
+/** A relic you do not own yet (not a Crown relic), chosen deterministically from a key. */
+function randomRelic(key: string) {
+  const s = A();
+  const pool = RELICS.filter((r) => !r.crown && !s.relics.includes(r.id));
+  return pool.length ? pool[hashString(key + s.seed) % pool.length] : null;
+}
+
 function grantRelic(id: string) {
   const s = A();
   if (s.relics.includes(id)) return;
@@ -484,7 +492,7 @@ export function restartJourney() {
   ui().set({ screen: 'newgame' });
 }
 
-/** All one hundred trophies: the ten-minute grand finale of Story Arc Part 1. */
+/** All one hundred trophies: the ten-minute grand finale of Chapter 1. */
 export async function playGrandFinale() {
   ui().set({ modal: null, modalStack: [] });
   playMusic('ending');
@@ -648,6 +656,14 @@ function pickup(kind: 'pawn' | 'pot', id: string) {
     s.hero.hp = s.hero.maxHp;
     sfx('promote');
     ui().set({ titleCard: { kanji: '心', chapter: `${n} Lost Pawns returned`, name: 'Heart Container', blurb: 'The pawns you gathered make you stronger: +1 heart, fully healed.', color: '#ff3b5c' } });
+  }
+  if (n === 20 || n === LOST_PAWN_COUNT) {
+    const relic = randomRelic(`pawns-${n}`);
+    if (relic) {
+      grantRelic(relic.id);
+      ui().pickup('◆', `Relic: ${relic.name}`, relic.color);
+      ui().toast(`${n} Lost Pawns returned. They brought you a relic: ${relic.name} · ${relic.effectText}`, 'relic');
+    }
   }
   if (n === LOST_PAWN_COUNT) ui().toast('Every Lost Pawn is home. Caissa smiles.', 'good');
   save();
@@ -831,6 +847,11 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     handicap: info.terrain === 'desert' ? 60 : 0,
     script: opts.alien ? wittyScript : undefined,
   };
+  // Witty claims to be rated 9999 until his gambit protocol runs out; then he matches you
+  if (opts.alien && !info.ratedAs) {
+    info.ratedAs = persona.rating;
+    info.opponentRating = 9999;
+  }
   const session = new BattleSession(
     info,
     { ...persona },
@@ -845,6 +866,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       timeBonus: info.clock ? f.timeBonus + 30 * consumeItem('clockwork_time') : 0,
       incBonus: f.incBonus,
       endgameHint: f.endgameHint,
+      rookRage: f.rookRage,
     },
     { ki: Math.min(100, s.hero.ki + f.energyStart + 30 * consumeItem('royal_escort') + 15 * consumeItem('fortress_tea')), techniques: opts.noTechniques ? [] : techList() },
   );
@@ -946,13 +968,14 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (ply === 2 && !isCaroKann(session.sanHistory) && firstTime('witty-no-caro')) ui().sayQuip('alien', ALIEN_GAMBIT.noCaro);
     if (gambitPly && !dropped && ply >= gambitPly + 30) {
       dropped = true;
-      session.persona.rating = 400;
+      const matched = info.ratedAs ?? s.rating;
+      session.persona.rating = matched;
       session.persona.script = undefined;
-      info.opponentRating = 400;
+      info.opponentRating = matched;
       chatReact('alien_drop', 6);
       unlockTrophy('alien-drop');
-      await playCutscene(alienDropCutscene(heroActor()));
-      ui().toast('Witty Alien is now rated 400. Gambit protocol complete.', 'relic');
+      await playCutscene(alienDropCutscene(heroActor(), matched));
+      ui().toast(`Witty Alien recalibrated: 9999 → ${matched}. He now plays at your level.`, 'relic');
       bump();
     }
   };
@@ -964,6 +987,11 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     stage.shockwave(HERO.color);
     await playCutscene(techniqueCutscene(heroActor(), t.name, t.kanji, id, seen));
     stage.setPosition(session.fen);
+  };
+  session.onRookRage = async () => {
+    stage.shockwave('#ff4d6d');
+    chatReact('blunder', 6);
+    await playCutscene(rookRageCutscene(heroActor()));
   };
   session.onDesperation = async () => {
     stage.shockwave(HERO.color);
@@ -999,7 +1027,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const lines: string[] = [];
     const ratingBefore = s.rating;
     const peakBefore = s.peakRating ?? s.rating;
-    const delta = opts.practice ? 0 : updateRating(s, info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
+    const delta = opts.practice ? 0 : updateRating(s, info.ratedAs ?? info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
     lines.push(opts.practice ? 'Practice game: unrated' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];
@@ -1411,6 +1439,15 @@ async function enterColosseum(_e: WorldEntity) {
         await playCutscene(unlockCutscene(heroActor(), [item]));
         lines.push(`Unlocked: ${item.name}`);
       }
+      // every second gladiator leaves a relic in the sand
+      if (s.arenaRank % 2 === 0) {
+        const relic = randomRelic(`arena-${s.arenaRank}`);
+        if (relic) {
+          grantRelic(relic.id);
+          await playCutscene(relicCutscene(heroActor(), relic));
+          lines.push(`Relic: ${relic.name} · ${relic.effectText}`);
+        }
+      }
       world?.refresh(s);
       ui().openModal({ kind: 'reward', title: champion ? 'Champion of the Colosseum!' : `${g.name} defeated`, lines, color: '#ffd166' });
     } else {
@@ -1519,6 +1556,13 @@ export function confirmFight(info: BattleInfo) {
       intro: bossIntroCutscene(heroActor(), L, reg.name, info.kind === 'final', !firstTime(`boss-${L.id}`), Object.keys(s.bosses).length),
       onWin: async () => {
         await playCutscene(bossFallCutscene(heroActor(), L, /checkmate/i.test(lastOutcome?.result.reason ?? 'checkmate')));
+        // every fallen legend leaves its Crown relic behind
+        const crown = RELIC_BY_ID[CROWN_RELIC[L.id]];
+        if (crown && !s.relics.includes(crown.id)) {
+          grantRelic(crown.id);
+          await playCutscene(relicCutscene(heroActor(), crown));
+          ui().toast(`Crown relic: ${crown.name} · ${crown.effectText}`, 'relic');
+        }
         if (info.kind === 'final') {
           s.bosses[L.id] = 'spared';
           return finale();
@@ -1534,6 +1578,12 @@ export function confirmFight(info: BattleInfo) {
     );
   }
 }
+
+/** The Crown relic each legend guards (its vault study matches the realm). */
+const CROWN_RELIC: Record<string, string> = {
+  nakamora: 'crown_opera', tahl: 'crown_philidor', fyscher: 'crown_reti', kasparoth: 'crown_legal',
+  karpoff: 'crown_lucena', anandar: 'crown_saavedra', mugnus: 'crown_riddle',
+};
 
 /** The spare / absorb choice after a boss. */
 export async function bossChoice(bossId: string, choice: 'spared' | 'absorbed') {

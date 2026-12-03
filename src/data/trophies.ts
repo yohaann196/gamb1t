@@ -56,7 +56,7 @@ const T: Trophy[] = [
   { id: 'ufo-2', group: 'Witty Alien', name: 'Jammed', desc: 'Win the second close encounter, without techniques.', icon: '📡', check: (s) => (s.alien ?? 0) >= 2 },
   { id: 'ufo-3', group: 'Witty Alien', name: 'Abducted Knights', desc: 'Win the third close encounter without your knights.', icon: '♞', check: (s) => (s.alien ?? 0) >= 3 },
   { id: 'mothership', group: 'Witty Alien', name: 'Above the Clouds', desc: 'Win chess on the mothership.', icon: '🛸', check: (s) => (s.alien ?? 0) >= 4 },
-  { id: 'alien-drop', group: 'Witty Alien', name: 'Back to 400', desc: 'Survive the Alien Gambit until Witty forgets how to play.', icon: '📉' },
+  { id: 'alien-drop', group: 'Witty Alien', name: 'Recalibrated', desc: 'Survive the Alien Gambit until Witty drops the 9999 bluff and matches your rating.', icon: '📉' },
   { id: 'ambush', group: 'Witty Alien', name: 'Not Again', desc: 'Beat Witty in one of his ambushes.', icon: '💥' },
   { id: 'orbit', group: 'Witty Alien', name: 'Shelf Empty', desc: 'Defeat Witty Alien in orbit.', icon: '🪐', check: (s) => !!s.wittyFate, secret: true },
   { id: 'checkers-win', group: 'Witty Alien', name: 'King Me', desc: 'Win the game of checkers on Planet Draughtonia.', icon: '⛀', secret: true },

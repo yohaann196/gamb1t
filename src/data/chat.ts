@@ -36,7 +36,7 @@ const POOLS: Record<ChatEvent, string[]> = {
   guard: ['guard down', 'next', 'too easy', 'bodyguard diff'],
   start: ['hi gotham', 'first', 'LETS GO', 'hype', 'pog stream'],
   alien_gambit: ['THE ALIEN GAMBIT', 'HE ACTUALLY PLAYED IT', 'NXF7 LETS GOOO', '1% CHANCE', 'witty you absolute legend', 'book move', 'theory', 'stockfish disagrees', 'ITS REAL', 'clip it CLIP IT', 'caro kann players in shambles'],
-  alien_drop: ['400 ELO MODE', 'back to his roots', 'he forgot how knights move', 'gambit.exe has stopped working', 'witty diff... wait', 'peak alien', 'LMAOOO', 'rating speedrun'],
+  alien_drop: ['9999 WAS A BLUFF', 'he is copying levy now', 'mirror match', 'gambit.exe has stopped working', 'witty diff... wait', 'equal rating = real game', 'LMAOOO', 'ok now its serious'],
   secret: ['NO WAY', 'easter egg??', 'LORE', 'he knows his history', 'GOOGLE IT', 'chess history W', 'actual theory', 'reference spotted'],
   checkers: ['CHECKERS??', 'wrong game bro', 'kinged', 'jump jump jump', 'draughts mentioned', 'this is not chess', 'checkers speedrun', 'he is cooking on the other board'],
   twist: ['WAIT WHAT', 'I KNEW IT', 'witty was the villain all along', 'plot twist of the century', 'betrayal arc', 'the shelf of kings...', 'NOOOO not witty'],

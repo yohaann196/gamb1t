@@ -60,6 +60,8 @@ export interface BattleInfo {
   /** which colour the player controls */
   playerColor: Side;
   opponentRating: number;
+  /** the rating used for Elo and strength when the displayed one is a bluff (Witty's 9999) */
+  ratedAs?: number;
   opponentName: string;
   opponentLegend: string | null;
   whiteMissing: string[];

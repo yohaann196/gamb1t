@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { earnedTrophies, unlockTrophy } from '../data/trophies';
 import { useUI } from './store';
 import { TitleArt } from './TitleArt';
+import { storyProgress } from './Modals';
 import { runtime } from '../app/runtime';
 import { continueGame, getTitleWorld } from '../app/flow';
-import { listSaves } from '../core/save';
+import { listSaves, loadGame } from '../core/save';
 import { playMusic, sfx, unlockAudio } from '../audio/audio';
 
 
@@ -28,6 +29,7 @@ export function Title() {
   const openModal = useUI((s) => s.openModal);
   const [saves] = useState(listSaves());
   const auto = saves.find((s) => s.slot === 'auto');
+  const [story] = useState(() => storyProgress(loadGame('auto')));
 
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -122,6 +124,7 @@ export function Title() {
     ...(auto ? [{ id: 'continue', label: 'Continue', sub: `${auto.region || 'The Realm'} · ${auto.shards}/6 shards · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
     { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
+    { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },
     { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },
     { id: 'codex', label: 'Codex', act: () => openModal({ kind: 'codex' }) },
     { id: 'settings', label: 'Settings', act: () => openModal({ kind: 'settings' }) },
@@ -155,7 +158,7 @@ export function Title() {
           GAMB<span onClick={egg.one} className="tl-one">1</span>T
         </h1>
         <div className="tl-sub">Dethrone the Seven</div>
-        <div className="tl-arc">Story Arc · Part 1</div>
+        <div className="tl-arc">Chapter 1</div>
       </div>
       {!awake ? (
         <div className="press-any">Press any key</div>
@@ -188,7 +191,7 @@ export function Title() {
           </span>
         </a>
         <div className="tb-arc">
-          <b>Story Arc · Part 1</b> This is the first part of the GAMB1T saga. <b className="gold-text">Part 2 is coming soon.</b>
+          <b>Chapter 1</b> is everything in the game today. <b className="gold-text">Chapter 2 is coming soon.</b>
         </div>
       </div>
       <div className="title-foot">

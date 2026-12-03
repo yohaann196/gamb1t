@@ -120,7 +120,7 @@ function Ending() {
           <Stat label="Relics" value={adv.relics.length} />
         </div>
         <div className="end-part2">
-          <b>STORY ARC · PART 1 COMPLETE.</b> Part 2 is coming soon. Collect all 100 trophies (title screen) to unlock the grand finale.
+          <b>CHAPTER 1 COMPLETE.</b> Chapter 2 is coming soon. Collect all 100 trophies (title screen) to unlock the grand finale.
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           <button className="btn big" onClick={() => setCredits(true)}>Credits</button>

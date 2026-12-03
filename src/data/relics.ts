@@ -30,6 +30,8 @@ export interface RelicEffect {
   endgameHint?: number;
   /** fraction more troop experience */
   xp?: number;
+  /** ROOK RAGE: Energy gained (and one extra move) the first time you lose a rook in a battle */
+  rookRage?: number;
 }
 
 export interface Relic {
@@ -54,6 +56,9 @@ export const RELICS: Relic[] = [
   { id: 'crown_opera', crown: true, study: 'opera', name: 'The Opera Box Key', icon: 'eye', color: '#ffd166', lore: 'Opens the private box where a duke and a count once lost to a young man in seventeen moves.', effect: { seeThreat: 1, energyStart: 10 }, effectText: '1 free Threat Sight per battle · +10 starting Energy' },
   { id: 'crown_legal', crown: true, study: 'legal', name: 'Légal\'s Gilded Trap', icon: 'queen', color: '#ffd166', lore: 'A queen offered on a silver plate. Those who bite are mated.', effect: { enemyHandicap: 60, energyOnSac: 10 }, effectText: 'Enemies play 60 rating weaker · sacrifices give +10 Energy' },
   { id: 'crown_riddle', crown: true, study: 'riddle', name: 'The Grandmaster\'s Riddle', icon: 'crown', color: '#ffd166', lore: 'The last shard. Its puzzle was set by whoever forged the Crown, and it has never been solved twice.', effect: { rally: 1, goldBonus: 0.2 }, effectText: '1 free Rally per battle · +20% gold' },
+
+  // --- Gotham's own: every journey starts with it
+  { id: 'gotham_rook', name: 'The Rook Is Gone', icon: 'rook', color: '#ff4d6d', lore: "Gotham's signature. He has lost more rooks on stream than anyone alive, and somehow it always makes him stronger.", effect: { rookRage: 50 }, effectText: 'ROOK RAGE: the first time you lose a rook each battle, gain +50 Energy and move twice' },
 
   // --- Legend relics
   { id: 'opera_glass', name: 'Morphey\'s Opera Glass', icon: 'glass', color: '#e9c46a', lore: 'Through its lens the enemy\'s intentions appear in gold leaf.', effect: { seeThreat: 1 }, effectText: '1 free Threat Sight per battle' },
@@ -87,7 +92,7 @@ export const RELIC_BY_ID: Record<string, Relic> = Object.fromEntries(RELICS.map(
 export function relicEffects(ids: string[]): Required<RelicEffect> {
   const out: Required<RelicEffect> = {
     hints: 0, seeThreat: 0, rally: 0, energyStart: 0, energyOnSac: 0, energyBoost: 0, retry: 0, evalBar: 0,
-    enemyHandicap: 0, timeBonus: 0, incBonus: 0, goldBonus: 0, maxHp: 0, endgameHint: 0, xp: 0,
+    enemyHandicap: 0, timeBonus: 0, incBonus: 0, goldBonus: 0, maxHp: 0, endgameHint: 0, xp: 0, rookRage: 0,
   };
   for (const id of ids) {
     const r = RELIC_BY_ID[id];

@@ -74,3 +74,33 @@ describe('boss clock abilities', () => {
     expect(s.bank!.w).toBe(5);
   });
 });
+
+describe('boss phases are never skipped', () => {
+  const phases = [
+    { name: 'One', atMaterial: 0.7, effects: [{ kind: 'bonusInc', seconds: 1 } as PhaseEffect], line: 'a' },
+    { name: 'Two', atMaterial: 0.4, effects: [{ kind: 'bonusInc', seconds: 1 } as PhaseEffect], line: 'b' },
+  ];
+  const mk = () => new BattleSession(info({ phases }), { rating: 1000, style: 'universal', book: [] }, aids, { ki: 0, techniques: [] });
+  it('an early checkmate plays every remaining phase before the boss falls', async () => {
+    const s = mk();
+    const seen: string[] = [];
+    s.onPhase = async (p) => {
+      seen.push(p.name);
+    };
+    // Black (the boss) is mated, full army still on the board
+    (s as any).chess.load('rnbqkbnr/ppppp2p/5p2/6pQ/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 3');
+    await (s as any).checkPhase();
+    expect(seen).toEqual(['One', 'Two']);
+    expect(s.phaseIdx).toBe(1);
+  });
+  it('a long game reaches the next phase even without trades', async () => {
+    const s = mk();
+    const seen: string[] = [];
+    s.onPhase = async (p) => {
+      seen.push(p.name);
+    };
+    (s as any).sanHistory = Array(12).fill('Nf3');
+    await (s as any).checkPhase();
+    expect(seen).toEqual(['One']);
+  });
+});

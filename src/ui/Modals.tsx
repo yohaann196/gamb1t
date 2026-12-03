@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
+import { seenEndings } from '../adventure/endings';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
@@ -12,7 +13,7 @@ import { Portrait } from './Portrait';
 import { TERRAIN_RULES } from '../chess/setup';
 import { pieceUnicode } from '../chess/util';
 import { npcSpec } from '../cutscene/portrait/portrait';
-import { deleteSave, listSaves, saveGame } from '../core/save';
+import { deleteSave, listSaves, loadGame, saveGame } from '../core/save';
 import type { BattleInfo, PieceType } from '../core/types';
 import { PIECE_NAMES, RANK_LABEL, RANK_XP, typeRanks } from '../army/troops';
 import { hashString } from '../core/rng';
@@ -95,6 +96,8 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <TrophyRoom close={close} />;
     case 'part1':
       return <PartOneComplete close={close} />;
+    case 'storylog':
+      return <StoryLog close={close} />;
     case 'codex':
       return (
         <div className="modal panel" style={{ width: 900 }}>
@@ -456,6 +459,9 @@ const GUIDE: [string, string, string][] = [
   ['♥', 'Hearts', 'Your HP. Return 8 Lost Pawns for another heart.'],
   ['♙', 'Lost Pawns', 'Forty glowing pawns hide five to a realm. A pawn shimmers on your compass when one is near.'],
   ['⚡', 'Energy', 'Earned by capturing, checking and sacrificing. Spend it on techniques in battle.'],
+  ['♜', 'Rook Rage', "Gotham's own relic: the first time you lose a rook in a battle, +50 Energy and you move twice."],
+  ['◆', 'Relics', '32 in all: Gotham\'s own, a Crown relic from each fallen legend, and the rest from relic chests, trials, wandering legends, the Colosseum and Lost Pawns.'],
+  ['●', 'Gold', 'From victories, chests, clay pots, Lost Pawns and the Colosseum. Spend it with merchants.'],
   ['⛩', 'Shrines', 'Light them to heal, save and fast travel from the map.'],
   ['霧', 'Fog gates', 'Red: the throne is sealed, beat both guards. White: the legend awaits.'],
   ['☀', 'Day and night', 'A day lasts sixteen minutes; rest at a shrine to skip to morning or night. Fireflies come out after dark.'],
@@ -917,7 +923,7 @@ function TrophyRoom({ close }: { close: () => void }) {
           👑 Claim the Crown of a Hundred
         </button>
       ) : (
-        <div className="tr-goal">Earn all 100 to unlock the grand finale of Story Arc Part 1.</div>
+        <div className="tr-goal">Earn all 100 to unlock the grand finale of Chapter 1.</div>
       )}
       <div className="scroll-col" style={{ maxHeight: '58vh' }}>
         {groups.map((g) => {
@@ -949,15 +955,76 @@ function TrophyRoom({ close }: { close: () => void }) {
   );
 }
 
+/** Chapter 1 milestones, read from the autosave (or nothing yet). */
+export function storyProgress(adv: AdventureState | null) {
+  const thrones: [string, string][] = [
+    ['nakamora', 'The Blitz Shogun'], ['tahl', 'The Magician of Riga'], ['fyscher', 'The Prodigy'], ['kasparoth', 'The Beast of Baku'],
+    ['karpoff', 'The Boa'], ['anandar', 'The Tiger of Madras'], ['mugnus', 'The Last Throne'],
+  ];
+  const ended = seenEndings().length > 0 || !!adv?.wittyFate;
+  const steps: { name: string; sub: string; done: boolean }[] = [
+    { name: 'Prologue', sub: 'Ashes of the Academy', done: !!adv && (adv.training ?? -1) < 0 },
+    ...thrones.map(([id, sub]) => ({ name: LEGEND_BY_ID[id].name, sub, done: !!adv?.bosses[id] })),
+    { name: 'Close Encounters', sub: 'Three sightings of the Witty Alien', done: (adv?.alien ?? 0) >= 3 || !!adv?.twist },
+    { name: 'The Voice from the Sky', sub: 'Who really shattered the Crown', done: !!adv?.twist },
+    { name: 'Finale', sub: 'One of six endings', done: ended },
+  ];
+  const done = steps.filter((x) => x.done).length;
+  return { steps, done, pct: Math.round((done / steps.length) * 100), chaptersDone: ended ? 1 : 0 };
+}
+
+function StoryLog({ close }: { close: () => void }) {
+  const adv = loadGame('auto');
+  const p = storyProgress(adv);
+  return (
+    <div className="modal panel story-log" style={{ width: 640 }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <h2 style={{ marginTop: 0 }}>Story Log</h2>
+      <div className="muted" style={{ marginBottom: 12 }}>
+        Chapters completed: <b className="gold-text">{p.chaptersDone} / 1</b> · Chapter 2 is coming soon.
+      </div>
+      <div className="sl-chapter">
+        <div className="sl-head">
+          <span className="sl-num">1</span>
+          <div style={{ flex: 1 }}>
+            <div className="sl-title">Chapter 1 · Dethrone the Seven</div>
+            <div className="sl-bar"><div style={{ width: `${p.pct}%` }} /></div>
+          </div>
+          <b className="sl-pct">{p.pct}%</b>
+        </div>
+        <div className="sl-steps">
+          {p.steps.map((st) => (
+            <div key={st.name} className={`sl-step ${st.done ? 'done' : ''}`}>
+              <span className="sl-dot">{st.done ? '✓' : '·'}</span>
+              <b>{st.name}</b> <span className="muted">{st.sub}</span>
+            </div>
+          ))}
+        </div>
+        {!adv && <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Start a New Journey to begin Chapter 1.</div>}
+      </div>
+      <div className="sl-chapter locked">
+        <div className="sl-head">
+          <span className="sl-num">2</span>
+          <div style={{ flex: 1 }}>
+            <div className="sl-title">Chapter 2 · ???</div>
+            <div className="muted" style={{ fontSize: 12 }}>Coming soon. Something larger is turning toward the Sixty-Four.</div>
+          </div>
+          <span className="sl-lock">🔒</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PartOneComplete({ close }: { close: () => void }) {
   return (
     <div className="modal panel part1" style={{ width: 600, textAlign: 'center' }}>
-      <div className="p1-k">STORY ARC · PART 1</div>
+      <div className="p1-k">CHAPTER 1</div>
       <h1 className="p1-title">COMPLETE</h1>
       <p style={{ lineHeight: 1.6 }}>
         One hundred trophies. Seven thrones, one alien, a planet of checkers, and every secret of the Sixty-Four. You did all of it.
       </p>
-      <div className="p1-soon">Part 2 is coming soon.</div>
+      <div className="p1-soon">Chapter 2 is coming soon.</div>
       <p className="muted" style={{ fontSize: 13 }}>
         Want to help build it? GAMB1T is open source:{' '}
         <a href="https://github.com/yohaann196/gamb1t" target="_blank" rel="noreferrer">

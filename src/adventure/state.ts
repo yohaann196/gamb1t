@@ -167,7 +167,7 @@ export function newAdventure(opt: { rating: number; difficulty: string; seed?: n
     retinue: { id: 'retinue', name: 'The Gotham Guard', troops: makeTroops(rng, 'g', 0) },
     techniques: ['oracle'],
     equipped: ['oracle'],
-    relics: [],
+    relics: ['gotham_rook'],
     shards: [],
     bosses: {},
     shrines: [],
@@ -197,6 +197,7 @@ export function migrateAdventure(raw: any): AdventureState | null {
   const s = raw as AdventureState;
   s.guards ??= [];
   s.lostPawns ??= [];
+  if (!s.relics.includes('gotham_rook')) s.relics.unshift('gotham_rook');
   s.arenaRank ??= 0;
   s.peakRating ??= Math.max(s.rating ?? 0, s.startRating ?? 0);
   s.rewards ??= [];

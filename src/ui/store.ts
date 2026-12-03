@@ -21,6 +21,7 @@ export type Modal =
   | { kind: 'codex' }
   | { kind: 'trophies' }
   | { kind: 'part1' }
+  | { kind: 'storylog' }
   | { kind: 'defeat' };
 
 export interface Toast {

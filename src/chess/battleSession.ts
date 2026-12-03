@@ -28,6 +28,8 @@ export interface SessionAids {
   incBonus?: number;
   /** free Oracle uses granted when the game reaches an endgame */
   endgameHint?: number;
+  /** ROOK RAGE (Gotham's relic): Energy and an extra move the first time you lose a rook */
+  rookRage?: number;
 }
 
 export interface MomentEvent {
@@ -147,6 +149,9 @@ export class BattleSession {
     await this.onBeat(kind);
   }
   private lastStandUsed = false;
+  private rookRageUsed = false;
+  /** Gotham's Rook Rage fired (for the cutscene) */
+  onRookRage: (() => Promise<void>) | null = null;
   onEnd: ((r: SessionResult) => void) | null = null;
   onKi: ((delta: number, why: string) => void) | null = null;
 
@@ -560,7 +565,13 @@ export class BattleSession {
     const next = this.phases[this.phaseIdx + 1];
     if (!next) return;
     if (initial && next.atMaterial < 1) return;
-    if (this.hp(this.enemy) > next.atMaterial + 1e-6) return;
+    // a phase triggers when the boss's army falls to its threshold, or after enough moves,
+    // or (so no phase is ever skipped) when you mate the boss early: it refuses to fall
+    const k = this.phaseIdx + 1;
+    const byMaterial = this.hp(this.enemy) <= next.atMaterial + 1e-6;
+    const byMoves = !initial && this.sanHistory.length >= 12 + 14 * k;
+    const mated = !initial && this.chess.isCheckmate() && this.chess.turn() === this.enemy;
+    if (!byMaterial && !byMoves && !mated) return;
     this.phaseIdx++;
     const prev = this.status;
     this.status = 'cutscene';
@@ -572,6 +583,8 @@ export class BattleSession {
     this.boardRev++;
     this.status = prev;
     this.emit();
+    // still mated with phases left: the boss throws everything it has before it falls
+    if (this.chess.isCheckmate() && this.chess.turn() === this.enemy && this.phases[this.phaseIdx + 1]) await this.checkPhase();
   }
 
   private legalAfterPlacement(fen: string, sideToMove: 'w' | 'b') {
@@ -710,8 +723,16 @@ export class BattleSession {
     const fenBefore = this.chess.fen();
     const m = this.applyMove(legal);
     if (this.chargeAi(this.sanHistory.length)) return;
+    // Gotham's Rook Rage: losing a rook makes him stronger (once per battle)
+    const rage = m.captured === 'r' && (this.aids.rookRage ?? 0) > 0 && !this.rookRageUsed;
     this.emit();
     await this.onAnimate?.(m);
+    if (rage) {
+      this.rookRageUsed = true;
+      this.extraMoves++;
+      this.gainKi(this.aids.rookRage!, 'ROOK RAGE: move twice');
+      if (this.onRookRage) await this.onRookRage();
+    }
     if (m.captured) this.gainKi(2, 'Fury');
     await this.refreshEval();
     if (!this.chess.isGameOver()) {

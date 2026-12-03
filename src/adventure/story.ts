@@ -298,7 +298,7 @@ export const RIVALRIES: Record<string, string> = {
   'kasparoth<karpoff': 'Tolya! My oldest enemy! Only I was allowed to beat him! ONLY ME!',
   'nakamora<mugnus': "Mugnus? Nah. Nah, chat, that's not real. That's not real.",
   'tahl<fyscher': 'Bobby... he never trusted anyone, and the one time he sat down to play, they took him. Poor, lonely boy.',
-  'fyscher<tahl': "Misha... the only one who ever played me for fun. They took the only one who played for fun.",
+  'fyscher<tahl': "Tahl... the only one who ever played me for fun. They took the only one who played for fun.",
   'anandar<kasparoth': 'Garri and I fought for a crown once. I won. I never wished him gone. Never.',
   'kasparoth<anandar': 'Vishy... my most honourable enemy. Taken by a thief with a webcam.',
 };

@@ -1,6 +1,6 @@
 # GAMB1T — Dethrone the Seven
 
-**v1-beta · Story Arc Part 1.** Part 2 is coming soon.
+**v1-beta · Chapter 1.** Everything in the game today is Chapter 1; Chapter 2 is coming soon.
 
 A 3D chess action-adventure in the style of Zelda and God of War. You play **Levy "GothamChess" Rozzman**, the last student of a burned academy. You walk a cel-shaded open world, and every fight is a real game of chess against a Stockfish-powered legend. Then something from the sky starts watching.
 
@@ -87,7 +87,7 @@ npm run dev
 
 ## Contributing
 
-GAMB1T is open source, and contributions are very welcome: code, art, music, puzzles, story ideas and bug reports. Part 2 is being planned, so now is a great time to jump in.
+GAMB1T is open source, and contributions are very welcome: code, art, music, puzzles, story ideas and bug reports. Chapter 2 is being planned, so now is a great time to jump in.
 
 1. Fork the repo and create a branch.
 2. `npm install && npm run dev`, then make your change.

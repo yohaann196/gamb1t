@@ -1975,3 +1975,18 @@ body.cosmetic-font .phase-banner {
 .lo-meter.rage-full .lo-fill { background: linear-gradient(90deg, #ff7a2d, #ffd166 55%, #fff3cf) !important; animation: rageGlow 0.7s ease-in-out infinite alternate; }
 .rage-text { color: #ffd166; text-shadow: 0 0 8px rgba(255, 160, 60, 0.8); letter-spacing: 0.04em; }
 .rest-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; font-size: 12px; }
+/* story log */
+.sl-chapter { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255, 209, 102, 0.3); margin-bottom: 10px; }
+.sl-chapter.locked { opacity: 0.6; border-style: dashed; }
+.sl-head { display: flex; align-items: center; gap: 12px; }
+.sl-num { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(12, 8, 22, 0.9); border: 2px solid #ffd166; font: 900 18px Cinzel, serif; color: #ffd166; }
+.sl-title { font: 800 15px Cinzel, serif; margin-bottom: 6px; }
+.sl-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.sl-bar > div { height: 100%; background: linear-gradient(90deg, #ffb347, #ffd166); }
+.sl-pct { font: 900 16px Cinzel, serif; color: #ffd166; }
+.sl-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-top: 12px; font-size: 12.5px; }
+.sl-step { opacity: 0.55; } .sl-step.done { opacity: 1; }
+.sl-dot { display: inline-block; width: 16px; color: #52d18a; font-weight: 900; }
+.sl-lock { font-size: 20px; }
+.title-menu { top: 41vh; }
+.tm-item { padding-top: 5px; padding-bottom: 5px; font-size: clamp(17px, 1.75vw, 23px); }

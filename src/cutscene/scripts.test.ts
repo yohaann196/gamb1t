@@ -139,8 +139,18 @@ describe('cutscene scripts', () => {
     for (const r of ['win', 'loss', 'draw'] as const) valid(S.checkersOutroCutscene(hero, r));
     valid(S.endingCutscene(hero, 'champion', { spared: ['tahl'], absorbed: ['fyscher'], alien: true, witty: 'redeemed', champion: true, secrets: [3, 12] }));
     valid(S.martianGambitCutscene(hero));
-    valid(S.alienDropCutscene(hero));
+    valid(S.alienDropCutscene(hero, 1200));
     valid(S.holyHellCutscene(hero));
     for (const x of SECRETS) for (const by of ['player', 'enemy'] as const) for (const f of [true, false]) valid(S.secretCutscene(x.id, by, hero, actor('tahl'), f));
+  });
+});
+
+describe('grudge lines', () => {
+  it('say one throne, not one thrones', async () => {
+    const { arrivalLine } = await import('./scripts');
+    expect(arrivalLine('You took {n} thrones and left a trail.', 1)).toBe('You took one throne and left a trail.');
+    expect(arrivalLine('{n} thrones. Sit.', 1)).toBe('One throne. Sit.');
+    expect(arrivalLine('{n} thrones. Sit.', 4)).toBe('4 thrones. Sit.');
+    expect(arrivalLine("the light from {n} friends' eyes", 1)).toBe("the light from one friend's eyes");
   });
 });

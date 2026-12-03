@@ -16,6 +16,16 @@ import { SECRET_BY_ID, type SecretId } from '../chess/secrets';
 import type { Peddler } from '../adventure/peddlers';
 import type { FamousGame } from '../adventure/famous';
 
+
+/** Fill a grudge line's {n}, with the right plural ("1 throne", "3 thrones", "1 friend's"). */
+export function arrivalLine(text: string, n: number) {
+  return text
+    .replace(/^\{n\} thrones/, n === 1 ? 'One throne' : `${n} thrones`)
+    .replaceAll('{n} thrones', n === 1 ? 'one throne' : `${n} thrones`)
+    .replaceAll("{n} friends'", n === 1 ? "one friend's" : `${n} friends'`)
+    .replaceAll('{n}', String(n));
+}
+
 /**
  * Anime cutscene scripts. Every situation in the game has a directed sequence
  * of shots: establishing scenes, silhouettes, talking close-ups, clashes,
@@ -112,7 +122,7 @@ export const BOSS_STORY: Record<string, BossStory> = {
     heroEntry: "Tahl lures players into this forest and sacrifices them, piece by piece, just to see if the combination works.",
     intro: [
       ["boss", "smile", "Ah, the famous Gotham man. Tell me, do you prefer to lose quickly, or beautifully? I've already chosen for you. Beautifully."],
-      ["hero", "angry", "You turned the most beautiful game in the world into a trap, Misha. People walk in here to learn and never walk out."],
+      ["hero", "angry", "You turned the most beautiful game in the world into a trap, Tahl. People walk in here to learn and never walk out."],
       ["boss", "smirk", "They walk out as art! Two plus two equals five here, my friend, and you are the extra one."],
       ["hero", "determined", "Then I'll find the one path out. And I'm taking your forest with me."],
     ],
@@ -458,7 +468,7 @@ export function bossIntroCutscene(hero: Actor, boss: Legend, realmName: string, 
     say(B, 'smug', undefined, { crop: 'eyes', glow: boss.color, bg: 'void', move: 'push', duration: 1.4, shake: 6, transition: 'cut' }),
     { type: 'title', text: boss.name.toUpperCase(), sub: final ? 'THE KING OF SIXTY-FOUR' : boss.title, color: boss.color, bg: 'dark', duration: 2.4, particles: st.particles, tint: st.tint, transition: 'shatter', actor: a2(B, 'smirk') },
   ];
-  if (fallen > 0 && GRUDGES[boss.id]) shots.push(say(B, 'angry', GRUDGES[boss.id].arrival.replaceAll('{n}', String(fallen)), { aura: boss.color, bg: st.bg, move: 'push', shake: 8, duration: 3, particles: st.particles, tint: st.tint, transition: 'flash' }));
+  if (fallen > 0 && GRUDGES[boss.id]) shots.push(say(B, 'angry', arrivalLine(GRUDGES[boss.id].arrival, fallen), { aura: boss.color, bg: st.bg, move: 'push', shake: 8, duration: 3, particles: st.particles, tint: st.tint, transition: 'flash' }));
   st.intro.forEach(([who, expr, text], i) => {
     const sp = who === 'boss' ? B : hero;
     const other = who === 'boss' ? hero : B;
@@ -561,6 +571,23 @@ export function lastStandCutscene(boss: Actor, bossId?: string): CutsceneScript 
 }
 
 /** The hero is far behind... and refuses to fall. */
+/** Gotham's signature: he loses a rook and gets STRONGER. */
+export function rookRageCutscene(hero: Actor): CutsceneScript {
+  return {
+    id: 'rook-rage',
+    accent: '#ff4d6d',
+    shots: [
+      { type: 'flash', color: '#ff4d6d', duration: 0.25 },
+      { type: 'panels', layout: 'split', duration: 1.8, shake: 8, panels: [
+        { piece: 'r', pieceColor: 'w', bg: 'blood', sfx: '失', caption: 'The rook is gone' },
+        { portrait: hero.portrait, expr: 'shock', crop: 'eyes', bg: 'speed', sfx: '!!' },
+      ] },
+      say(hero, 'shout', 'THE ROOK IS GONE... AND IT IS BRILLIANT. Chat, this is my favourite part.', { aura: '#ff4d6d', glow: '#ffffff', bg: 'aura', move: 'push', shake: 12, duration: 2.6, particles: 'embers', tint: '#ff4d6d', transition: 'flash' }),
+      { type: 'shout', text: '激怒', sub: 'ROOK RAGE · +50 ENERGY · MOVE TWICE', actor: a2(hero, 'shout'), duration: 1.9, particles: 'embers', tint: '#ff4d6d' },
+    ],
+  };
+}
+
 export function desperationCutscene(hero: Actor): CutsceneScript {
   const rng = rngOf();
   return {
@@ -957,7 +984,7 @@ const guardActor = (g: Guard, color: string): Actor => ({ name: g.name, portrait
 /** In-engine staging: the camera finds the boss standing on their throne in the open world. */
 export function bossStagingCutscene(boss: Legend, fallen: number): CutsceneScript {
   const st = BOSS_STORY[boss.id];
-  const line = fallen > 0 && GRUDGES[boss.id] ? GRUDGES[boss.id].arrival.replaceAll('{n}', String(fallen)) : st?.entry ?? boss.lines.greet[0];
+  const line = fallen > 0 && GRUDGES[boss.id] ? arrivalLine(GRUDGES[boss.id].arrival, fallen) : st?.entry ?? boss.lines.greet[0];
   return {
     id: `stage-${boss.id}`,
     accent: boss.color,
@@ -1324,8 +1351,8 @@ export const ALIEN_GAMBIT = {
   passant: 'Careful. It is objectively losing for him. It also works one time in a hundred. Today might be the one.',
   martian: 'Bishop to f5? Ha. Ha ha. You fool. You have entered... THE MARTIAN GAMBIT. Same knight. Same square. More Mars.',
   noCaro: 'No Caro-Kann? ...Fine. FINE. I will play normal chess. Like a normal Earth person. How boring.',
-  drop: 'Gambit protocol complete. Returning to... normal rating. Wait. Where did my pieces go? Why is the board so big?',
-  dropHero: 'His rating just fell off a cliff. He is literally 400 now. Chat, we are SO back.',
+  drop: 'Gambit protocol complete. Rating 9999 was... a rounding error. Recalibrating to your level, Earth streamer. Exactly your level.',
+  dropHero: 'Nine thousand nine hundred and ninety-nine down to MY rating? He is copying me. Chat, that is somehow worse.',
 };
 
 const passantA = (): Actor => ({ name: PASSANT.name, portrait: PASSANT.spec, color: PASSANT.color });
@@ -1368,20 +1395,20 @@ export function martianGambitCutscene(hero: Actor): CutsceneScript {
   };
 }
 
-/** Fifteen moves after the gambit, Witty goes back to his roots. */
-export function alienDropCutscene(hero: Actor): CutsceneScript {
+/** Fifteen moves after the gambit, Witty drops the 9999 bluff and matches your rating. */
+export function alienDropCutscene(hero: Actor, rating: number): CutsceneScript {
   const A = alienActor;
   return {
     id: 'alien-drop',
     accent: A.color,
     shots: [
-      { type: 'impact', text: '400', sub: 'GAMBIT PROTOCOL COMPLETE', duration: 1.2 },
-      say(A, 'shock', ALIEN_GAMBIT.drop, { bg: 'void', aura: A.color, move: 'drift', duration: 3.4, particles: 'motes', tint: A.color, chat: chatBurst('alien_drop', 8) }),
+      { type: 'impact', text: `9999 → ${rating}`, sub: 'GAMBIT PROTOCOL COMPLETE', duration: 1.4 },
+      say(A, 'smug', ALIEN_GAMBIT.drop, { bg: 'void', aura: A.color, move: 'drift', duration: 3.4, particles: 'motes', tint: A.color, chat: chatBurst('alien_drop', 8) }),
       { type: 'panels', layout: 'split', duration: 2, panels: [
-        { portrait: A.portrait, expr: 'shock', crop: 'face', bg: 'void', sfx: '↓', caption: 'Rating: 400' },
-        { portrait: hero.portrait, expr: 'smirk', crop: 'face', bg: 'gold', sfx: '笑' },
+        { portrait: A.portrait, expr: 'smug', crop: 'face', bg: 'void', sfx: '≡', caption: `Rating: ${rating}` },
+        { portrait: hero.portrait, expr: 'shock', crop: 'face', bg: 'speed', sfx: '!?', caption: `Rating: ${rating}` },
       ] },
-      say(hero, 'smirk', ALIEN_GAMBIT.dropHero, { bg: 'gold', duration: 2.4 }),
+      say(hero, 'shock', ALIEN_GAMBIT.dropHero, { bg: 'tone', duration: 2.6 }),
     ],
   };
 }
@@ -1716,7 +1743,7 @@ const REALM_OF: Record<string, [PanelBg, string]> = {
   mugnus: ['throne', 'THE SHATTERED CITADEL'],
 };
 
-/** Ten minutes: the whole of Story Arc Part 1, replayed as a victory lap. */
+/** Ten minutes: the whole of Chapter 1, replayed as a victory lap. */
 export function grandFinaleCutscene(hero: Actor): CutsceneScript {
   const P = passantA();
   const W = alienActor;
@@ -1788,11 +1815,11 @@ export function grandFinaleCutscene(hero: Actor): CutsceneScript {
     say(P, 'smile', 'You brought en passant back from the dead. Holy hell, indeed. I will be at the shrine when you need me.', { bg: 'aura', aura: PASSANT.color, duration: 7, particles: 'motes', tint: PASSANT.color }),
     say(W, 'smile', 'One hundred trophies. On my planet that makes you a minor deity. I have prepared a shelf. For your trophies. Not your king. Probably.', { bg: 'sky', aura: W.color, duration: 8, particles: 'sparkles', tint: W.color }),
     say(hero, 'smile', 'Ladies and gentlemen, thank you for watching. Seven legends, one alien, one ghost pawn, and the longest stream of my life.', { bg: 'sunset', move: 'pull', duration: 8, particles: 'petals', chat: chatBurst('win', 9) }),
-    { type: 'title', text: 'STORY ARC · PART 1', sub: 'COMPLETE', color: '#ffd166', bg: 'gold', duration: 6, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
+    { type: 'title', text: 'CHAPTER 1', sub: 'COMPLETE', color: '#ffd166', bg: 'gold', duration: 6, particles: 'sparkles', tint: '#ffd166', transition: 'flash' },
     { type: 'scene', bg: 'void', title: 'MEANWHILE...', caption: 'Far beyond the ninth dimension, a much larger saucer turns toward the Sixty-Four.', duration: 6, particles: 'motes', transition: 'iris' },
     { type: 'silhouette', actor: { portrait: ALIEN.spec, name: '???', color: '#9b5de5', expr: 'smirk' }, text: '???', sub: 'He plays the Bongcloud.', duration: 5 },
-    { type: 'title', text: 'PART 2', sub: 'COMING SOON', color: '#9b5de5', bg: 'void', duration: 6, transition: 'flash' },
-    { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Open source on GitHub. Come help build Part 2.', duration: 7, particles: 'petals', transition: 'iris' },
+    { type: 'title', text: 'CHAPTER 2', sub: 'COMING SOON', color: '#9b5de5', bg: 'void', duration: 6, transition: 'flash' },
+    { type: 'scene', bg: 'sunset', title: 'GAMB1T', caption: 'Open source on GitHub. Come help build Chapter 2.', duration: 7, particles: 'petals', transition: 'iris' },
   );
   // stretch to exactly ten minutes
   const timed = shots.filter((x) => (x as { duration?: number }).duration);

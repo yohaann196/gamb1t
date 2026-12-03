@@ -4,7 +4,7 @@
 
 A 3D chess action-adventure in the style of Zelda and God of War. You play **Levy "GothamChess" Rozzman**, the last student of a burned academy. You walk a cel-shaded open world, and every fight is a real game of chess against a Stockfish-powered legend. Then something from the sky starts watching.
 
-▶ **[Watch the v1-beta trailer](media/v1-beta-trailer-1.mp4)** (MP4, download from `/media`)
+▶ **[Watch the v1-beta trailer](https://yohaann196.github.io/gamb1t/media/v1-beta-trailer-1.mp4)** (plays in your browser; the MP4 is also in [`/media`](media/v1-beta-trailer-1.mp4))
 🎮 **[Play in your browser](https://yohaann196.github.io/gamb1t/)**
 
 > Parody: all real chess personalities appear under changed names (Mugnus, Kasparoth, Nakamora, Tahl…). No affiliation or endorsement is implied.

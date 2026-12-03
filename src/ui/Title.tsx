@@ -15,14 +15,15 @@ const REPO_URL = 'https://github.com/yohaann196/gamb1t';
 const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
 const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
 const CHANGELOG = [
-  'Open-world overhaul: over-the-shoulder camera, painterly terrain, real mountains, sun-lit skies',
-  'Day and night, birds and fireflies, a living soundscape and per-realm colour',
-  'Zelda hearts, stamina wheel, paraglider, lock-on and perfect dodges',
-  '40 Lost Pawns (every 8 is a new heart), breakable pots, fog gates, photo mode',
-  "Boss health bars, checkmate finishers, live opponent clocks",
-  'Real soundtrack: 25 tracks, a theme for every realm',
-  'Witty Alien, the Alien Gambit and a planet of checkers',
-  'Six endings, 100 trophies and a training ground',
+  'Profile: a career rating every game moves, records, campaigns and backups',
+  'Special Events: World Championship 2026, Gukesh vs Sindarov',
+  'Story Log with a Chapter 2 sneak peek (The Rifting Age)',
+  'Bosses never skip a phase: Second Wind when mated early',
+  "A much stronger engine; Oracle's Eye always shows the best move",
+  'Pure chess: no terrain modifiers or thinned squads',
+  "Gotham's Rook Rage, Crown relics, and all 32 relics obtainable",
+  'Open-world overhaul: hearts, glider, lock-on, perfect dodges, day and night',
+  'Controller and touch support',
 ];
 const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
 

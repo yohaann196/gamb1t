@@ -1064,9 +1064,14 @@ function ProfilePage({ close }: { close: () => void }) {
         </div>
       </div>
       {hist.length > 1 && (
-        <svg className="pf-graph" viewBox="0 0 300 74" preserveAspectRatio="none">
-          <polyline points={pts} fill="none" stroke="#ffd166" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        </svg>
+        <div className="pf-graph-wrap">
+          <svg className="pf-graph" viewBox="0 0 300 74" preserveAspectRatio="none">
+            <polyline points={pts} fill="none" stroke="#ffd166" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <span className="pf-gl hi">{hi - 20}</span>
+          <span className="pf-gl lo">{lo + 20}</span>
+          <span className="pf-gl n">last {hist.length - 1} games</span>
+        </div>
       )}
       <div className="pf-grid">
         <div className="pf-box">

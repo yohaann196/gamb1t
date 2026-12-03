@@ -2035,3 +2035,6 @@ body.cosmetic-font .phase-banner {
 .tc-btn.big { width: 70px; height: 70px; grid-column: 3; grid-row: 2; border-color: #ffd166; color: #ffd166; }
 .tc-btn.small { width: 44px; height: 44px; font-size: 16px; }
 @media (pointer: coarse) { .lockhint { display: none; } }
+.pf-graph-wrap { position: relative; }
+.pf-gl { position: absolute; font: 700 10px Inter, sans-serif; color: #c9c3d8; }
+.pf-gl.hi { top: 12px; left: 6px; } .pf-gl.lo { bottom: 14px; left: 6px; } .pf-gl.n { bottom: 14px; right: 8px; }

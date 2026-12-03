@@ -12,7 +12,7 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 ## What's in v1-beta
 
 ### Story
-- **Seven thrones.** Each realm has two guards and a legend boss who fights in phases, with clock tricks and abilities.
+- **Seven thrones.** Each realm has two guards and a legend boss who fights in phases. Bosses are the only thing that ever changes the board; every other battle is standard chess. Mate a boss early and it gets a Second Wind.
 - **The twist.** The Witty Alien drops by three times, plays the real Alien Gambit and turns out to be the true final boss. You also play a game of checkers on his home planet in the middle of that fight.
 - **Six endings.** Three paths (Peacemaker, Champion, Devourer) × the Witty Alien's fate. The ending screen tells you which one you got and how many of the six you have seen.
 
@@ -28,6 +28,16 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 - **Colosseum** puzzle races against eight gladiators who keep pace with your score.
 - **Five wandering lore merchants**, from the Turk to the Knook.
 - **Trials and famous studies**, plus twelve hidden chess secrets: holy hell, the Bongcloud, Botez and more.
+
+### Your career
+- **Profile:** the goal is to climb your career rating. Every rated game, journey and special event moves it. The profile also tracks:
+  - W-L-D overall and by type
+  - campaigns finished and the hardest difficulty beaten
+  - chapters, endings and trophies
+  - events played
+- **Special Events:** step into real chess history, starting with the 2026 World Championship (Gukesh vs Sindarov). Pick a side and a strength and play it.
+- **Story Log:** chapter summaries and progress, plus a Chapter 2 sneak peek: *The Rifting Age*, with Stockfish and Mittens, the 1-Elo cat.
+- **No account needed:** your progress lives in your browser. Use the Profile page's backup code to move it to another device.
 
 ### Trophies and extras
 - **100 trophies**, including easter eggs on the title screen. Collect all 100 to unlock a 10-minute finale.
@@ -50,6 +60,24 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 | M | map |
 | J / Tab | journal |
 | Esc | menu |
+
+**Controller:**
+
+| Input | Action |
+|---|---|
+| Left stick | move (RT or L3: sprint) |
+| Right stick | camera |
+| A | jump / glide |
+| B | dodge |
+| X | strike |
+| Y | interact |
+| LB | lock on |
+| R3 | camera reset |
+| D-pad up | gourd |
+| Start | menu |
+| Back | map |
+
+**Phones and tablets:** on-screen joystick and buttons; drag to look.
 
 | Battle | |
 |---|---|

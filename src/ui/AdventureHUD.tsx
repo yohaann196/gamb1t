@@ -175,6 +175,10 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
           <span className="qs-icon gold">●</span>
           <b>{adv.gold}</b>
         </div>
+        <div className="qslot" title="Lost Pawns returned (every 8 grow a heart)">
+          <span className="qs-icon gold">♙</span>
+          <b>{adv.lostPawns?.length ?? 0}/40</b>
+        </div>
         <div className="qslot" title="Crown shards">
           <span className="qs-icon gold">♛</span>
           <b>{adv.shards.length}/6</b>

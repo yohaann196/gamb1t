@@ -60,18 +60,6 @@ export function loadProfile(): Profile {
   return emptyProfile();
 }
 
-/** Placement: until you have played a rated game, your career rating is whatever you say you are. */
-export function placeProfile(rating: number) {
-  const p = loadProfile();
-  if (p.record.w + p.record.l + p.record.d > 0) return false;
-  const r = Math.max(100, Math.round(rating));
-  p.rating = r;
-  p.peak = r;
-  p.history = [{ at: Date.now(), r }];
-  store(p);
-  return true;
-}
-
 function store(p: Profile) {
   try {
     localStorage.setItem(KEY, JSON.stringify(p));

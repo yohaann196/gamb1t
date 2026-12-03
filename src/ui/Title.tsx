@@ -19,7 +19,7 @@ const TRAILER_FILE = 'media/v1-beta-trailer-2.mp4';
 const CHANGELOG = [
   'Items: a career wardrobe of skins (easier to earn, shared by every mode) and a relic catalogue',
   'Rated Match: quick pure-chess games near your rating, the fastest way to climb',
-  'Profile: a career rating every game moves, records, campaigns and backups',
+  'Profile: Crown Points every game moves, records, campaigns and backups',
   'Special Events: World Championship 2026, Gukesh vs Sindaroff',
   'Story Log with a Chapter 2 sneak peek (The Rifting Age)',
   'Bosses never skip a phase: Second Wind when mated early',
@@ -136,12 +136,12 @@ export function Title() {
   const items: { id: string; label: string; sub?: string; act: () => void }[] = [
     ...(auto ? [{ id: 'continue', label: 'Continue', sub: `${story.pct}% · ${auto.region || 'The Realm'} · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
     { id: 'new', label: 'New Journey', sub: 'Chapter 1 · Dethrone the Seven', act: () => set({ screen: 'newgame' }) },
-    { id: 'match', label: 'Rated Match', sub: `One quick game near your level · career ${profile.rating}`, act: () => openModal({ kind: 'match' }) },
+    { id: 'match', label: 'Rated Match', sub: `One quick game near your level · ${profile.rating} CP`, act: () => openModal({ kind: 'match' }) },
     { id: 'events', label: 'Special Events', sub: 'Geneva 2026 · Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
   ];
   const extras: { id: string; label: string; badge?: string; act: () => void }[] = [
-    { id: 'profile', label: 'Profile', badge: `${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
+    { id: 'profile', label: 'Profile', badge: `${profile.rating} CP`, act: () => openModal({ kind: 'profile' }) },
     { id: 'items', label: 'Items', badge: wardrobe.fresh.length ? `${wardrobe.fresh.length} new` : `${ownedSkins}/${COSMETICS.length}`, act: () => openModal({ kind: 'items' }) },
     { id: 'trophies', label: 'Trophies', badge: `${trophies}/100`, act: () => openModal({ kind: 'trophies' }) },
     { id: 'story', label: 'Story', act: () => openModal({ kind: 'storylog' }) },

@@ -478,7 +478,7 @@ const GUIDE: [string, string, string][] = [
   ['⚡', 'Energy', 'Earned by capturing, checking and sacrificing. Spend it on techniques in battle.'],
   ['♜', 'Rook Rage', "Gotham's own relic: the first time you lose a rook in a battle, +50 Energy and you move twice."],
   ['◆', 'Relics', '32 in all: Gotham\'s own, a Crown relic from each fallen legend, and the rest from relic chests, trials, wandering legends, the Colosseum and Lost Pawns.'],
-  ['★', 'Profile', 'Your career rating: every rated game, journey and special event moves it. Back it up with a code from the Profile page.'],
+  ['★', 'Profile', 'Your Crown Points (CP): everyone starts at 1000, and every rated game, journey and special event moves them. Back them up with a code from the Profile page.'],
   ['🏆', 'Special Events', 'Step into real chess history from the title screen, starting with the 2026 World Championship.'],
   ['●', 'Gold', 'From victories, chests, clay pots, Lost Pawns and the Colosseum. Spend it with merchants.'],
   ['⛩', 'Shrines', 'Light them to heal, save and fast travel from the map.'],
@@ -998,7 +998,7 @@ function SpecialEvents({ close }: { close: () => void }) {
     <div className="modal panel events" style={{ width: 760 }}>
       <button className="btn small close" onClick={close}>✕</button>
       <h2 style={{ marginTop: 0 }}>Special Events</h2>
-      <div className="muted" style={{ marginBottom: 12 }}>Go back in time and play the moments the chess world talked about. Results count toward your career rating.</div>
+      <div className="muted" style={{ marginBottom: 12 }}>Go back in time and play the moments the chess world talked about. Results move your Crown Points.</div>
       <div className="ev-card">
         <div className="ev-head">
           <div>
@@ -1164,7 +1164,7 @@ function RatedMatch({ close }: { close: () => void }) {
     <div className="modal panel events" style={{ width: 700 }}>
       <button className="btn small close" onClick={close}>✕</button>
       <h2 style={{ marginTop: 0 }}>Rated Match</h2>
-      <div className="muted" style={{ marginBottom: 12 }}>A quick game of pure chess against someone near your career rating. Win to climb.</div>
+      <div className="muted" style={{ marginBottom: 12 }}>A quick game of pure chess against someone near your Crown Points. Win to climb.</div>
       <div className="ev-card">
         <div className="rm-vs">
           <div className="rm-side">
@@ -1234,11 +1234,11 @@ function ProfilePage({ close }: { close: () => void }) {
         <div style={{ flex: 1 }}>
           <div className="pf-name">GothamChess</div>
           <div className="pf-title">{ratingTitle(p.rating)}</div>
-          <div className="muted" style={{ fontSize: 12 }}>The goal of GAMB1T: climb your career rating. Every rated game, journey and event counts.</div>
+          <div className="muted" style={{ fontSize: 12 }}>The goal of GAMB1T: climb your Crown Points. Everyone starts at 1000; every rated game, journey and event counts.</div>
         </div>
         <div className="pf-rating">
           <b>{p.rating}</b>
-          <span>career rating · peak {p.peak}</span>
+          <span>Crown Points · peak {p.peak}</span>
         </div>
       </div>
       {hist.length > 1 && (

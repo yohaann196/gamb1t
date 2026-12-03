@@ -27,7 +27,7 @@ import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
-import { loadProfile, placeProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
+import { loadProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
 import { EVENT_BY_ID, EVENT_LEVELS, GENEVA_ROUNDS, loadMatch, newMatch, saveMatch, scoreGame, type GameResult } from '../adventure/events';
 import { MATCH_CONTROLS, type MatchOpponent } from '../adventure/match';
 import { deleteSave, loadGame, saveGame } from '../core/save';
@@ -268,7 +268,6 @@ function applyFont(id?: string) {
 // ---------------------------------------------------------------- lifecycle
 
 export async function startNewGame(opt: { rating: number; difficulty: string; skipTraining?: boolean }) {
-  placeProfile(opt.rating);
   ui().set({ busy: 'Forging the realm...' });
   await new Promise((r) => setTimeout(r, 40));
   await preloadCharacters();
@@ -589,10 +588,10 @@ export async function startRatedMatch(control: FormatId, color: 'w' | 'b', opp: 
   info.playerColor = color;
   info.playerName = 'GothamChess';
   setFormat(info, MATCH_CONTROLS.some((c) => c.id === control) ? control : 'blitz');
-  info.notes.push(`!Rated Match: pure chess against a ${opp.styleName}. The result moves your career rating.`);
+  info.notes.push(`!Rated Match: pure chess against a ${opp.styleName}. The result moves your Crown Points.`);
   const done = (result: 'win' | 'loss' | 'draw') => () => {
     const p = loadProfile();
-    ui().toast(`Rated Match ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'drawn'} · career rating ${p.rating}`, result === 'win' ? 'good' : 'info');
+    ui().toast(`Rated Match ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'drawn'} · ${p.rating} Crown Points`, result === 'win' ? 'good' : 'info');
     ui().openModal({ kind: 'match' });
   };
   fight(info, { event: true, match: true, matchStyle: opp.style, matchBook: color === 'w' ? opp.book.b : opp.book.w, noTechniques: true, onWin: done('win'), onLoss: done('loss'), onDraw: done('draw') });
@@ -1155,7 +1154,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       recordGrades(Object.values(session.quality));
       const won = grantProgress(loadProfile().peak);
       if (won.length) lines.push(`Unlocked: ${won.map((c) => c.name).join(', ')} (equip it under Items)`);
-      lines.push(`Career rating ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
+      lines.push(`Crown Points ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
       const gr = Object.values(session.quality);
       const br = gr.filter((g) => g === 'brilliant').length;
       const bl = gr.filter((g) => g === 'blunder').length;

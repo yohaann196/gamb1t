@@ -12,8 +12,7 @@ export function NewGame() {
   const set = useUI((s) => s.set);
   const [diff, setDiff] = useState<string>('knight');
   const profile = loadProfile();
-  const placed = profile.record.w + profile.record.l + profile.record.d > 0;
-  // start where your career is; a brand-new profile is placed at whatever you pick here
+  // default the journey strength to your Crown Points
   const [rating, setRating] = useState<number>(() => Math.min(2800, Math.max(400, Math.round(profile.rating / 50) * 50)));
   const [skip, setSkip] = useState(false);
   const pickDiff = (id: string) => {
@@ -54,7 +53,7 @@ export function NewGame() {
               </div>
             ))}
           </div>
-          <h3>Difficulty & Starting Rating</h3>
+          <h3>Difficulty &amp; Journey Strength</h3>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {DIFFICULTIES.map((d) => (
               <button key={d.id} className={`btn small ${diff === d.id ? 'gold' : ''}`} onClick={() => pickDiff(d.id)}>{d.name}</button>
@@ -67,9 +66,7 @@ export function NewGame() {
           </div>
           <div className="muted" style={{ fontSize: 11.5 }}>
             This sets how strong the legends, warriors and puzzles are on this journey.{' '}
-            {placed
-              ? <>Your career rating is <b>{profile.rating}</b>; every rated game moves it, on any journey.</>
-              : <>You have not played a rated game yet, so your career rating will start at <b>{rating}</b>.</>}
+            Your Crown Points are separate: <b>{profile.rating} CP</b> (everyone starts at 1000), and every rated game moves them, on any journey.
           </div>
           <label className="ng-skip">
             <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} /> Skip the training ground (for returning players)

@@ -11,6 +11,8 @@ export interface EventSide {
   color: string;
   spec: PortraitSpec;
   line: string;
+  /** What commentators call them. */
+  short: string;
   /** Three flashback beats of this player's road to Geneva. */
   story: [string, string, string];
   /** What they say lifting the trophy, and what they say losing it. */
@@ -18,6 +20,8 @@ export interface EventSide {
   lossLine: string;
   /** Wardrobe item for winning the match on this side. */
   reward: string;
+  /** How the engine plays this person when you face them. */
+  style: 'sharp' | 'positional' | 'universal' | 'endgame' | 'speed';
 }
 
 export interface EventLevel {
@@ -60,6 +64,7 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
       {
         id: 'gukesh',
         name: 'Gukesh Dommarajan',
+        short: 'Gukesh',
         role: 'Defending World Champion',
         color: '#e07a5f',
         spec: sp('#a8774f', '#121212', '#f4f1de', '#e07a5f'),
@@ -72,10 +77,12 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
         winLine: 'They said my first title was luck. Let them say it twice.',
         lossLine: 'I gave everything. Today, it was not enough. I will be back.',
         reward: 'outfit-defender',
+        style: 'positional',
       },
       {
         id: 'sindarov',
         name: 'Javokhir Sindaroff',
+        short: 'Sindaroff',
         role: 'Challenger',
         color: '#4cc9f0',
         spec: sp('#d9a982', '#2a1a12', '#1b263b', '#4cc9f0', { eyeShape: 'sharp' }),
@@ -88,9 +95,89 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
         winLine: 'The challenger always has nothing to lose. Now I have everything to keep.',
         lossLine: 'So close I could touch it. Next cycle, I take it.',
         reward: 'outfit-challenger',
+        style: 'sharp',
       },
     ],
   },
 ];
 
 export const EVENT_BY_ID: Record<string, SpecialEvent> = Object.fromEntries(SPECIAL_EVENTS.map((e) => [e.id, e]));
+
+// ================================================================== the Geneva match
+
+export interface MatchRound {
+  game: string;
+  title: string;
+  /** Side id that plays White. */
+  white: string;
+  startFen?: string;
+  blurb: string;
+  armageddon?: boolean;
+}
+
+/** Three games that decide the title, and a sudden-death tiebreak if they do not. */
+export const GENEVA_ROUNDS: MatchRound[] = [
+  { game: 'GAME 1', title: 'The Opening Bell', white: 'gukesh', blurb: 'The first move of the match. Nerves, preparation, and nobody wants to blink first.' },
+  { game: 'GAME 7', title: 'Opposite Castles', white: 'sindarov', blurb: 'A razor-sharp Najdorf: kings castled on opposite wings and pawns already storming. Whoever attacks faster wins.', startFen: 'r2q1rk1/3nbppp/p2pbn2/4p1P1/1p2P3/1NN1BP2/PPPQ3P/2KR1B1R w - - 0 13' },
+  { game: 'GAME 14', title: 'The Last Classical Game', white: 'gukesh', blurb: 'The final classical game. Everything the match has built comes down to this board.' },
+  { game: 'ARMAGEDDON', title: 'Sudden Death', white: 'sindarov', blurb: 'Tied after classical. Three minutes each. A draw counts as a win for Black.', armageddon: true },
+];
+
+export type GameResult = 'win' | 'loss' | 'draw';
+
+export interface MatchProgress {
+  event: string;
+  side: string;
+  level: string;
+  round: number;
+  me: number;
+  opp: number;
+  results: GameResult[];
+}
+
+const MATCH_KEY = 'gamb1t-events';
+
+export function loadMatch(): MatchProgress | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(MATCH_KEY) ?? 'null');
+    return p && typeof p.round === 'number' && Array.isArray(p.results) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMatch(p: MatchProgress | null) {
+  try {
+    if (p) localStorage.setItem(MATCH_KEY, JSON.stringify(p));
+    else localStorage.removeItem(MATCH_KEY);
+  } catch {
+    /* private mode: the match just will not resume */
+  }
+}
+
+export function newMatch(event: string, side: string, level: string): MatchProgress {
+  return { event, side, level, round: 0, me: 0, opp: 0, results: [] };
+}
+
+/** Score a finished game and move the match on. Returns who won the match, or null if it continues. */
+export function scoreGame(p: MatchProgress, result: GameResult): 'me' | 'opp' | null {
+  const r = GENEVA_ROUNDS[p.round];
+  p.results.push(result);
+  if (r.armageddon) {
+    if (result === 'win') return 'me';
+    if (result === 'loss') return 'opp';
+    return r.white === p.side ? 'opp' : 'me';
+  }
+  if (result === 'win') p.me += 1;
+  else if (result === 'loss') p.opp += 1;
+  else {
+    p.me += 0.5;
+    p.opp += 0.5;
+  }
+  const classical = GENEVA_ROUNDS.filter((x) => !x.armageddon).length;
+  const left = classical - (p.round + 1);
+  if (p.me - p.opp > left) return 'me';
+  if (p.opp - p.me > left) return 'opp';
+  p.round += 1;
+  return null;
+}

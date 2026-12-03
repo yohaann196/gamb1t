@@ -34,7 +34,7 @@ export const COSMETICS: Cosmetic[] = [
   { id: 'board-alien', slot: 'board', name: 'Alien Green', desc: 'Straight from the mothership. Faintly glowing. Do not lick.', arena: true, swatch: ['#d8ffd0', '#2f6b3a'] },
   { id: 'board-turk', slot: 'board', name: 'Automaton Brass', desc: "Brass and walnut from the Mechanical Turk's cabinet. Something inside is breathing.", arena: true, shop: 'the Mechanical Turk', swatch: ['#f0d9a8', '#7a4a2a'] },
   { id: 'board-dragon', slot: 'board', name: 'Dragon Scale', desc: 'Red lacquer and old gold, from the Patient Dragon himself.', arena: true, swatch: ['#f6e7c8', '#9b2226'] },
-  { id: 'board-geneva', slot: 'board', name: 'Geneva Hall', desc: 'The match board from the 2026 World Championship. Lake-blue and championship white.', event: 'Play the Geneva match in Special Events (any result).', swatch: ['#eef3f8', '#3d5a80'] },
+  { id: 'board-geneva', slot: 'board', name: 'Geneva Hall', desc: 'The match board from the 2026 World Championship. Lake-blue and championship white.', event: 'Finish Game 1 of the Geneva match in Special Events.', swatch: ['#eef3f8', '#3d5a80'] },
   { id: 'board-neon', slot: 'board', name: 'Gotham Neon', desc: 'Streamer setup. Lights on.', rating: 2000, swatch: ['#ff4d6d', '#14142a'] },
   // pieces
   { id: 'pieces-classic', slot: 'pieces', name: 'Staunton', desc: 'Ivory and ebony.', rating: 0, swatch: ['#fdf6e3', '#1b1224'] },

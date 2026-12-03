@@ -4,7 +4,7 @@ import { seenEndings } from '../adventure/endings';
 import { CHAPTERS } from '../adventure/chapters';
 import { chapter2TeaserCutscene } from '../cutscene/scripts';
 import { playCutscene, startRatedMatch, startSpecialEvent } from '../app/flow';
-import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
+import { EVENT_BY_ID, EVENT_LEVELS, GENEVA_ROUNDS, loadMatch, saveMatch, SPECIAL_EVENTS } from '../adventure/events';
 import { MATCH_CONTROLS, matchOpponent } from '../adventure/match';
 import { accuracy, CATEGORY_LABEL, exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
@@ -992,6 +992,8 @@ function SpecialEvents({ close }: { close: () => void }) {
   const [side, setSide] = useState(ev.sides[0].id);
   const [level, setLevel] = useState('club');
   const past = loadProfile().events.filter((e) => e.id === ev.id);
+  const [ongoing, setOngoing] = useState(() => loadMatch());
+  const fmtScore = (n: number) => (n % 1 ? `${Math.floor(n) || ''}½` : `${n}`);
   return (
     <div className="modal panel events" style={{ width: 760 }}>
       <button className="btn small close" onClick={close}>✕</button>
@@ -1031,11 +1033,20 @@ function SpecialEvents({ close }: { close: () => void }) {
             </button>
           ))}
         </div>
+        {ongoing && ongoing.event === ev.id && (
+          <div className="ev-ongoing" style={{ margin: '6px 0 12px', padding: '10px 12px', border: '1px solid #ffd16666', borderRadius: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>
+              <b>Match in progress</b> as {ev.sides.find((x) => x.id === ongoing.side)?.name} · {fmtScore(ongoing.me)}–{fmtScore(ongoing.opp)} · next: {GENEVA_ROUNDS[ongoing.round]?.game}
+            </span>
+            <button className="btn gold small" onClick={() => { unlockAudio(); startSpecialEvent(ev.id, ongoing.side, ongoing.level, true); }}>▶ Continue</button>
+            <button className="btn small" onClick={() => { saveMatch(null); setOngoing(null); }}>Abandon</button>
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
           <button className="btn gold big" onClick={() => { unlockAudio(); startSpecialEvent(ev.id, side, level); }}>
-            ▶ Play the game
+            ▶ {ongoing && ongoing.event === ev.id ? 'New match' : 'Start the match'}
           </button>
-          <span className="muted" style={{ fontSize: 12 }}>Rapid 10+5 · you play White · no techniques or relics</span>
+          <span className="muted" style={{ fontSize: 12 }}>Games 1, 7 and 14 (Rapid 10+5), Armageddon if tied · no techniques or relics</span>
         </div>
         <div className="ev-stakes" style={{ marginTop: 10, fontSize: 12.5 }}>
           <b style={{ letterSpacing: 1 }}>STAKES</b>{' '}

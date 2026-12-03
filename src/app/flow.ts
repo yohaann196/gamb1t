@@ -28,14 +28,14 @@ import { BattleSession, type MomentEvent, type SessionResult } from '../chess/ba
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
 import { loadProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
-import { EVENT_BY_ID, EVENT_LEVELS } from '../adventure/events';
+import { EVENT_BY_ID, EVENT_LEVELS, GENEVA_ROUNDS, loadMatch, newMatch, saveMatch, scoreGame, type GameResult } from '../adventure/events';
 import { MATCH_CONTROLS, type MatchOpponent } from '../adventure/match';
 import { deleteSave, loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
-  lastStandCutscene, desperationCutscene, secondWindCutscene, eventIntroCutscene, eventOutroCutscene,
+  lastStandCutscene, desperationCutscene, secondWindCutscene, eventIntroCutscene, eventOutroCutscene, eventRoundCutscene,
   rookRageCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, 
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
@@ -516,41 +516,60 @@ export async function playGrandFinale() {
 }
 
 /** Play a special event (from the title screen) on a throwaway journey that is never saved. */
-export async function startSpecialEvent(eventId: string, sideId: string, levelId: string) {
+export async function startSpecialEvent(eventId: string, sideId: string, levelId: string, resume = false) {
   const ev = EVENT_BY_ID[eventId];
-  const level = EVENT_LEVELS.find((l) => l.id === levelId) ?? EVENT_LEVELS[0];
-  const me = ev.sides.find((x) => x.id === sideId) ?? ev.sides[0];
+  const saved = loadMatch();
+  const p = resume && saved && saved.event === eventId ? saved : newMatch(eventId, sideId, levelId);
+  saveMatch(p);
+  const level = EVENT_LEVELS.find((l) => l.id === p.level) ?? EVENT_LEVELS[0];
+  const me = ev.sides.find((x) => x.id === p.side) ?? ev.sides[0];
   const opp = ev.sides.find((x) => x !== me)!;
+  const round = GENEVA_ROUNDS[p.round];
+  const myColor: 'w' | 'b' = round.white === me.id ? 'w' : 'b';
   eventMode = true;
-  const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: 2026 });
+  const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: 2026 + p.round });
   temp.relics = [];
   temp.training = -1;
   temp.cosmetics = wardrobeLook(temp.cosmetics);
   ui().set({ adv: temp, modal: null, modalStack: [] });
   const info = baseInfo('duel', 'plains', `event-${ev.id}`, level.rating, opp.name, null);
-  info.playerColor = 'w';
+  info.playerColor = myColor;
+  info.startFen = round.startFen;
   info.playerName = me.name;
   info.playerPortrait = me.spec;
   info.playerColorHex = me.color;
   info.opponentPortrait = opp.spec;
   info.opponentColor = opp.color;
-  setFormat(info, 'championship');
+  setFormat(info, round.armageddon ? 'blitz' : 'championship');
   const meA = { ...me, portrait: me.spec };
   const oppA = { ...opp, portrait: opp.spec };
-  const done = (result: 'win' | 'loss' | 'draw') => async () => {
+  const roundCut = eventRoundCutscene(heroActor(), meA, oppA, round, { me: p.me, opp: p.opp, played: p.results.length }, myColor);
+  const intro = p.round === 0 && p.results.length === 0 ? eventIntroCutscene(heroActor(), ev, meA, oppA, `${level.name} (${level.rating})`) : null;
+  const done = (result: GameResult) => async () => {
     recordEvent({ id: ev.id, side: me.id, level: level.id, result, rating: loadProfile().rating });
-    await playCutscene(eventOutroCutscene(heroActor(), meA, oppA, result));
-    const prizes = ['board-geneva'];
-    if (result === 'win') prizes.push(me.reward);
-    if (result === 'win' && level.rating >= 2200) prizes.push('pieces-geneva');
+    const first = p.results.length === 0;
+    const winner = scoreGame(p, result);
+    const prizes = first ? ['board-geneva'] : [];
+    if (winner === 'me') prizes.push(me.reward);
+    if (winner === 'me' && level.rating >= 2200) prizes.push('pieces-geneva');
+    if (winner) {
+      saveMatch(null);
+      await playCutscene(eventOutroCutscene(heroActor(), meA, oppA, winner === 'me' ? 'win' : 'loss'));
+    }
     const fresh = grantProgress(loadProfile().peak, prizes);
     if (fresh.length) await playCutscene(unlockCutscene(heroActor(), fresh));
-    ui().toast(`Special event recorded on your profile: ${result.toUpperCase()} as ${me.name}.`, result === 'win' ? 'good' : 'info');
+    if (winner) {
+      ui().toast(winner === 'me' ? `${me.name} is World Champion! Match recorded on your profile.` : `${opp.name} takes the title. Try the match again from Special Events.`, winner === 'me' ? 'good' : 'info');
+      return;
+    }
+    saveMatch(p);
+    await startSpecialEvent(eventId, me.id, level.id, true);
   };
   fight(info, {
     event: true,
     noTechniques: true,
-    intro: eventIntroCutscene(heroActor(), ev, meA, oppA, `${level.name} (${level.rating})`),
+    matchStyle: opp.style,
+    intro: intro ? { ...intro, shots: [...intro.shots, ...roundCut.shots] } : roundCut,
     onWin: done('win'),
     onLoss: done('loss'),
     onDraw: done('draw'),

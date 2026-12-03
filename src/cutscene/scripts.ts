@@ -1874,11 +1874,11 @@ export function chapter2TeaserCutscene(hero: Actor): CutsceneScript {
 
 // ================================================================== special events
 
-type EvSide = Actor & { story: [string, string, string]; winLine: string; lossLine: string; line: string; role: string };
+type EvSide = Actor & { story: [string, string, string]; winLine: string; lossLine: string; line: string; role: string; short: string };
 
 /** World Championship 2026: each seat has its own road to Geneva, its own rival, and its own ending. */
 export function eventIntroCutscene(hero: Actor, ev: { title: string; subtitle: string; when: string; where: string; facts: string[] }, me: EvSide, opp: EvSide, level: string): CutsceneScript {
-  const first = me.name.split(' ')[0];
+  const first = me.short;
   const champ = me.role.startsWith('Defending');
   return {
     id: 'event-intro',
@@ -1893,12 +1893,40 @@ export function eventIntroCutscene(hero: Actor, ev: { title: string; subtitle: s
         ? `Welcome to Geneva. ${first} walks in as champion, and every single person in this hall wants to see if he can hold it. Pressure? This is ALL pressure.`
         : `Welcome to Geneva. ${first} has beaten everyone on the way here. One more man to go, and he happens to be the world champion. No big deal.`,
         { bg: 'gold', duration: 4.6, particles: 'sparkles', chat: chatBurst('win', 6) }),
-      { type: 'lineup', actors: [a2(me, 'determined'), a2(opp, 'smirk')], title: ev.subtitle.toUpperCase(), caption: `You are ${me.name}. ${opp.name.split(' ')[0]} plays at ${level} strength.`, duration: 3.6, transition: 'flash' },
+      { type: 'lineup', actors: [a2(me, 'determined'), a2(opp, 'smirk')], title: ev.subtitle.toUpperCase(), caption: `You are ${me.name}. ${opp.short} plays at ${level} strength.`, duration: 3.6, transition: 'flash' },
       say(opp, 'smirk', opp.line, { bg: 'aura', aura: opp.color, duration: 3.4, particles: 'motes', tint: opp.color }),
       say(me, 'determined', me.line, { bg: 'aura', aura: me.color, duration: 3.4, particles: 'motes', tint: me.color }),
-      say(hero, 'shout', 'Stakes: a Geneva board for showing up, the winner\'s outfit for Gotham if you take it, and a Championship piece set at Master strength or above. Clocks are running. LET\'S GO!', { bg: 'speed', move: 'push', shake: 8, duration: 3.6, chat: chatBurst('alien_gambit', 6) }),
+      say(hero, 'shout', 'Three games decide it, Armageddon if it is tied. Stakes: a Geneva board after Game 1, the winner\'s outfit for Gotham, and a Championship piece set at Master strength or above. LET\'S GO!', { bg: 'speed', move: 'push', shake: 8, duration: 3.8, chat: chatBurst('alien_gambit', 6) }),
     ],
   };
+}
+
+/** Before each game: the scorecard, where the match stands, and a word from both players. */
+export function eventRoundCutscene(hero: Actor, me: EvSide, opp: EvSide, round: { game: string; title: string; blurb: string; armageddon?: boolean }, score: { me: number; opp: number; played: number }, myColor: 'w' | 'b'): CutsceneScript {
+  const fmt = (n: number) => (n % 1 ? `${Math.floor(n) || ''}½` : `${n}`);
+  const first = me.short;
+  const rival = opp.short;
+  const diff = score.me - score.opp;
+  const gotham = round.armageddon
+    ? `Tied! We are going to ARMAGEDDON. Three minutes each, and if it is drawn, Black is champion. I cannot watch. I am watching.`
+    : score.played === 0
+      ? `${round.title}. ${first} has ${myColor === 'w' ? 'White' : 'Black'}. Let us see the preparation.`
+      : diff > 0
+        ? `${first} leads. One more good game and the title is decided. ${rival} has to come out swinging.`
+        : diff < 0
+          ? `${first} is behind and running out of games. Win this or it is over. No pressure. Actually, ALL the pressure.`
+          : `Level match! Everything is still on the table, and so are my fingernails.`;
+  const meLine = round.armageddon ? 'Three minutes. No thinking, just chess.' : diff < 0 ? 'I have been behind before. I know what to do.' : diff > 0 ? 'Stay calm. Do not give him anything.' : 'Just play good moves. The rest follows.';
+  const oppLine = round.armageddon ? 'Sudden death suits me.' : diff > 0 ? 'The match is not over until it is over.' : diff < 0 ? 'One more game and the trophy is mine.' : 'I prepared something special for today.';
+  const shots: Shot[] = [{ type: 'title', text: round.game, sub: round.title.toUpperCase(), color: round.armageddon ? '#ff5d73' : '#ffd166', bg: round.armageddon ? 'blood' : 'void', duration: 2.4, transition: 'flash' }];
+  if (score.played > 0) shots.push({ type: 'scene', bg: 'board', title: `${fmt(score.me)} – ${fmt(score.opp)}`, caption: `${first} vs ${rival} after ${score.played} game${score.played > 1 ? 's' : ''}`, piece: 'k', pieceColor: myColor, duration: 3, tint: me.color, transition: 'iris' });
+  shots.push(
+    { type: 'scene', bg: round.armageddon ? 'storm' : 'throne', title: round.title.toUpperCase(), caption: `${round.blurb} You play ${myColor === 'w' ? 'White' : 'Black'}.`, piece: round.armageddon ? 'q' : 'n', pieceColor: myColor, duration: 4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+    say(hero, round.armageddon || diff < 0 ? 'shout' : 'smile', gotham, { bg: round.armageddon ? 'speed' : 'gold', duration: 4, chat: chatBurst(round.armageddon ? 'alien_gambit' : 'win', 5) }),
+    say(opp, 'smirk', oppLine, { bg: 'aura', aura: opp.color, duration: 2.6, tint: opp.color }),
+    say(me, 'determined', meLine, { bg: 'aura', aura: me.color, duration: 2.6, tint: me.color }),
+  );
+  return { id: 'event-round', accent: me.color, shots };
 }
 
 /** The result belongs to the player's seat: the trophy goes to whoever won, and the loser takes the walk. */
@@ -1918,7 +1946,7 @@ export function eventOutroCutscene(hero: Actor, me: EvSide, opp: EvSide, result:
       { type: 'scene', bg: 'gold', title: 'THE TROPHY', caption: `${winner.name} lifts it over his head in Geneva.`, piece: 'k', pieceColor: 'w', duration: 3.6, particles: 'sparkles', tint: winner.color, transition: 'iris' },
       say(winner, 'smile', winner.winLine, { bg: 'aura', aura: winner.color, duration: 3.6, particles: 'sparkles', tint: winner.color }),
       say(loser, 'sad', loser.lossLine, { bg: 'tone', duration: 3.4, particles: 'ash' }),
-      say(hero, 'smile', result === 'win' ? `${me.name.split(' ')[0]} is the champion of the world! Chat, clip it. Clip ALL of it.` : `${winner.name.split(' ')[0]} takes it. Brutal. ${me.name.split(' ')[0]} will have to regroup, and so will you. Try again.`, { bg: result === 'win' ? 'gold' : 'tone', duration: 3.8, chat: chatBurst(result === 'win' ? 'win' : 'death', 6) }),
+      say(hero, 'smile', result === 'win' ? `${me.short} is the champion of the world! Chat, clip it. Clip ALL of it.` : `${winner.short} takes it. Brutal. ${me.short} will have to regroup, and so will you. Try again.`, { bg: result === 'win' ? 'gold' : 'tone', duration: 3.8, chat: chatBurst(result === 'win' ? 'win' : 'death', 6) }),
     );
   }
   return { id: 'event-outro', accent: winner.color, shots };

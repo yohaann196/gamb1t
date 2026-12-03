@@ -142,6 +142,17 @@ export function hardestCampaign(p: Profile) {
   return best >= 0 ? DIFFICULTIES[best] : null;
 }
 
+export const CATEGORY_LABEL: Record<GameCategory, string> = {
+  guard: 'Throne guard',
+  boss: 'Boss',
+  witty: 'Witty Alien',
+  elite: 'Warrior',
+  duel: 'Rival duel',
+  event: 'Special event',
+  match: 'Rated match',
+  other: 'Battle',
+};
+
 /** A rating title for the profile header. */
 export function ratingTitle(r: number) {
   return r >= 2700 ? 'Super Grandmaster' : r >= 2500 ? 'Grandmaster' : r >= 2300 ? 'International Master' : r >= 2000 ? 'Candidate Master' : r >= 1800 ? 'Expert' : r >= 1500 ? 'Club Player' : r >= 1200 ? 'Improver' : 'Beginner';

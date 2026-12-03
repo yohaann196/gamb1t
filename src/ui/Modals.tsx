@@ -6,7 +6,7 @@ import { chapter2TeaserCutscene } from '../cutscene/scripts';
 import { playCutscene, startRatedMatch, startSpecialEvent } from '../app/flow';
 import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
 import { MATCH_CONTROLS, matchOpponent } from '../adventure/match';
-import { accuracy, exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
+import { accuracy, CATEGORY_LABEL, exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
@@ -1180,7 +1180,7 @@ function ProfilePage({ close }: { close: () => void }) {
             {(p.recent ?? []).slice(-8).reverse().map((g, i) => (
               <div key={i}>
                 <span className={`ev-res ${g.result}`}>{g.result === 'win' ? 'W' : g.result === 'draw' ? '½' : 'L'}</span>
-                <span>{g.category}</span>
+                <span>{CATEGORY_LABEL[g.category] ?? g.category}</span>
                 <span className="muted">vs {g.opponent}</span>
                 <b style={{ color: g.delta >= 0 ? '#52d18a' : '#ff5d73' }}>{g.delta >= 0 ? '+' : ''}{g.delta}</b>
               </div>

@@ -2,7 +2,9 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, claude/trusting-einstein-7v953w]
+    # The github-pages environment only allows this branch to deploy. Once `main`
+    # is added under Settings > Environments > github-pages, add it back here.
+    branches: [claude/trusting-einstein-7v953w]
   workflow_dispatch:
 
 permissions:

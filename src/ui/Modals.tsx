@@ -725,6 +725,23 @@ function Legends() {
   );
 }
 
+/** A short guided tour of the Settings page: one row at a time, with what it does and when to change it. */
+const SETTINGS_TOUR: [string, string][] = [
+  ['Graphics quality', 'Lower this first if the game stutters. High looks best; Low runs on almost anything.'],
+  ['Ink outlines', 'The hand-drawn outline around everything. Turn it off for a cleaner look or a few extra frames.'],
+  ['Stream chat reactions', 'Gotham\'s chat reacts to your moves. Turn it off if you want a quieter screen.'],
+  ['Story cutscenes', 'How much story you see. Shorter cutscenes get you back to the chess faster.'],
+  ['Capture clashes', 'The dramatic close-up when a piece is captured. Turn it down to play faster.'],
+  ['Camera sensitivity', 'How fast the camera turns when you drag in the open world.'],
+  ['Invert camera Y', 'Flip up and down for the camera, if that is how your hands work.'],
+  ['Premoves', 'Click a piece and a square while your opponent is thinking, and the move plays the instant it is your turn. Great for blitz and boss fights. Click the piece again to cancel.'],
+  ['Move grades', 'Brilliant, Best, Inaccuracy, Blunder: a grade pops up after each of your moves.'],
+  ['Reduce motion', 'No screen shake, flashes or slow motion. Recommended if motion bothers you.'],
+  ['Music', 'Music volume. The soundtrack credits are at the bottom of this page.'],
+  ['Sound effects', 'Volume for moves, captures and menus.'],
+];
+const TOUR_KEY = 'gamb1t-settings-tour';
+
 export function SettingsBody() {
   const settings = useUI((s) => s.settings);
   const update = useUI((s) => s.updateSettings);
@@ -735,8 +752,49 @@ export function SettingsBody() {
     runtime.pipeline?.setQuality(s.quality);
     if (runtime.pipeline) runtime.pipeline.inkEnabled = s.ink;
   };
+  const box = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState<number>(() => {
+    try {
+      return localStorage.getItem(TOUR_KEY) ? -1 : 0;
+    } catch {
+      return -1;
+    }
+  });
+  const endTour = () => {
+    setStep(-1);
+    try {
+      localStorage.setItem(TOUR_KEY, '1');
+    } catch {
+      /* private mode */
+    }
+  };
+  useEffect(() => {
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>('.stat-row') ?? [])];
+    rows.forEach((r) => r.classList.remove('tour-on'));
+    if (step < 0) return;
+    const label = SETTINGS_TOUR[step]?.[0];
+    const row = rows.find((r) => r.textContent?.trim().startsWith(label));
+    row?.classList.add('tour-on');
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [step]);
   return (
-    <div>
+    <div ref={box}>
+      {step < 0 ? (
+        <button className="btn small" style={{ marginBottom: 8 }} onClick={() => setStep(0)}>? Take the settings tour</button>
+      ) : (
+        <div className="tour-card">
+          <div className="tour-head">
+            <b>{SETTINGS_TOUR[step][0]}</b>
+            <span className="muted">{step + 1} / {SETTINGS_TOUR.length}</span>
+          </div>
+          <div>{SETTINGS_TOUR[step][1]}</div>
+          <div className="tour-btns">
+            <button className="btn small" onClick={endTour}>Skip</button>
+            {step > 0 && <button className="btn small" onClick={() => setStep(step - 1)}>Back</button>}
+            <button className="btn small gold" onClick={() => (step + 1 < SETTINGS_TOUR.length ? setStep(step + 1) : endTour())}>{step + 1 < SETTINGS_TOUR.length ? 'Next' : 'Done'}</button>
+          </div>
+        </div>
+      )}
       <div className="stat-row"><span>Graphics quality</span>
         <span>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={`btn small ${settings.quality === q ? 'gold' : ''}`} onClick={() => set({ quality: q })}>{q}</button>)}</span>
       </div>
@@ -750,6 +808,7 @@ export function SettingsBody() {
       </div>
       <div className="stat-row"><span>Camera sensitivity</span><input type="range" min={0.3} max={2.5} step={0.1} value={settings.sensitivity} onChange={(e) => set({ sensitivity: +e.target.value })} /></div>
       <div className="stat-row"><span>Invert camera Y</span><input type="checkbox" checked={settings.invertY} onChange={(e) => set({ invertY: e.target.checked })} /></div>
+      <div className="stat-row" data-tour="premoves"><span>Premoves <span className="muted" style={{ fontSize: 11 }}>(queue a move while the opponent thinks)</span></span><input type="checkbox" checked={settings.premoves !== false} onChange={(e) => set({ premoves: e.target.checked })} /></div>
       <div className="stat-row"><span>Move grades <span className="muted" style={{ fontSize: 11 }}>(Brilliant to Blunder, during battles)</span></span><input type="checkbox" checked={settings.moveGrades !== false} onChange={(e) => set({ moveGrades: e.target.checked })} /></div>
       <div className="stat-row"><span>Reduce motion <span className="muted" style={{ fontSize: 11 }}>(no shake, flashes or slow-motion)</span></span><input type="checkbox" checked={settings.reduceMotion} onChange={(e) => set({ reduceMotion: e.target.checked })} /></div>
       <div className="stat-row"><span>Music</span><input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => set({ music: +e.target.value })} /></div>

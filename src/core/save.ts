@@ -77,6 +77,8 @@ export interface Settings {
   reduceMotion: boolean;
   /** grade the player's moves (!! to ??) during battles */
   moveGrades?: boolean;
+  /** queue a move while the opponent thinks (default on) */
+  premoves?: boolean;
   /** Gotham's stream chat reacting to funny moments */
   chat: boolean;
 }

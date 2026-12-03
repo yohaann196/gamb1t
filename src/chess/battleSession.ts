@@ -103,6 +103,8 @@ export class BattleSession {
   lost: { w: string[]; b: string[] } = { w: [], b: [] };
   capturedPieces: { w: string[]; b: string[] } = { w: [], b: [] };
   status: SessionStatus = 'intro';
+  /** a move queued while the opponent thinks; played the moment it is your turn, if still legal */
+  premove: { from: string; to: string; promotion?: string } | null = null;
   result: SessionResult | null = null;
   evalCp: number | null = null;
   evalMate: number | null = null;
@@ -257,8 +259,24 @@ export class BattleSession {
     this.emit();
   }
 
+  /** Queue (or with from === null, cancel) a premove. */
+  setPremove(from: string | null, to?: string) {
+    this.premove = from && to ? { from, to, promotion: 'q' } : null;
+    this.emit();
+  }
+
   private beginPlayerTurn() {
     this.status = 'player';
+    if (this.premove) {
+      const pm = this.premove;
+      this.premove = null;
+      setTimeout(() => {
+        if (this.status !== 'player') return;
+        void this.playerMove(pm.from, pm.to, pm.promotion).then((ok) => {
+          if (!ok) this.emit();
+        });
+      }, 60);
+    }
     this.startBank();
     if (this.clock > 0) {
       this.clockLeft = this.clock;

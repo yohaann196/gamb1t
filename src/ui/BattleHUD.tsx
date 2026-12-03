@@ -90,6 +90,25 @@ export function BattleHUD() {
         stage.setPosition(session.fen);
         return;
       }
+      if (session.status === 'thinking' && useUI.getState().settings.premoves !== false) {
+        // premove: pick one of your pieces, then any square; click it again (or empty board) to cancel
+        const own = session.chess.get(sq as any);
+        if (selected && sq !== selected) {
+          session.setPremove(selected, sq);
+          setSelected(null);
+          setTargets([]);
+          sfx('click');
+        } else if (own && own.color === session.player && sq !== selected) {
+          session.setPremove(null);
+          setSelected(sq);
+          setTargets([]);
+          sfx('hover');
+        } else {
+          session.setPremove(null);
+          setSelected(null);
+        }
+        return;
+      }
       if (session.status !== 'player') return;
       const piece = session.chess.get(sq as any);
       const hint = session.hintArrow;
@@ -148,6 +167,7 @@ export function BattleHUD() {
       hover: session.status === 'player' ? hover : null,
     });
     stage.clearArrows();
+    if (session.premove) stage.arrow(session.premove.from, session.premove.to, '#7db8ff');
     if (session.hintArrow) stage.arrow(session.hintArrow.from, session.hintArrow.to, '#52d18a');
     if (session.threatArrow) stage.arrow(session.threatArrow.from, session.threatArrow.to, '#ff5d73');
     stage.setFog(session.visible());
@@ -181,7 +201,7 @@ export function BattleHUD() {
   return (
     <>
       {adv.cosmetics?.view === 'view-2d' && (
-        <Board2D chess={session.chess} orientation={session.player} selected={selected} targets={targets} lastMove={session.lastMove} boardSkin={adv.cosmetics.board} pieceSkin={adv.cosmetics.pieces} onClick={(sq) => b!.stage.onSquareClick?.(sq)} />
+        <Board2D chess={session.chess} orientation={session.player} selected={selected} targets={targets} lastMove={session.lastMove} premove={session.premove} boardSkin={adv.cosmetics.board} pieceSkin={adv.cosmetics.pieces} onClick={(sq) => b!.stage.onSquareClick?.(sq)} />
       )}
       {/* fighting-game header */}
       <div className="fg-header">

@@ -14,6 +14,7 @@ export function Board2D(p: {
   selected: string | null;
   targets: { to: string; captured?: string }[];
   lastMove?: { from: string; to: string } | null;
+  premove?: { from: string; to: string } | null;
   boardSkin?: string;
   pieceSkin?: string;
   onClick: (sq: string) => void;
@@ -35,11 +36,12 @@ export function Board2D(p: {
             const pc = board[7 - r][f];
             const light = (r + f) % 2 === 1;
             const last = p.lastMove && (p.lastMove.from === sq || p.lastMove.to === sq);
+            const pre = p.premove && (p.premove.from === sq || p.premove.to === sq);
             const tgt = targetSet.get(sq);
             return (
               <div
                 key={sq}
-                className={`sq2d ${p.selected === sq ? 'sel' : ''} ${last ? 'last' : ''} ${check === sq ? 'check' : ''}`}
+                className={`sq2d ${p.selected === sq ? 'sel' : ''} ${last ? 'last' : ''} ${check === sq ? 'check' : ''} ${pre ? 'pre' : ''}`}
                 style={{ background: light ? skin.light : skin.dark }}
                 onClick={() => p.onClick(sq)}
               >

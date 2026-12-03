@@ -205,6 +205,12 @@ export class BattleSession {
     this.enemy = this.player === 'w' ? 'b' : 'w';
     this.persona = persona;
     this.slots = { ...this.setup.squareToSlot };
+    if (info.startFen) {
+      // a scripted moment: the position is given, so every piece gets a slot named after its square
+      this.chess = new Chess(info.startFen);
+      this.slots = {};
+      for (const row of this.chess.board()) for (const p of row) if (p) this.slots[p.square] = `${p.color}:${p.square}`;
+    }
     this.aids = aids;
     this.fog = false; // only a boss phase (darkness) brings fog
     this.rng = new Rng(info.seed ^ 0x77);

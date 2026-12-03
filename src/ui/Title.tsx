@@ -1,3 +1,5 @@
+import { COSMETICS } from '../data/cosmetics';
+import { loadWardrobe, owns } from '../data/wardrobe';
 import { useEffect, useRef, useState } from 'react';
 import { earnedTrophies, unlockTrophy } from '../data/trophies';
 import { useUI } from './store';
@@ -15,6 +17,7 @@ const REPO_URL = 'https://github.com/yohaann196/gamb1t';
 const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
 const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
 const CHANGELOG = [
+  'Items: a career wardrobe of skins (easier to earn, shared by every mode) and a relic catalogue',
   'Rated Match: quick pure-chess games near your rating, the fastest way to climb',
   'Profile: a career rating every game moves, records, campaigns and backups',
   'Special Events: World Championship 2026, Gukesh vs Sindaroff',
@@ -36,6 +39,8 @@ export function Title() {
   const auto = saves.find((s) => s.slot === 'auto');
   const [story] = useState(() => storyProgress(loadGame('auto')));
   const [profile] = useState(() => loadProfile());
+  const [wardrobe] = useState(() => loadWardrobe());
+  const ownedSkins = COSMETICS.filter((c) => owns(wardrobe, c)).length;
   const [trailer, setTrailer] = useState(false);
 
   const [ready, setReady] = useState(false);
@@ -135,6 +140,7 @@ export function Title() {
     { id: 'match', label: 'Rated Match', sub: `Climb your rating: ${profile.rating} · quick game near your level`, act: () => openModal({ kind: 'match' }) },
     { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
     { id: 'profile', label: 'Profile', sub: `Career rating ${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
+    { id: 'items', label: 'Items', sub: wardrobe.fresh.length ? `${wardrobe.fresh.length} new · skins and relics` : `${ownedSkins}/${COSMETICS.length} skins owned · relics`, act: () => openModal({ kind: 'items' }) },
     { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },
     { id: 'codex', label: 'Codex', act: () => openModal({ kind: 'codex' }) },
     { id: 'settings', label: 'Settings', act: () => openModal({ kind: 'settings' }) },

@@ -11,6 +11,13 @@ export interface EventSide {
   color: string;
   spec: PortraitSpec;
   line: string;
+  /** Three flashback beats of this player's road to Geneva. */
+  story: [string, string, string];
+  /** What they say lifting the trophy, and what they say losing it. */
+  winLine: string;
+  lossLine: string;
+  /** Wardrobe item for winning the match on this side. */
+  reward: string;
 }
 
 export interface EventLevel {
@@ -57,6 +64,14 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
         color: '#e07a5f',
         spec: sp('#a8774f', '#121212', '#f4f1de', '#e07a5f'),
         line: 'I have defended this title before. Calm is a weapon. I intend to use it.',
+        story: [
+          'Chennai. A boy of seven, pushing pieces on a plastic board between school and dinner.',
+          'Toronto, 2024. The youngest Candidates winner in history. Nobody saw him coming.',
+          'Singapore. Game 14. One slip from the champion, and the crown was his at eighteen.',
+        ],
+        winLine: 'They said my first title was luck. Let them say it twice.',
+        lossLine: 'I gave everything. Today, it was not enough. I will be back.',
+        reward: 'outfit-defender',
       },
       {
         id: 'sindarov',
@@ -65,6 +80,14 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
         color: '#4cc9f0',
         spec: sp('#d9a982', '#2a1a12', '#1b263b', '#4cc9f0', { eyeShape: 'sharp' }),
         line: 'Everyone said I was too young for the Candidates. Then I won it. Now I want the crown.',
+        story: [
+          'Tashkent. A kid who solved endgame studies faster than his coaches could set them up.',
+          'The World Cup, 2025. Seed after seed fell. He walked out with the trophy.',
+          'The 2026 Candidates. Eight of the best players alive. He finished above all of them.',
+        ],
+        winLine: 'The challenger always has nothing to lose. Now I have everything to keep.',
+        lossLine: 'So close I could touch it. Next cycle, I take it.',
+        reward: 'outfit-challenger',
       },
     ],
   },

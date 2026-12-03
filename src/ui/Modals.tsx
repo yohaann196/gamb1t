@@ -26,7 +26,8 @@ import { hashString } from '../core/rng';
 import { setVolumes, sfx, unlockAudio } from '../audio/audio';
 import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
-import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
+import { COSMETICS, DEFAULT_COSMETICS as DEFAULT_LOOK, isUnlocked, type Cosmetic, type CosmeticSlot } from '../data/cosmetics';
+import { equipCosmetic, loadWardrobe, markSeen, owns } from '../data/wardrobe';
 import { computeQuests, type Quest } from '../adventure/quests';
 import { battleBadges, type FormatId } from '../chess/formats';
 import { BadgeStrip } from './BattleWidgets';
@@ -110,6 +111,8 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <ProfilePage close={close} />;
     case 'match':
       return <RatedMatch close={close} />;
+    case 'items':
+      return <ItemsPage close={close} />;
     case 'codex':
       return (
         <div className="modal panel" style={{ width: 900 }}>
@@ -810,18 +813,28 @@ export function useInterval(fn: () => void, ms: number) {
 
 // ---------------------------------------------------------------- collection (cosmetics)
 
+/** How to earn a locked cosmetic, in one line. */
+export function howToGet(c: Cosmetic) {
+  if (c.event) return c.event;
+  if (c.shop) return `Sold by ${c.shop}, a wandering lore merchant.`;
+  if (c.arena) return c.id === 'board-alien' ? 'Beat the Witty Alien on his mothership.' : 'Win it in the Colosseum.';
+  return `Reach ${c.rating} rating (any journey, Rated Match or event counts).`;
+}
+
 const SLOT_LABEL: Record<CosmeticSlot, string> = { board: 'Boards', pieces: 'Pieces', view: 'Board View', font: 'Fonts', outfit: 'Outfits' };
 
 function Collection({ adv }: { adv: AdventureState }) {
   const equip = (slot: CosmeticSlot, id: string) => {
     const s = useUI.getState().adv!;
     s.cosmetics = { ...s.cosmetics, [slot]: id };
+    equipCosmetic(slot, id);
     sfx('good');
     unlockTrophy('equip');
     refreshLook();
     useUI.getState().bump();
   };
   const peak = adv.peakRating ?? adv.rating;
+  const wardrobe = loadWardrobe();
   return (
     <div className="scroll-col">
       <p className="muted" style={{ marginTop: 0 }}>
@@ -832,13 +845,13 @@ function Collection({ adv }: { adv: AdventureState }) {
           <h3 className="sec">{SLOT_LABEL[slot]}</h3>
           <div className="cos-grid">
             {COSMETICS.filter((c) => c.slot === slot).map((c) => {
-              const open = isUnlocked(c, peak, adv.rewards ?? []);
+              const open = isUnlocked(c, peak, adv.rewards ?? []) || owns(wardrobe, c);
               const on = adv.cosmetics?.[slot] === c.id;
               return (
                 <button key={c.id} className={`cos-card ${on ? 'on' : ''}`} disabled={!open} onClick={() => open && !on && equip(slot, c.id)}>
                   <div className="cos-swatch" style={{ background: `linear-gradient(135deg, ${c.swatch[0]} 50%, ${c.swatch[1]} 50%)` }}>{!open && <span>🔒</span>}</div>
                   <div className="cos-name">{c.name} {on && <span className="tag">equipped</span>}</div>
-                  <div className="cos-desc">{open ? c.desc : c.shop ? `Sold by ${c.shop}.` : c.arena ? 'Win it in the Colosseum.' : `Reach ${c.rating} rating.`}</div>
+                  <div className="cos-desc">{open ? c.desc : howToGet(c)}</div>
                 </button>
               );
             })}
@@ -1024,6 +1037,18 @@ function SpecialEvents({ close }: { close: () => void }) {
           </button>
           <span className="muted" style={{ fontSize: 12 }}>Rapid 10+5 · you play White · no techniques or relics</span>
         </div>
+        <div className="ev-stakes" style={{ marginTop: 10, fontSize: 12.5 }}>
+          <b style={{ letterSpacing: 1 }}>STAKES</b>{' '}
+          {['board-geneva', side === 'gukesh' ? 'outfit-defender' : 'outfit-challenger', 'pieces-geneva'].map((id) => {
+            const c = COSMETICS.find((x) => x.id === id)!;
+            const got = owns(loadWardrobe(), c);
+            return (
+              <span key={id} className="chip" style={{ marginRight: 6, opacity: got ? 1 : 0.85 }} title={c.event}>
+                {got ? '✓ ' : '🔒 '}{c.name} <span className="muted">· {c.event?.replace(' in Special Events', '')}</span>
+              </span>
+            );
+          })}
+        </div>
         {past.length > 0 && (
           <div className="ev-past">
             Your results:{' '}
@@ -1036,6 +1061,77 @@ function SpecialEvents({ close }: { close: () => void }) {
       <div className="sl-chapter locked" style={{ marginTop: 10 }}>
         <div className="muted" style={{ fontSize: 12.5 }}>More special events are on the way.</div>
       </div>
+    </div>
+  );
+}
+
+const SLOT_ORDER: CosmeticSlot[] = ['outfit', 'board', 'pieces', 'view', 'font'];
+const SLOT_TITLE: Record<CosmeticSlot, string> = { outfit: "Gotham's outfits", board: 'Boards', pieces: 'Piece sets', view: 'Board view', font: 'Fonts' };
+
+/** The title screen's Items page: every skin and relic, what you own, and how to get the rest. */
+function ItemsPage({ close }: { close: () => void }) {
+  const [tab, setTab] = useState<'skins' | 'relics'>('skins');
+  const [w, setW] = useState(() => loadWardrobe());
+  const [newIds] = useState(() => loadWardrobe().fresh);
+  useEffect(() => () => markSeen(newIds), [newIds]);
+  const look = { ...DEFAULT_LOOK, ...w.equipped };
+  const owned = COSMETICS.filter((c) => owns(w, c)).length;
+  const journey = loadGame('auto');
+  const found = new Set(journey?.relics ?? []);
+  const equip = (c: Cosmetic) => {
+    equipCosmetic(c.slot, c.id);
+    sfx('good');
+    unlockTrophy('equip');
+    setW(loadWardrobe());
+  };
+  return (
+    <div className="modal panel items-page" style={{ width: 900 }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <h2 style={{ marginTop: 0 }}>Items</h2>
+      <div className="muted" style={{ marginBottom: 10 }}>
+        Skins are yours across every journey, Rated Match and special event. You own <b className="gold-text">{owned}</b> of {COSMETICS.length}. Your best rating so far: <b>{w.peak || loadProfile().peak}</b>.
+      </div>
+      <div className="tabs" style={{ marginBottom: 12 }}>
+        <button className={`btn small ${tab === 'skins' ? 'gold' : ''}`} onClick={() => setTab('skins')}>🎨 Skins</button>
+        <button className={`btn small ${tab === 'relics' ? 'gold' : ''}`} onClick={() => setTab('relics')}>💎 Relics ({RELICS.length})</button>
+      </div>
+      {tab === 'skins' &&
+        SLOT_ORDER.map((slot) => (
+          <div key={slot}>
+            <h3 className="sec">{SLOT_TITLE[slot]}</h3>
+            <div className="cos-grid">
+              {COSMETICS.filter((c) => c.slot === slot).map((c) => {
+                const mine = owns(w, c);
+                const on = look[slot] === c.id;
+                return (
+                  <button key={c.id} className={`cos-card ${on ? 'on' : ''} ${mine ? '' : 'locked'}`} disabled={!mine} onClick={() => mine && !on && equip(c)}>
+                    <div className="cos-swatch" style={{ background: `linear-gradient(135deg, ${c.swatch[0]} 50%, ${c.swatch[1]} 50%)` }}>{!mine && <span>🔒</span>}</div>
+                    <div className="cos-name">
+                      {c.name} {on && <span className="tag">equipped</span>} {newIds.includes(c.id) && <span className="tag new">NEW</span>}
+                    </div>
+                    <div className="cos-desc">{mine ? c.desc : howToGet(c)}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      {tab === 'relics' && (
+        <>
+          <div className="muted" style={{ fontSize: 12.5, marginBottom: 8 }}>
+            Relics belong to a journey: each new journey finds them again. {journey ? <>Your current journey holds <b className="gold-text">{found.size}</b>.</> : 'Start a journey to begin collecting.'}
+          </div>
+          <div className="relic-cat">
+            {RELICS.map((r) => (
+              <div key={r.id} className={`rc ${found.has(r.id) ? 'have' : ''}`} style={{ borderColor: found.has(r.id) ? r.color : undefined }}>
+                <b style={{ color: r.color }}>{r.name}</b> {found.has(r.id) && <span className="tag">in your journey</span>}
+                <div style={{ fontSize: 12 }}>{r.effectText}</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>{r.id === 'gotham_rook' ? "Gotham's own: every journey starts with it." : r.crown ? "Taken from a fallen legend's crown." : 'Found in chests, Trials of the Knight, from wandering legends, in the Colosseum or for returning Lost Pawns.'}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

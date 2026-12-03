@@ -24,6 +24,7 @@ export type Modal =
   | { kind: 'storylog' }
   | { kind: 'events' }
   | { kind: 'match' }
+  | { kind: 'items' }
   | { kind: 'profile' }
   | { kind: 'defeat' };
 

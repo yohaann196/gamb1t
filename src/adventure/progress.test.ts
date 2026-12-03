@@ -45,7 +45,7 @@ describe('progression', () => {
       if (c.slot === 'pieces') expect(PIECE_SKINS[c.id], c.id).toBeTruthy();
       if (c.slot === 'outfit') expect(OUTFITS[c.id], c.id).toBeTruthy();
       if (c.slot === 'font') expect(FONT_SKINS[c.id], c.id).toBeTruthy();
-      expect(c.arena || c.rating !== undefined, c.id).toBe(true);
+      expect(c.arena || !!c.event || c.rating !== undefined, c.id).toBe(true);
       expect(isUnlocked(c, 3000, COSMETICS.map((x) => x.id))).toBe(true);
     }
     // every Colosseum reward is an arena item

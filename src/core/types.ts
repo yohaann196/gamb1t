@@ -59,6 +59,8 @@ export interface BattleInfo {
   terrain: BattleTerrain;
   /** which colour the player controls */
   playerColor: Side;
+  /** start from this position instead of the initial one (special-event moments) */
+  startFen?: string;
   opponentRating: number;
   /** special events: who you play as (defaults to Levy) */
   playerName?: string;

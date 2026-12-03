@@ -818,7 +818,7 @@ export function battleEndCutscene(hero: Actor, foe: Actor, result: 'win' | 'loss
   const rng = rngOf();
   const mate = /checkmate/i.test(reason);
   if (result === 'win') {
-    const loseLine = foe.lines?.lose?.length ? rng.pick(foe.lines.lose) : rng.pick(['...I yield.', 'How could I lose?', 'Go, then. The road is yours.']);
+    const loseLine = foe.lines?.lose?.length ? rng.pick(foe.lines.lose) : rng.pick(['...I yield.', 'How could I lose?', 'Good game. I hate saying that.', 'I saw it one move too late.']);
     return {
       id: 'battle-win',
       accent: '#ffd166',
@@ -830,7 +830,7 @@ export function battleEndCutscene(hero: Actor, foe: Actor, result: 'win' | 'loss
     };
   }
   if (result === 'loss') {
-    const winLine = foe.lines?.win?.length ? rng.pick(foe.lines.win) : rng.pick(['Leave this road.', 'Better luck next time, challenger.']);
+    const winLine = foe.lines?.win?.length ? rng.pick(foe.lines.win) : rng.pick(['Better luck next time, challenger.', 'Come back when you can calculate.']);
     return {
       id: 'battle-loss',
       accent: '#c1121f',
@@ -1874,35 +1874,52 @@ export function chapter2TeaserCutscene(hero: Actor): CutsceneScript {
 
 // ================================================================== special events
 
-/** World Championship 2026: Gotham sets the scene from the commentary booth. */
-export function eventIntroCutscene(hero: Actor, ev: { title: string; subtitle: string; when: string; where: string; facts: string[] }, me: Actor, opp: Actor, oppLine: string, level: string): CutsceneScript {
+type EvSide = Actor & { story: [string, string, string]; winLine: string; lossLine: string; line: string; role: string };
+
+/** World Championship 2026: each seat has its own road to Geneva, its own rival, and its own ending. */
+export function eventIntroCutscene(hero: Actor, ev: { title: string; subtitle: string; when: string; where: string; facts: string[] }, me: EvSide, opp: EvSide, level: string): CutsceneScript {
+  const first = me.name.split(' ')[0];
+  const champ = me.role.startsWith('Defending');
   return {
     id: 'event-intro',
-    accent: '#ffd166',
+    accent: me.color,
     shots: [
       { type: 'title', text: 'SPECIAL EVENT', sub: ev.title.toUpperCase(), color: '#ffd166', bg: 'void', duration: 2.6, transition: 'iris' },
-      { type: 'scene', bg: 'throne', title: ev.where.toUpperCase(), caption: `${ev.when} · ${ev.facts.join(' · ')}`, piece: 'k', pieceColor: 'w', duration: 4.4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
-      say(hero, 'smile', `Ladies and gentlemen, welcome to ${ev.where.split(',').slice(-2).join(',').trim()}. ${ev.subtitle}. The World Championship. I have my coffee, I have my chat, and I have absolutely no idea what is about to happen.`, { bg: 'gold', duration: 4.6, particles: 'sparkles', chat: chatBurst('win', 6) }),
-      { type: 'lineup', actors: [a2(me, 'determined'), a2(opp, 'smirk')], title: ev.subtitle.toUpperCase(), caption: `You are ${me.name}. Your opponent plays at ${level} strength.`, duration: 3.6, transition: 'flash' },
-      say(opp, 'smirk', oppLine, { bg: 'aura', aura: opp.color, duration: 3.4, particles: 'motes', tint: opp.color }),
-      say(hero, 'shout', 'The clocks are running. No techniques, no relics, no aliens. Just chess. LET\'S GO!', { bg: 'speed', move: 'push', shake: 8, duration: 2.6, chat: chatBurst('alien_gambit', 6) }),
+      { type: 'flashback', text: me.story[0], piece: 'p', duration: 3.8, transition: 'ink' },
+      { type: 'flashback', text: me.story[1], piece: 'n', duration: 3.8, transition: 'ink' },
+      { type: 'flashback', text: me.story[2], piece: 'k', duration: 3.8, transition: 'ink', particles: 'sparkles' },
+      { type: 'scene', bg: 'throne', title: ev.where.toUpperCase(), caption: `${ev.when} · ${ev.facts.join(' · ')}`, piece: 'k', pieceColor: 'w', duration: 4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
+      say(hero, 'smile', champ
+        ? `Welcome to Geneva. ${first} walks in as champion, and every single person in this hall wants to see if he can hold it. Pressure? This is ALL pressure.`
+        : `Welcome to Geneva. ${first} has beaten everyone on the way here. One more man to go, and he happens to be the world champion. No big deal.`,
+        { bg: 'gold', duration: 4.6, particles: 'sparkles', chat: chatBurst('win', 6) }),
+      { type: 'lineup', actors: [a2(me, 'determined'), a2(opp, 'smirk')], title: ev.subtitle.toUpperCase(), caption: `You are ${me.name}. ${opp.name.split(' ')[0]} plays at ${level} strength.`, duration: 3.6, transition: 'flash' },
+      say(opp, 'smirk', opp.line, { bg: 'aura', aura: opp.color, duration: 3.4, particles: 'motes', tint: opp.color }),
+      say(me, 'determined', me.line, { bg: 'aura', aura: me.color, duration: 3.4, particles: 'motes', tint: me.color }),
+      say(hero, 'shout', 'Stakes: a Geneva board for showing up, the winner\'s outfit for Gotham if you take it, and a Championship piece set at Master strength or above. Clocks are running. LET\'S GO!', { bg: 'speed', move: 'push', shake: 8, duration: 3.6, chat: chatBurst('alien_gambit', 6) }),
     ],
   };
 }
 
-export function eventOutroCutscene(hero: Actor, me: Actor, result: 'win' | 'loss' | 'draw'): CutsceneScript {
-  const line =
-    result === 'win'
-      ? `${me.name.split(' ')[0]} WINS! Ladies and gentlemen, that is how you play a World Championship game. Chat, clip it. Clip ALL of it.`
-      : result === 'draw'
-        ? 'A draw. Half a point each, and my heart rate is somewhere around 190. That was a FIGHT.'
-        : `And that is resignation. ${me.name.split(' ')[0]} will have to regroup. It happens to the best of them. It happens to me every single day.`;
-  return {
-    id: 'event-outro',
-    accent: '#ffd166',
-    shots: [
-      { type: 'title', text: result === 'win' ? 'VICTORY' : result === 'draw' ? 'DRAW' : 'DEFEAT', sub: 'WORLD CHAMPIONSHIP 2026', color: result === 'win' ? '#ffd166' : result === 'draw' ? '#9ad1ff' : '#ff5d73', bg: result === 'win' ? 'gold' : 'void', duration: 2.4, particles: result === 'win' ? 'sparkles' : 'ash', transition: 'flash' },
-      say(hero, result === 'loss' ? 'sad' : 'smile', line, { bg: result === 'win' ? 'gold' : 'tone', duration: 4.2, chat: chatBurst(result === 'win' ? 'win' : 'death', 6) }),
-    ],
-  };
+/** The result belongs to the player's seat: the trophy goes to whoever won, and the loser takes the walk. */
+export function eventOutroCutscene(hero: Actor, me: EvSide, opp: EvSide, result: 'win' | 'loss' | 'draw'): CutsceneScript {
+  const winner = result === 'loss' ? opp : me;
+  const loser = result === 'loss' ? me : opp;
+  const shots: Shot[] = [
+    { type: 'title', text: result === 'win' ? 'WORLD CHAMPION' : result === 'draw' ? 'DRAW' : 'DEFEAT', sub: result === 'draw' ? 'THE MATCH GOES ON' : `${winner.name.toUpperCase()} TAKES THE TITLE`, color: result === 'win' ? '#ffd166' : result === 'draw' ? '#9ad1ff' : '#ff5d73', bg: result === 'win' ? 'gold' : 'void', duration: 2.6, particles: result === 'win' ? 'sparkles' : 'ash', transition: 'flash' },
+  ];
+  if (result === 'draw') {
+    shots.push(
+      say(me, 'determined', 'A draw. Fine. I will come back and finish this.', { bg: 'aura', aura: me.color, duration: 3.4 }),
+      say(hero, 'smile', 'Half a point each and my heart rate is somewhere around 190. Run it back!', { bg: 'tone', duration: 3.6, chat: chatBurst('win', 6) }),
+    );
+  } else {
+    shots.push(
+      { type: 'scene', bg: 'gold', title: 'THE TROPHY', caption: `${winner.name} lifts it over his head in Geneva.`, piece: 'k', pieceColor: 'w', duration: 3.6, particles: 'sparkles', tint: winner.color, transition: 'iris' },
+      say(winner, 'smile', winner.winLine, { bg: 'aura', aura: winner.color, duration: 3.6, particles: 'sparkles', tint: winner.color }),
+      say(loser, 'sad', loser.lossLine, { bg: 'tone', duration: 3.4, particles: 'ash' }),
+      say(hero, 'smile', result === 'win' ? `${me.name.split(' ')[0]} is the champion of the world! Chat, clip it. Clip ALL of it.` : `${winner.name.split(' ')[0]} takes it. Brutal. ${me.name.split(' ')[0]} will have to regroup, and so will you. Try again.`, { bg: result === 'win' ? 'gold' : 'tone', duration: 3.8, chat: chatBurst(result === 'win' ? 'win' : 'death', 6) }),
+    );
+  }
+  return { id: 'event-outro', accent: winner.color, shots };
 }

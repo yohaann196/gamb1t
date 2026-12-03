@@ -125,7 +125,7 @@ export const GUARDS: Record<string, [Guard, Guard]> = {
       spec: sp('#f1d6c2', '#6b5b4b', '#1b4332', '#95d5b2', { fem: true, hairStyle: 'ponytail' }),
       intro: "Nobody leaves the marsh. They don't lose, exactly. They just... stop moving.",
       reply: "Then I'll keep moving.",
-      defeat: 'The road... is open. He will not be pleased.',
+      defeat: 'The gate... is open. He will not be pleased.',
       win: 'Still. Like the others.',
     },
   ],
@@ -215,7 +215,7 @@ export const GLADIATORS: Gladiator[] = [
     win: 'Was that it? Already?',
   },
   {
-    id: 'ding', name: 'Ding Lirun', title: 'The Patient Dragon', offset: 80, reward: { gold: 160, unlock: 'view-2d' },
+    id: 'ding', name: 'Ding Lirun', title: 'The Patient Dragon', offset: 80, reward: { gold: 160, unlock: 'board-dragon' },
     spec: sp('#f0d0b0', '#121212', '#7d1128', '#f6bd60', { eyeShape: 'tired' }),
     intro: 'I was champion once. They said I was finished. They were wrong. You will be wrong too.',
     defeat: 'You played well. I am... happy for you. Truly.',

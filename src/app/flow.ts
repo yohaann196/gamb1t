@@ -18,7 +18,8 @@ onTrophy((t, n) => {
   ui().toast(`🏆 Trophy ${n}/100: ${t.name}`, 'relic');
   sfx('relic');
 });
-import { COSMETIC_BY_ID, FONT_SKINS, unlockedBetween } from '../data/cosmetics';
+import { COSMETIC_BY_ID, FONT_SKINS } from '../data/cosmetics';
+import { grantProgress, wardrobeLook } from '../data/wardrobe';
 import { chatBurst, type ChatEvent } from '../data/chat';
 import { DungeonStage } from '../render/dungeonStage';
 import { REALM_TWIST, TRIAL_TWISTS, type TrialTwist } from '../adventure/trials';
@@ -229,7 +230,9 @@ export function chatReact(ev: ChatEvent, n?: number) {
 /** Celebrate crossing a rating milestone, and hand out any cosmetics it unlocks. */
 async function checkMilestone(before: number, peakBefore = before) {
   const s = A();
-  const fresh = unlockedBetween(peakBefore, s.peakRating ?? s.rating);
+  void peakBefore;
+  // the wardrobe is career-wide: only announce what is new to it, not to this journey
+  const fresh = grantProgress(Math.max(s.peakRating ?? s.rating, loadProfile().peak), s.rewards);
   if (fresh.length) {
     await playCutscene(unlockCutscene(heroActor(), fresh));
     ui().toast(`Unlocked: ${fresh.map((c) => c.name).join(', ')} · equip it in your Collection`, 'relic');
@@ -270,6 +273,7 @@ export async function startNewGame(opt: { rating: number; difficulty: string; sk
   await preloadCharacters();
   getWorld();
   const s = newAdventure(opt);
+  s.cosmetics = wardrobeLook(s.cosmetics);
   ui().set({ adv: s, busy: null });
   loadPuzzles();
   enterWorld(true);
@@ -413,6 +417,8 @@ async function trainingTick() {
 export function continueGame(slot = 'auto'): boolean {
   const s = loadGame(slot);
   if (!s) return false;
+  grantProgress(s.peakRating ?? s.rating, s.rewards);
+  s.cosmetics = wardrobeLook(s.cosmetics);
   ui().set({ adv: s });
   loadPuzzles();
   enterWorld(true);
@@ -519,6 +525,7 @@ export async function startSpecialEvent(eventId: string, sideId: string, levelId
   const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: 2026 });
   temp.relics = [];
   temp.training = -1;
+  temp.cosmetics = wardrobeLook(temp.cosmetics);
   ui().set({ adv: temp, modal: null, modalStack: [] });
   const info = baseInfo('duel', 'plains', `event-${ev.id}`, level.rating, opp.name, null);
   info.playerColor = 'w';
@@ -528,17 +535,22 @@ export async function startSpecialEvent(eventId: string, sideId: string, levelId
   info.opponentPortrait = opp.spec;
   info.opponentColor = opp.color;
   setFormat(info, 'championship');
-  const meA: Actor = { name: me.name, portrait: me.spec, color: me.color };
-  const oppA: Actor = { name: opp.name, portrait: opp.spec, color: opp.color };
+  const meA = { ...me, portrait: me.spec };
+  const oppA = { ...opp, portrait: opp.spec };
   const done = (result: 'win' | 'loss' | 'draw') => async () => {
     recordEvent({ id: ev.id, side: me.id, level: level.id, result, rating: loadProfile().rating });
-    await playCutscene(eventOutroCutscene(heroActor(), meA, result));
+    await playCutscene(eventOutroCutscene(heroActor(), meA, oppA, result));
+    const prizes = ['board-geneva'];
+    if (result === 'win') prizes.push(me.reward);
+    if (result === 'win' && level.rating >= 2200) prizes.push('pieces-geneva');
+    const fresh = grantProgress(loadProfile().peak, prizes);
+    if (fresh.length) await playCutscene(unlockCutscene(heroActor(), fresh));
     ui().toast(`Special event recorded on your profile: ${result.toUpperCase()} as ${me.name}.`, result === 'win' ? 'good' : 'info');
   };
   fight(info, {
     event: true,
     noTechniques: true,
-    intro: eventIntroCutscene(heroActor(), ev, meA, oppA, opp.line, `${level.name} (${level.rating})`),
+    intro: eventIntroCutscene(heroActor(), ev, meA, oppA, `${level.name} (${level.rating})`),
     onWin: done('win'),
     onLoss: done('loss'),
     onDraw: done('draw'),
@@ -551,6 +563,7 @@ export async function startRatedMatch(control: FormatId, color: 'w' | 'b', opp: 
   const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: Date.now() % 100000 });
   temp.relics = [];
   temp.training = -1;
+  temp.cosmetics = wardrobeLook(temp.cosmetics);
   ui().set({ adv: temp, modal: null, modalStack: [] });
   const info = baseInfo('duel', 'plains', 'match', opp.rating, opp.name, null);
   info.playerColor = color;
@@ -571,6 +584,9 @@ let eventMode = false;
 export function save() {
   if (eventMode) return;
   const s = A();
+  // everything this journey has earned joins the career wardrobe
+  const fresh = grantProgress(s.peakRating ?? s.rating, s.rewards);
+  if (fresh.length) ui().toast(`New in your wardrobe: ${fresh.map((c) => c.name).join(', ')}`, 'relic');
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
   checkTrophies(s);
 }
@@ -1104,7 +1120,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     playMusic(r.result === 'win' ? 'victory' : 'none');
     await new Promise((res) => setTimeout(res, 900));
     const foe = foeActor(info);
-    if (!opts.boss) await playCutscene(battleEndCutscene(heroActor(), foe, r.result, r.reason));
+    if (!opts.boss && !opts.event) await playCutscene(battleEndCutscene(heroActor(), foe, r.result, r.reason));
     // casualties
     const lostMine = session.lost[session.player];
     const lines: string[] = [];
@@ -1117,6 +1133,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       const cat: GameCategory = opts.match ? 'match' : opts.event ? 'event' : opts.alien ? 'witty' : info.kind === 'boss' || info.kind === 'final' ? 'boss' : info.kind === 'duel' ? 'duel' : info.ref.startsWith('guard') || info.format === 'blitz' ? 'guard' : 'elite';
       const cd = recordGame(info.ratedAs ?? info.opponentRating, r.result, cat, info.kind === 'boss' || info.kind === 'final' || (opts.event && !opts.match) ? 32 : 20);
       recordGrades(Object.values(session.quality));
+      const won = grantProgress(loadProfile().peak);
+      if (won.length) lines.push(`Unlocked: ${won.map((c) => c.name).join(', ')} (equip it under Items)`);
       lines.push(`Career rating ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
       const gr = Object.values(session.quality);
       const br = gr.filter((g) => g === 'brilliant').length;

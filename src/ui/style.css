@@ -2089,3 +2089,14 @@ body.cosmetic-font .phase-banner {
   .rm-v { font-size: 26px; }
   .events .btn.big { padding-left: 16px; padding-right: 16px; }
 }
+
+/* ---------------------------------------------------------------- items page */
+.items-page .cos-card.locked { opacity: 0.62; }
+.tag.new { background: #ff4d6d; color: #fff; }
+.relic-cat { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.relic-cat .rc { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 8px 10px; background: rgba(0, 0, 0, 0.18); opacity: 0.8; }
+.relic-cat .rc.have { opacity: 1; background: rgba(255, 209, 102, 0.06); }
+
+/* twelve title items */
+.title-menu { top: 38vh; gap: 0; }
+.tm-item { padding-top: 1px; padding-bottom: 1px; font-size: clamp(15px, 1.45vw, 19px); }

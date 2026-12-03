@@ -160,7 +160,7 @@ export function ratingTitle(r: number) {
 
 // ---------------------------------------------------------------- backup (there is no server: progress lives in this browser)
 
-const BACKUP_KEYS = ['gamb1t-profile', 'gamb1t-trophies', 'gamb1t-endings'];
+const BACKUP_KEYS = ['gamb1t-profile', 'gamb1t-trophies', 'gamb1t-endings', 'gamb1t-wardrobe', 'gamb1t-events'];
 
 /** Everything career-wide (profile, trophies, endings) as one portable code. */
 export function exportBackup(): string {

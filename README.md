@@ -50,6 +50,50 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 - **100 trophies**, including easter eggs on the title screen. Collect all 100 to unlock a 10-minute finale.
 - **Real soundtrack:** 25 tracks by Kevin MacLeod, with a theme for every realm.
 
+## Items and skins
+
+Every board, piece set, font and outfit for Gotham is listed under **Items** on the title screen, with what it takes to unlock each one. Career skins unlock from your peak rating (the first arrives at 1050) and stay unlocked across every run. Arena and special-event skins come from the Gladiator arena and the Geneva match. Relics are listed there too, with where to find them.
+
+## Special event: Geneva 2026
+
+Take either seat in the Gukesh vs Sindaroff title match. Each side has its own flashback story, rival lines and trophy ending. Playing earns the Geneva Hall board, winning earns that side's outfit for Gotham, and winning at Master strength or above earns the Championship piece set.
+
+## Roadmap / TODO
+
+**Chapter 2: The Rifting Age**
+- Rifts tear open across the realms after Mugnus falls; each rift is a different era of chess history.
+- Mittens as a recurring antagonist; Stockfish appears as a character, not just an engine.
+- Industrial-age realm: factories, rail lines, clockwork opponents with fixed openings.
+- New companion abilities, new boss time controls, a second Witty arc.
+
+**Chapter 3: The Romantic Era**
+- Gambit-only kingdom where declining a sacrifice costs Energy.
+- Boss duels framed as famous 1800s games; "replay the immortal game" challenge.
+- Dueling clubs and a café-chess hub town.
+
+**Chapter 4: The Hypermodern Frontier**
+- Control the centre from afar: fianchetto towers, knight outposts as map mechanics.
+- Fog-of-war chess variant battles and a blindfold boss.
+- Opening repertoire builder that feeds into battles.
+
+**Chapter 5: The Engine War**
+- Humans vs machines storyline; Stockfish and rival engines as factions.
+- Centaur battles (you + engine hints with a budget), the final 10-phase boss.
+- True ending tying Chapters 1 to 5 together.
+
+**More special events**
+- Candidates Tournament (8-player round robin, pick any seat).
+- Olympiad team event with board order and team rewards.
+- Speed Chess Championship (bullet/blitz brackets with Gotham commentary).
+- Historical title matches (1972, 1985, 1995) as playable re-enactments.
+- Weekly puzzle rush event with a leaderboard once there is a backend.
+
+**Other**
+- Online profiles and leaderboards (needs a backend; today everything is saved in your browser).
+- Multi-game Geneva match (14 games plus tiebreaks) with saved progress.
+- Mobile controls polish, controller support, more piece and board skins.
+- Localisation.
+
 ## Controls
 
 | World | |

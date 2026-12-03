@@ -128,3 +128,14 @@ describe('move grades', () => {
     expect(classifyMove(2900, 1400)).toBe('best');
   });
 });
+
+describe("the Oracle's reasons", () => {
+  it('names mates, only-moves and the evaluation', async () => {
+    const { oracleNote } = await import('./battleSession');
+    const L = (move: string, cp: number | null, mate: number | null = null) => ({ move, pv: [move], cp, mate, depth: 18 });
+    expect(oracleNote(L('d1d8', null, 1), [])).toBe('Checkmate!');
+    expect(oracleNote(L('d1d8', null, 3), [])).toBe('Forces checkmate in 3');
+    expect(oracleNote(L('a', 320), [L('a', 320), L('b', 20)])).toBe('The only good move. You stand winning (+3.2)');
+    expect(oracleNote(L('a', 10), [L('a', 10), L('b', 0)])).toBe('Keeps the balance');
+  });
+});

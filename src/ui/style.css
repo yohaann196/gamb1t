@@ -2063,3 +2063,5 @@ body.cosmetic-font .phase-banner {
   100% { opacity: 0; transform: translate(-50%, -10px); }
 }
 @media (prefers-reduced-motion: reduce) { .mq-pop { animation-duration: 0.01s; animation: none; } }
+
+.ob-note { font-size: 13px; font-weight: 700; color: #9ff0c0; margin: 2px 0 4px; }

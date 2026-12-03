@@ -2,7 +2,7 @@ import { Chess, type Move, type Square } from 'chess.js';
 import type { BattleInfo, BossPhase, PhaseEffect, PieceType } from '../core/types';
 import { buildBattle, type BattleSetup } from './setup';
 import { chooseMove, type Persona } from './ai';
-import { engine, scoreOf } from './engine';
+import { engine, scoreOf, type EngineLine } from './engine';
 import { detectMoments, type MomentId } from './detectors';
 import { detectSecrets, type SecretId } from './secrets';
 import { attacksFrom, hangingPieces, isEndgame, materialOf, nullMoveFen, visibleSquares } from './util';
@@ -55,6 +55,18 @@ export type TargetMode = { tech: 'phantom'; first: string | null } | { tech: 'fr
 
 const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
+/** One line on why the Oracle's move is best (the engine line is from the player's point of view). */
+export function oracleNote(best: EngineLine, all: EngineLine[], m?: Move): string {
+  if (best.mate !== null && best.mate > 0) return best.mate === 1 ? 'Checkmate!' : `Forces checkmate in ${best.mate}`;
+  if (best.mate !== null) return 'The only way to hold on';
+  const pawns = (best.cp ?? 0) / 100;
+  const second = all.find((l) => l.move !== best.move);
+  const only = second && scoreOf(best) - scoreOf(second) >= 150;
+  const tag = only ? 'The only good move. ' : m?.captured ? 'Take it. ' : m?.san.includes('+') ? 'Check! ' : '';
+  const eval_ = Math.abs(pawns) < 0.3 ? 'keeps the balance' : pawns > 0 ? `you stand ${pawns >= 3 ? 'winning' : 'better'} (+${pawns.toFixed(1)})` : `limits the damage (${pawns.toFixed(1)})`;
+  return tag + eval_[0].toUpperCase() + eval_.slice(1);
+}
+
 export type MoveQuality = 'brilliant' | 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 
 /**
@@ -96,7 +108,7 @@ export class BattleSession {
   evalMate: number | null = null;
   moments: MomentEvent[] = [];
   aids: SessionAids;
-  hintArrow: { from: string; to: string; san?: string; promotion?: string } | null = null;
+  hintArrow: { from: string; to: string; san?: string; promotion?: string; note?: string } | null = null;
   /** times the Oracle has been used this battle */
   oracleUses = 0;
   threatArrow: { from: string; to: string } | null = null;
@@ -1033,7 +1045,7 @@ export class BattleSession {
       const to = ok.move.slice(2, 4);
       const promotion = ok.move[4];
       const m = this.chess.moves({ square: from as Square, verbose: true }).find((x) => x.to === to && (!promotion || x.promotion === promotion));
-      this.hintArrow = { from, to, san: m?.san, promotion };
+      this.hintArrow = { from, to, san: m?.san, promotion, note: oracleNote(ok, lines, m) };
       this.oracleUses++;
     }
     this.emit();

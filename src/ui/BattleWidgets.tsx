@@ -210,6 +210,7 @@ export function OracleBanner({ session, adv }: { session: BattleSession; adv: Ad
         <div>
           <div className="ob-k">THE ORACLE SEES THE BEST MOVE</div>
           <div className="ob-move">{h.san ?? `${h.from} → ${h.to}`}</div>
+          {h.note && <div className="ob-note">{h.note}</div>}
           <div className="ob-how">
             Your piece on <b>{h.from}</b> is glowing. Click the lit square <b>{h.to}</b>, or press <span className="hint-key">Enter</span>
           </div>

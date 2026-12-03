@@ -1121,7 +1121,10 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
       const gr = Object.values(session.quality);
       const br = gr.filter((g) => g === 'brilliant').length;
       const bl = gr.filter((g) => g === 'blunder').length;
-      if (gr.length >= 6) lines.push(`Your moves: ${gr.filter((g) => g === 'best' || g === 'brilliant').length} best${br ? ` · ${br} brilliant!!` : ''}${bl ? ` · ${bl} blunder${bl > 1 ? 's' : ''}` : ''}`);
+      if (gr.length >= 6) {
+        const acc = Math.round((gr.filter((g) => g === 'best' || g === 'brilliant' || g === 'good').length / gr.length) * 100);
+        lines.push(`Accuracy ${acc}%${br ? ` · ${br} brilliant!!` : ''}${bl ? ` · ${bl} blunder${bl > 1 ? 's' : ''}` : ''}`);
+      }
     }
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];

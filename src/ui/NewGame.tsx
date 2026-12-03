@@ -6,11 +6,15 @@ import { startNewGame } from '../app/flow';
 import { sfx } from '../audio/audio';
 import { REGIONS } from '../adventure/world';
 import { LEGEND_BY_ID } from '../data/legends';
+import { loadProfile } from '../data/profile';
 
 export function NewGame() {
   const set = useUI((s) => s.set);
   const [diff, setDiff] = useState<string>('knight');
-  const [rating, setRating] = useState<number>(1000);
+  const profile = loadProfile();
+  const placed = profile.record.w + profile.record.l + profile.record.d > 0;
+  // start where your career is; a brand-new profile is placed at whatever you pick here
+  const [rating, setRating] = useState<number>(() => Math.min(2800, Math.max(400, Math.round(profile.rating / 50) * 50)));
   const [skip, setSkip] = useState(false);
   const pickDiff = (id: string) => {
     setDiff(id);
@@ -61,7 +65,12 @@ export function NewGame() {
             <input type="range" min={400} max={2800} step={50} value={rating} onChange={(e) => setRating(+e.target.value)} style={{ flex: 1, accentColor: '#ffd166' }} />
             <div className="title-font" style={{ fontSize: 24, width: 70, textAlign: 'right' }}>{rating}</div>
           </div>
-          <div className="muted" style={{ fontSize: 11.5 }}>Your rating sets how strong the legends, warriors and puzzles are. It rises and falls as you fight.</div>
+          <div className="muted" style={{ fontSize: 11.5 }}>
+            This sets how strong the legends, warriors and puzzles are on this journey.{' '}
+            {placed
+              ? <>Your career rating is <b>{profile.rating}</b>; every rated game moves it, on any journey.</>
+              : <>You have not played a rated game yet, so your career rating will start at <b>{rating}</b>.</>}
+          </div>
           <label className="ng-skip">
             <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} /> Skip the training ground (for returning players)
           </label>

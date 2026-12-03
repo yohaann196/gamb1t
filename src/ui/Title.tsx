@@ -132,16 +132,19 @@ export function Title() {
     };
   }, [awake]);
 
+  // the few things you came here to do; everything else lives in the small bar underneath
   const items: { id: string; label: string; sub?: string; act: () => void }[] = [
-    ...(auto ? [{ id: 'continue', label: 'Continue', sub: `Chapter 1 · ${story.pct}% · ${auto.region || 'The Realm'} · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
-    { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
+    ...(auto ? [{ id: 'continue', label: 'Continue', sub: `${story.pct}% · ${auto.region || 'The Realm'} · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
+    { id: 'new', label: 'New Journey', sub: 'Chapter 1 · Dethrone the Seven', act: () => set({ screen: 'newgame' }) },
+    { id: 'match', label: 'Rated Match', sub: `One quick game near your level · career ${profile.rating}`, act: () => openModal({ kind: 'match' }) },
+    { id: 'events', label: 'Special Events', sub: 'Geneva 2026 · Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
-    { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },
-    { id: 'match', label: 'Rated Match', sub: `Climb your rating: ${profile.rating} · quick game near your level`, act: () => openModal({ kind: 'match' }) },
-    { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
-    { id: 'profile', label: 'Profile', sub: `Career rating ${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
-    { id: 'items', label: 'Items', sub: wardrobe.fresh.length ? `${wardrobe.fresh.length} new · skins and relics` : `${ownedSkins}/${COSMETICS.length} skins owned · relics`, act: () => openModal({ kind: 'items' }) },
-    { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },
+  ];
+  const extras: { id: string; label: string; badge?: string; act: () => void }[] = [
+    { id: 'profile', label: 'Profile', badge: `${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
+    { id: 'items', label: 'Items', badge: wardrobe.fresh.length ? `${wardrobe.fresh.length} new` : `${ownedSkins}/${COSMETICS.length}`, act: () => openModal({ kind: 'items' }) },
+    { id: 'trophies', label: 'Trophies', badge: `${trophies}/100`, act: () => openModal({ kind: 'trophies' }) },
+    { id: 'story', label: 'Story', act: () => openModal({ kind: 'storylog' }) },
     { id: 'codex', label: 'Codex', act: () => openModal({ kind: 'codex' }) },
     { id: 'settings', label: 'Settings', act: () => openModal({ kind: 'settings' }) },
   ];
@@ -192,13 +195,20 @@ export function Title() {
             >
               <span className="tm-mark">◆</span>
               <span className="tm-label">{it.label}</span>
-              {it.sub && <span className="tm-sub">{it.sub}</span>}
+              {it.sub && i === sel && <span className="tm-sub">{it.sub}</span>}
             </button>
           ))}
+          <div className="tm-extras">
+            {extras.map((x) => (
+              <button key={x.id} className="tx-item" onMouseEnter={() => sfx('hover')} onClick={() => go(x.act)}>
+                {x.label}
+                {x.badge && <span className={`tx-badge ${x.badge.endsWith('new') ? 'new' : ''}`}>{x.badge}</span>}
+              </button>
+            ))}
+          </div>
         </nav>
       )}
       <div className="title-banner">
-        <div className="tb-tag">NEW · v1-beta</div>
         <a
           className="tb-trailer"
           href={TRAILER_URL}
@@ -211,14 +221,9 @@ export function Title() {
           }}
         >
           <span className="tb-play">▶</span>
-          <span>
-            <b>Watch the v1-beta trailer</b>
-            <span className="tb-sub">Seven thrones, one alien, a planet of checkers.</span>
-          </span>
+          <b>Watch the trailer</b>
         </a>
-        <div className="tb-arc">
-          <b>Chapter 1</b> is everything in the game today. <b className="gold-text">Chapter 2 is coming soon.</b>
-        </div>
+        <div className="tb-arc">Chapter 2 coming soon</div>
       </div>
       {trailer && (
         <div className="trailer-modal" onClick={() => setTrailer(false)}>
@@ -253,7 +258,7 @@ export function Title() {
           </ul>
         </details>
         <a className="gh-link" href={REPO_URL} target="_blank" rel="noreferrer" onClick={() => unlockTrophy('title-github')}>
-          🐙 GAMB1T is open source. <b>Contribute on GitHub</b>: code, art, music and bug reports are all welcome.
+          Open source on GitHub
         </a>
       </div>
     </div>

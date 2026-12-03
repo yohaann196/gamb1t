@@ -27,7 +27,7 @@ import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
-import { loadProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
+import { loadProfile, placeProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
 import { EVENT_BY_ID, EVENT_LEVELS, GENEVA_ROUNDS, loadMatch, newMatch, saveMatch, scoreGame, type GameResult } from '../adventure/events';
 import { MATCH_CONTROLS, type MatchOpponent } from '../adventure/match';
 import { deleteSave, loadGame, saveGame } from '../core/save';
@@ -268,6 +268,7 @@ function applyFont(id?: string) {
 // ---------------------------------------------------------------- lifecycle
 
 export async function startNewGame(opt: { rating: number; difficulty: string; skipTraining?: boolean }) {
+  placeProfile(opt.rating);
   ui().set({ busy: 'Forging the realm...' });
   await new Promise((r) => setTimeout(r, 40));
   await preloadCharacters();

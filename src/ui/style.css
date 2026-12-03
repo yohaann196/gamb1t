@@ -2100,3 +2100,23 @@ body.cosmetic-font .phase-banner {
 /* twelve title items */
 .title-menu { top: 38vh; gap: 0; }
 .tm-item { padding-top: 1px; padding-bottom: 1px; font-size: clamp(15px, 1.45vw, 19px); }
+
+/* ---- calmer title screen: five main choices, a small bar for the rest, quiet corners ---- */
+.title-screen .title-menu { top: 44vh; gap: 4px; }
+.title-screen .tm-item { padding-top: 5px; padding-bottom: 5px; }
+.tm-sub { animation: tmSub 0.25s ease-out; }
+@keyframes tmSub { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.tm-extras { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 16px 0 0 30px; max-width: 420px; padding-top: 12px; border-top: 1px solid rgba(255, 209, 102, 0.22); }
+.tx-item { background: none; border: none; padding: 2px 0; cursor: pointer; font: 700 12.5px Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #c9c3d8; display: inline-flex; align-items: center; gap: 6px; transition: color 0.15s; }
+.tx-item:hover { color: #ffd166; }
+.tx-badge { font: 700 10.5px Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; color: #8f88a3; }
+.tx-badge.new { color: #0b0714; background: #ffd166; padding: 0 6px; border-radius: 8px; }
+.title-screen .title-banner { width: auto; padding: 8px 10px; display: flex; align-items: center; gap: 12px; background: rgba(12, 8, 22, 0.55); border-color: rgba(255, 209, 102, 0.25); }
+.title-screen .tb-trailer { margin: 0; padding: 4px 12px 4px 4px; gap: 8px; border-radius: 30px; }
+.title-screen .tb-play { width: 28px; height: 28px; font-size: 12px; }
+.title-screen .tb-trailer b { font-size: 13px; }
+.title-screen .tb-arc { font: 700 11px Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #ffd166; opacity: 0.85; }
+.title-screen .title-foot { flex-direction: row; align-items: flex-end; gap: 8px; opacity: 0.75; }
+.title-screen .title-foot:hover { opacity: 1; }
+.title-screen .changelog, .title-screen .gh-link { padding: 4px 9px; font-size: 11px; background: rgba(12, 8, 22, 0.5); }
+@media (max-width: 900px) { .tm-extras { margin-left: 0; } .title-screen .title-banner { bottom: 56px; } }

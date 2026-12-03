@@ -74,8 +74,8 @@ export const LEGENDS: Legend[] = [
     bookBlack: ['e4 e5', 'd4 Nf6 c4 e6', 'e4 c5 Nf3 Nc6'],
     bio: 'Born where the fjords freeze over, Mugnus was crowned before his twenty-third winter. He does not need an advantage. He needs a position, a cup of something warm, and eight more hours.',
     lines: {
-      greet: ["Let's play. I have all night. You don't.", "You look nervous, commentator. You should be."],
-      taunt: ["Explain THIS move to your viewers.", "Equal? For you, maybe. Not for me.", "I will squeeze this position until you cry on stream."],
+      greet: ["Every move you are about to make, I have already seen.", "You look nervous, commentator. You should be."],
+      taunt: ["Explain THIS move to your viewers.", "Equal? For you, maybe. Not for me.", "I will squeeze this position until you cry on stream.", "Your chat is very quiet now.", "That is a thumbnail blunder.", "I do not even need to calculate this.", "Resign. Save us both the time."],
       win: ["Another long one. Another win. Another commentator.", "You held for fifty moves. Cute. Not enough."],
       lose: ['...I need a walk.', 'Fine. Rematch. Now.'],
       sacrifice: ['A gift? I accept everything.', "Hm. I don't need the rook. Take it."],

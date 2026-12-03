@@ -39,6 +39,10 @@ export function BattleHUD() {
   }, [b]);
 
   // opponent reacts to big swings
+  const said = useRef(new Set<string>());
+  useEffect(() => {
+    said.current = new Set();
+  }, [b]);
   useEffect(() => {
     if (!b) return;
     const cur = b.session.evalCp;
@@ -46,10 +50,17 @@ export function BattleHUD() {
     prevEval.current = cur;
     if (cur === null || prev === null || b.session.status === 'over') return;
     const opp = b.info.opponentLegend ? LEGEND_BY_ID[b.info.opponentLegend] : null;
-    const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
+    // never the same line twice in one battle: once the pool is used up, they go quiet
+    const pick = (arr: string[]) => {
+      const fresh = arr.filter((x) => !said.current.has(x));
+      const line = fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : null;
+      if (line) said.current.add(line);
+      return line;
+    };
     let next: { text: string; mood: 'smug' | 'shock' } | null = null;
-    if (prev - cur > 250 && cur < 150) next = { text: opp ? pick(opp.lines.taunt) : pick(['Ha! A mistake!', 'Got you.']), mood: 'smug' };
-    else if (cur - prev > 250 && cur > -150) next = { text: pick(['W-wait...', 'Hmm?!', 'That was not the plan.', 'Impossible!']), mood: 'shock' };
+    let text: string | null = null;
+    if (prev - cur > 250 && cur < 150 && (text = pick(opp ? opp.lines.taunt : ['Ha! A mistake!', 'Got you.']))) next = { text, mood: 'smug' };
+    else if (cur - prev > 250 && cur > -150 && (text = pick(['W-wait...', 'Hmm?!', 'That was not the plan.', 'Impossible!', 'No, no, no...', 'I did not see that.']))) next = { text, mood: 'shock' };
     if (next) {
       setBubble(next);
       const t = setTimeout(() => setBubble(null), 3000);

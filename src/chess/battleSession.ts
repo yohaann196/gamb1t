@@ -103,6 +103,8 @@ export class BattleSession {
   lost: { w: string[]; b: string[] } = { w: [], b: [] };
   capturedPieces: { w: string[]; b: string[] } = { w: [], b: [] };
   status: SessionStatus = 'intro';
+  /** consecutive enemy turns spent in a completely lost position */
+  private hopeless = 0;
   /** a move queued while the opponent thinks; played the moment it is your turn, if still legal */
   premove: { from: string; to: string; promotion?: string } | null = null;
   result: SessionResult | null = null;
@@ -860,8 +862,12 @@ export class BattleSession {
       await this.onDesperation();
       this.gainKi(40, 'Desperation: you refuse to fall');
     }
-    // hopeless enemies yield (not bosses mid-phase)
-    if (this.sanHistory.length > 24 && this.evalCp !== null && this.evalCp > 1500 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 9 && this.phaseIdx >= this.phases.length - 1) {
+    // hopeless enemies yield, but only when it is truly over and has been for a while.
+    // Bosses never kneel: you finish them on the board.
+    const cooked = this.evalCp !== null && this.evalCp > 2000 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 12;
+    this.hopeless = cooked ? this.hopeless + 1 : 0;
+    const isBoss = this.info.kind === 'boss' || this.info.kind === 'final';
+    if (!isBoss && this.sanHistory.length > 40 && this.hopeless >= 5 && this.phaseIdx >= this.phases.length - 1) {
       this.finish({ result: 'win', reason: `${this.info.opponentName.split(',')[0]} kneels.` });
       return;
     }

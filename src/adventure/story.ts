@@ -343,7 +343,7 @@ export const PASSANT = {
     anandar: 'The Tiger fell. Five crowns in his treasury, and not one of them had my rule written in it. Now one does.',
   } as Record<string, string>,
   reveal: 'The Crown of Sixty-Four had sixty-four squares... and one secret. A sixty-fifth move, hidden inside every pawn. Me. The Seven sealed the Citadel with the one rule they banned. Only en passant can open it.',
-  finaleMugnus: 'In my kingdom, en passant is ILLEGAL. It always was. It always will be.',
+  finaleMugnus: 'You? A pawn ghost? I outlawed you myself. You do not EXIST here.',
   finalePassant: 'NEW RESPONSE JUST DROPPED!',
   epilogue: 'En passant is legal again. Every child who learns chess still asks "wait, that\'s a rule?" And somewhere, a little ghost pawn laughs.',
 };

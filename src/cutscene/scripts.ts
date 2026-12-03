@@ -230,11 +230,11 @@ export const BOSS_STORY: Record<string, BossStory> = {
     entry: "So. The commentator finally comes home. Good. I was getting bored of winning against people who could actually play.",
     heroEntry: "Mugnus. The King of Sixty-Four. The one who broke the Crown first, and taught the other six how to rule.",
     intro: [
-      ["boss", "smirk", "Six thrones. I watched every game. You were lucky in four of them. In the other two, they were simply bad."],
+      ["boss", "smirk", "So this is the man my six could not stop. I expected someone taller. Or at least someone rated higher."],
       ["hero", "angry", "You broke the Crown, Mugnus. You closed the board. Every kid in Gotham who wanted to play got told no because of YOU."],
       ["boss", "neutral", "Most people are not good enough to play. I simply made it official. You should thank me. You built a career explaining my games to them."],
       ["hero", "angry", "I built a career teaching them. Something you made illegal."],
-      ["boss", "smug", "Then take the last shard. I have all night. Do you?"],
+      ["boss", "smug", "Then come and take the last shard. If you can reach it."],
     ],
     memory: 'Crowned before his twenty-third winter, he has held the Sixty-Four ever since. No one ever made him play the endgame he feared, because no one ever got that far.',
     fall: '...I need a walk. ...No. Sit. Tell me how you saw that. I want to know.',

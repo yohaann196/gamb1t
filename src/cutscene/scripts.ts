@@ -1726,7 +1726,7 @@ export function graduationCutscene(hero: Actor): CutsceneScript {
       { type: 'shout', text: '卒業', sub: 'TRAINING COMPLETE · +60 GOLD', actor: a2(hero, 'smile'), bg: 'gold', duration: 2, particles: 'sparkles', tint: '#ffd166' },
       say(P, 'smile', "You are ready. Well. Ready enough. The first throne is east, in the Shogun's realm. And if anyone tells you en passant is illegal...", { bg: 'sunset', aura: PASSANT.color, duration: 3.6, particles: 'petals' }),
       say(hero, 'smirk', '...I tell them to google it.', { bg: 'gold', duration: 2 }),
-      { type: 'title', text: "CAÏSSA'S MEADOW", sub: 'Your journey begins.', color: '#ffd166', bg: 'sunset', duration: 2.8, particles: 'petals', transition: 'iris' },
+      { type: 'title', text: "THE OPENING MEADOW", sub: 'Your journey begins.', color: '#ffd166', bg: 'sunset', duration: 2.8, particles: 'petals', transition: 'iris' },
     ],
   };
 }

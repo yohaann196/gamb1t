@@ -3,8 +3,9 @@ import { useUI, type Modal } from './store';
 import { seenEndings } from '../adventure/endings';
 import { CHAPTERS } from '../adventure/chapters';
 import { chapter2TeaserCutscene } from '../cutscene/scripts';
-import { playCutscene, startSpecialEvent } from '../app/flow';
+import { playCutscene, startRatedMatch, startSpecialEvent } from '../app/flow';
 import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
+import { MATCH_CONTROLS, matchOpponent } from '../adventure/match';
 import { accuracy, exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
@@ -27,7 +28,7 @@ import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
 import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
 import { computeQuests, type Quest } from '../adventure/quests';
-import { battleBadges } from '../chess/formats';
+import { battleBadges, type FormatId } from '../chess/formats';
 import { BadgeStrip } from './BattleWidgets';
 import { eloExpected, HERO, techCost, TECH_BY_ID, TECHNIQUES, type AdventureState } from '../adventure/state';
 import { getWorld, GRID, HALF, LOST_PAWN_COUNT, lostPawnSpots, REGION_BY_ID, REGIONS, WORLD_SIZE, biomeOf } from '../adventure/world';
@@ -107,6 +108,8 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <SpecialEvents close={close} />;
     case 'profile':
       return <ProfilePage close={close} />;
+    case 'match':
+      return <RatedMatch close={close} />;
     case 'codex':
       return (
         <div className="modal panel" style={{ width: 900 }}>
@@ -1036,6 +1039,73 @@ function SpecialEvents({ close }: { close: () => void }) {
   );
 }
 
+function RatedMatch({ close }: { close: () => void }) {
+  const p = loadProfile();
+  const [seed, setSeed] = useState(() => Date.now() % 1000003);
+  const [control, setControl] = useState<FormatId>('blitz');
+  const [color, setColor] = useState<'w' | 'b' | 'r'>('r');
+  const opp = matchOpponent(p.rating, seed);
+  const recentMatches = (p.recent ?? []).filter((g) => g.category === 'match').slice(-10);
+  const rec = p.byCategory.match;
+  const exp = Math.round(eloExpected(p.rating, opp.rating) * 100);
+  const play = () => {
+    unlockAudio();
+    void startRatedMatch(control, color === 'r' ? (seed % 2 ? 'w' : 'b') : color, opp);
+  };
+  return (
+    <div className="modal panel events" style={{ width: 700 }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <h2 style={{ marginTop: 0 }}>Rated Match</h2>
+      <div className="muted" style={{ marginBottom: 12 }}>A quick game of pure chess against someone near your career rating. Win to climb.</div>
+      <div className="ev-card">
+        <div className="rm-vs">
+          <div className="rm-side">
+            <Portrait spec={HERO.portrait} size={72} expr="determined" />
+            <b>GothamChess</b>
+            <span className="gold-text">{p.rating}</span>
+          </div>
+          <div className="rm-mid">
+            <div className="rm-v">VS</div>
+            <div className="muted" style={{ fontSize: 11.5 }}>your winning chance ≈ {exp}%</div>
+          </div>
+          <div className="rm-side">
+            <Portrait spec={npcSpec(hashString(opp.name))} size={72} expr="smirk" />
+            <b>{opp.name}</b>
+            <span>{opp.rating} · <span className="muted">{opp.styleName}</span></span>
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', marginTop: 6 }}>
+          <button className="btn small ghost" onClick={() => setSeed((x) => (x * 7919 + 13) % 1000003)}>⟳ Find another opponent</button>
+        </div>
+        <div className="ev-label">Time control</div>
+        <div className="ev-levels">
+          {MATCH_CONTROLS.map((c) => (
+            <button key={c.id} className={`btn small ${control === c.id ? 'gold' : ''}`} title={c.note} onClick={() => setControl(c.id)}>{c.name}</button>
+          ))}
+        </div>
+        <div className="ev-label">Your colour</div>
+        <div className="ev-levels">
+          {([['w', '♔ White'], ['b', '♚ Black'], ['r', '🎲 Random']] as const).map(([id, name]) => (
+            <button key={id} className={`btn small ${color === id ? 'gold' : ''}`} onClick={() => setColor(id)}>{name}</button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
+          <button className="btn gold big" onClick={play}>▶ Play rated</button>
+          <span className="muted" style={{ fontSize: 12 }}>No techniques or relics · your journey is not touched</span>
+        </div>
+        {rec && (
+          <div className="ev-past">
+            Rated matches {rec.w}W · {rec.l}L · {rec.d}D{' '}
+            {recentMatches.map((g, i) => (
+              <span key={i} className={`ev-res ${g.result}`} title={`${g.opponent} · ${g.delta >= 0 ? '+' : ''}${g.delta}`}>{g.result === 'win' ? 'W' : g.result === 'draw' ? '½' : 'L'}</span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ProfilePage({ close }: { close: () => void }) {
   const p = loadProfile();
   const adv = loadGame('auto');
@@ -1047,7 +1117,7 @@ function ProfilePage({ close }: { close: () => void }) {
   const lo = Math.min(...hist.map((h) => h.r)) - 20;
   const hi = Math.max(...hist.map((h) => h.r)) + 20;
   const pts = hist.map((h, i) => `${(i / Math.max(1, hist.length - 1)) * 300},${70 - ((h.r - lo) / Math.max(1, hi - lo)) * 64}`).join(' ');
-  const cats: [GameCategory, string][] = [['guard', 'Throne guards'], ['boss', 'Bosses'], ['witty', 'Witty Alien'], ['elite', 'Warriors'], ['duel', 'Rival duels'], ['event', 'Special events']];
+  const cats: [GameCategory, string][] = [['guard', 'Throne guards'], ['boss', 'Bosses'], ['witty', 'Witty Alien'], ['elite', 'Warriors'], ['duel', 'Rival duels'], ['event', 'Special events'], ['match', 'Rated matches']];
   return (
     <div className="modal panel profile" style={{ width: 760 }}>
       <button className="btn small close" onClick={close}>✕</button>

@@ -5,6 +5,7 @@ import { LOST_PAWN_COUNT, OpenWorldStage } from '../render/openWorld';
 import { preloadCharacters } from '../render/character';
 import { ALIEN, ALIEN_QUIPS, ORBIT_PHASE_ONE, ORBIT_PHASES, GLADIATORS, GUARD_BY_ID, GUARDS, MOTHERSHIP_PHASE_ONE, MOTHERSHIP_PHASES, RIVALRIES } from '../adventure/story';
 import { FORMATS, type FormatId } from '../chess/formats';
+import type { Persona } from '../chess/ai';
 import { wittyScript, isCaroKann } from '../chess/alien';
 import { SECRET_BY_ID, SECRETS, type SecretId } from '../chess/secrets';
 import { CheckersSession } from '../checkers/session';
@@ -27,6 +28,7 @@ import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
 import { loadProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
 import { EVENT_BY_ID, EVENT_LEVELS } from '../adventure/events';
+import { MATCH_CONTROLS, type MatchOpponent } from '../adventure/match';
 import { deleteSave, loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
@@ -543,6 +545,26 @@ export async function startSpecialEvent(eventId: string, sideId: string, levelId
   });
 }
 
+/** Rated Match: a quick game near your career rating on a throwaway journey (nothing is saved but the profile). */
+export async function startRatedMatch(control: FormatId, color: 'w' | 'b', opp: MatchOpponent) {
+  eventMode = true;
+  const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: Date.now() % 100000 });
+  temp.relics = [];
+  temp.training = -1;
+  ui().set({ adv: temp, modal: null, modalStack: [] });
+  const info = baseInfo('duel', 'plains', 'match', opp.rating, opp.name, null);
+  info.playerColor = color;
+  info.playerName = 'GothamChess';
+  setFormat(info, MATCH_CONTROLS.some((c) => c.id === control) ? control : 'blitz');
+  info.notes.push(`!Rated Match: pure chess against a ${opp.styleName}. The result moves your career rating.`);
+  const done = (result: 'win' | 'loss' | 'draw') => () => {
+    const p = loadProfile();
+    ui().toast(`Rated Match ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'drawn'} · career rating ${p.rating}`, result === 'win' ? 'good' : 'info');
+    ui().openModal({ kind: 'match' });
+  };
+  fight(info, { event: true, match: true, matchStyle: opp.style, noTechniques: true, onWin: done('win'), onLoss: done('loss'), onDraw: done('draw') });
+}
+
 /** True while a special event is running on a throwaway journey: nothing is saved. */
 let eventMode = false;
 
@@ -874,7 +896,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; event?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; event?: boolean; match?: boolean; matchStyle?: Persona['style']; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -896,7 +918,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   const f = fx();
   const persona = {
     rating: Math.max(250, info.opponentRating - f.enemyHandicap),
-    style: oppLegend?.style ?? 'universal',
+    style: oppLegend?.style ?? opts.matchStyle ?? 'universal',
     book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
     handicap: 0,
     script: opts.alien ? wittyScript : undefined,
@@ -1092,8 +1114,8 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     lines.push(opts.practice ? 'Practice game: unrated' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
     // the career profile: every rated game, every journey and event
     if (!opts.practice) {
-      const cat: GameCategory = opts.event ? 'event' : opts.alien ? 'witty' : info.kind === 'boss' || info.kind === 'final' ? 'boss' : info.kind === 'duel' ? 'duel' : info.ref.startsWith('guard') || info.format === 'blitz' ? 'guard' : 'elite';
-      const cd = recordGame(info.ratedAs ?? info.opponentRating, r.result, cat, info.kind === 'boss' || info.kind === 'final' || opts.event ? 32 : 20);
+      const cat: GameCategory = opts.match ? 'match' : opts.event ? 'event' : opts.alien ? 'witty' : info.kind === 'boss' || info.kind === 'final' ? 'boss' : info.kind === 'duel' ? 'duel' : info.ref.startsWith('guard') || info.format === 'blitz' ? 'guard' : 'elite';
+      const cd = recordGame(info.ratedAs ?? info.opponentRating, r.result, cat, info.kind === 'boss' || info.kind === 'final' || (opts.event && !opts.match) ? 32 : 20);
       recordGrades(Object.values(session.quality));
       lines.push(`Career rating ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
       const gr = Object.values(session.quality);

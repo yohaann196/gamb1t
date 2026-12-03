@@ -41,6 +41,7 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
   - chapters, endings and trophies
   - events played
   - accuracy, brilliant moves and blunders, your best win and longest win streak
+- **Rated Match:** a quick game of pure chess against an opponent within about 80 points of your rating. Pick Bullet, Blitz or Rapid and your colour. It's the fastest way to climb.
 - **Special Events:** step into real chess history, starting with the 2026 World Championship (Gukesh vs Sindaroff). Pick a side and a strength and play it.
 - **Story Log:** chapter summaries and progress, plus a Chapter 2 sneak peek: *The Rifting Age*, with Stockfish and Mittens, the 1-Elo cat.
 - **No account needed:** your progress lives in your browser. Use the Profile page's backup code to move it to another device.

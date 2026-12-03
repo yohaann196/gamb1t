@@ -5,7 +5,7 @@
  */
 import { DIFFICULTIES, eloExpected } from '../adventure/state';
 
-export type GameCategory = 'guard' | 'boss' | 'witty' | 'elite' | 'duel' | 'event' | 'other';
+export type GameCategory = 'guard' | 'boss' | 'witty' | 'elite' | 'duel' | 'event' | 'match' | 'other';
 
 export interface EventRecord {
   id: string;

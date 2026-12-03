@@ -15,6 +15,7 @@ const REPO_URL = 'https://github.com/yohaann196/gamb1t';
 const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
 const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
 const CHANGELOG = [
+  'Rated Match: quick pure-chess games near your rating, the fastest way to climb',
   'Profile: a career rating every game moves, records, campaigns and backups',
   'Special Events: World Championship 2026, Gukesh vs Sindaroff',
   'Story Log with a Chapter 2 sneak peek (The Rifting Age)',
@@ -131,6 +132,7 @@ export function Title() {
     { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
     { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },
+    { id: 'match', label: 'Rated Match', sub: `Climb your rating: ${profile.rating} · quick game near your level`, act: () => openModal({ kind: 'match' }) },
     { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
     { id: 'profile', label: 'Profile', sub: `Career rating ${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
     { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },

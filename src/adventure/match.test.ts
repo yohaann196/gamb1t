@@ -15,3 +15,16 @@ describe('rated match', () => {
     for (const c of MATCH_CONTROLS) expect(FORMATS[c.id].clock).toBeTruthy();
   });
 });
+
+describe('opponent books', () => {
+  it('every book line is legal chess', async () => {
+    const { Chess } = await import('chess.js');
+    for (let s = 1; s < 400; s++) {
+      const o = matchOpponent(1500, s);
+      for (const line of [...o.book.w, ...o.book.b]) {
+        const c = new Chess();
+        for (const san of line.split(' ')) expect(() => c.move(san), `${o.name}: ${line} (${san})`).not.toThrow();
+      }
+    }
+  });
+});

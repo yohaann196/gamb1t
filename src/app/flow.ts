@@ -562,7 +562,7 @@ export async function startRatedMatch(control: FormatId, color: 'w' | 'b', opp: 
     ui().toast(`Rated Match ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'drawn'} · career rating ${p.rating}`, result === 'win' ? 'good' : 'info');
     ui().openModal({ kind: 'match' });
   };
-  fight(info, { event: true, match: true, matchStyle: opp.style, noTechniques: true, onWin: done('win'), onLoss: done('loss'), onDraw: done('draw') });
+  fight(info, { event: true, match: true, matchStyle: opp.style, matchBook: color === 'w' ? opp.book.b : opp.book.w, noTechniques: true, onWin: done('win'), onLoss: done('loss'), onDraw: done('draw') });
 }
 
 /** True while a special event is running on a throwaway journey: nothing is saved. */
@@ -896,7 +896,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; event?: boolean; match?: boolean; matchStyle?: Persona['style']; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; event?: boolean; match?: boolean; matchStyle?: Persona['style']; matchBook?: string[]; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -919,7 +919,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
   const persona = {
     rating: Math.max(250, info.opponentRating - f.enemyHandicap),
     style: oppLegend?.style ?? opts.matchStyle ?? 'universal',
-    book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
+    book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : opts.matchBook ?? [],
     handicap: 0,
     script: opts.alien ? wittyScript : undefined,
   };

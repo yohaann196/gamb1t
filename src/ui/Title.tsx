@@ -12,7 +12,8 @@ import { playMusic, sfx, unlockAudio } from '../audio/audio';
 
 
 const REPO_URL = 'https://github.com/yohaann196/gamb1t';
-const TRAILER_URL = `${REPO_URL}/blob/main/media/v1-beta-trailer-1.mp4`;
+const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
+const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
 const CHANGELOG = [
   'Open-world overhaul: over-the-shoulder camera, painterly terrain, real mountains, sun-lit skies',
   'Day and night, birds and fireflies, a living soundscape and per-realm colour',
@@ -32,6 +33,7 @@ export function Title() {
   const auto = saves.find((s) => s.slot === 'auto');
   const [story] = useState(() => storyProgress(loadGame('auto')));
   const [profile] = useState(() => loadProfile());
+  const [trailer, setTrailer] = useState(false);
 
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -187,7 +189,17 @@ export function Title() {
       )}
       <div className="title-banner">
         <div className="tb-tag">NEW · v1-beta</div>
-        <a className="tb-trailer" href={TRAILER_URL} target="_blank" rel="noreferrer" onClick={() => unlockTrophy('title-trailer')}>
+        <a
+          className="tb-trailer"
+          href={TRAILER_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => {
+            e.preventDefault();
+            unlockTrophy('title-trailer');
+            setTrailer(true);
+          }}
+        >
           <span className="tb-play">▶</span>
           <span>
             <b>Watch the v1-beta trailer</b>
@@ -198,6 +210,29 @@ export function Title() {
           <b>Chapter 1</b> is everything in the game today. <b className="gold-text">Chapter 2 is coming soon.</b>
         </div>
       </div>
+      {trailer && (
+        <div className="trailer-modal" onClick={() => setTrailer(false)}>
+          <div className="tm-box" onClick={(e) => e.stopPropagation()}>
+            <video
+              src={TRAILER_FILE}
+              controls
+              autoPlay
+              playsInline
+              onPlay={() => playMusic('none')}
+              onError={() => {
+                // not deployed next to the game (local dev): open it on GitHub instead
+                window.open(TRAILER_URL, '_blank');
+                setTrailer(false);
+              }}
+            />
+            <div className="tm-row">
+              <b>GAMB1T · v1-beta trailer</b>
+              <a href={TRAILER_URL} target="_blank" rel="noreferrer">Open on GitHub</a>
+              <button className="btn small" onClick={() => { setTrailer(false); playMusic('title'); }}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="title-foot">
         <details className="changelog" onToggle={(e) => (e.target as HTMLDetailsElement).open && unlockTrophy('title-changelog')}>
           <summary>Changelog · v1-beta</summary>

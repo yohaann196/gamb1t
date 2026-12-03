@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx vite build
+      # the trailer is served next to the game so the title screen can play it
+      - run: cp -r media dist/media
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

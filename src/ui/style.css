@@ -2018,3 +2018,9 @@ body.cosmetic-font .phase-banner {
 .tm-item:not(.on) .tm-sub { display: none; }
 .title-menu { top: 40vh; }
 .tm-item { padding-top: 4px; padding-bottom: 4px; font-size: clamp(16px, 1.6vw, 21px); }
+.trailer-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(4, 2, 8, 0.85); backdrop-filter: blur(4px); }
+.trailer-modal .tm-box { width: min(1100px, 92vw); }
+.trailer-modal video { width: 100%; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.7); background: #000; }
+.trailer-modal .tm-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; color: #f4ead5; font-size: 13px; }
+.trailer-modal .tm-row b { flex: 1; font-family: Cinzel, serif; }
+.trailer-modal .tm-row a { color: #ffd166; }

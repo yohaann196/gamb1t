@@ -16,7 +16,7 @@ const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
 const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
 const CHANGELOG = [
   'Profile: a career rating every game moves, records, campaigns and backups',
-  'Special Events: World Championship 2026, Gukesh vs Sindarov',
+  'Special Events: World Championship 2026, Gukesh vs Sindaroff',
   'Story Log with a Chapter 2 sneak peek (The Rifting Age)',
   'Bosses never skip a phase: Second Wind when mated early',
   "A much stronger engine; Oracle's Eye shows the best move and says why",
@@ -131,7 +131,7 @@ export function Title() {
     { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
     { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },
-    { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindarov', act: () => openModal({ kind: 'events' }) },
+    { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindaroff', act: () => openModal({ kind: 'events' }) },
     { id: 'profile', label: 'Profile', sub: `Career rating ${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
     { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },
     { id: 'codex', label: 'Codex', act: () => openModal({ kind: 'codex' }) },

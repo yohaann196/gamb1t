@@ -44,10 +44,10 @@ export const SPECIAL_EVENTS: SpecialEvent[] = [
   {
     id: 'wcc2026',
     title: 'World Championship 2026',
-    subtitle: 'Gukesh vs Sindarov',
+    subtitle: 'Gukesh vs Sindaroff',
     when: '24 November – 12 December 2026',
     where: 'Cologny, Geneva, Switzerland',
-    facts: ['14 classical games', 'Gukesh: the defending world champion', 'Sindarov: the challenger, winner of the 2026 Candidates'],
+    facts: ['14 classical games', 'Gukesh: the defending world champion', 'Sindaroff: the challenger, winner of the 2026 Candidates'],
     blurb: 'The title is on the line in Geneva. Take either seat and play the game the whole chess world is watching, with Gotham on commentary.',
     sides: [
       {

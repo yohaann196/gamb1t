@@ -24,6 +24,11 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 - **A living world:** painterly terrain, ridged mountains, sun-lit clouds, a **day/night cycle**, birds and fireflies, an ambient soundscape and per-realm colour grading.
 - **Souls-style fog gates** at every throne, shrine light pillars and fast travel, a parchment map, and a photo mode (P).
 
+### Chess you can learn from
+- **Move grades:** every move you play is graded, from Brilliant (!!) to Blunder (??), in the move list with a pop-up for the big ones.
+- **Game review:** after each battle, an evaluation graph shows where you won or lost it.
+- **Oracle's Eye** shows the engine's best move and tells you why: a forced mate, the only good move, or how much it wins.
+
 ### Side content
 - **Colosseum** puzzle races against eight gladiators who keep pace with your score.
 - **Five wandering lore merchants**, from the Turk to the Knook.
@@ -35,6 +40,7 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
   - campaigns finished and the hardest difficulty beaten
   - chapters, endings and trophies
   - events played
+  - accuracy, brilliant moves and blunders, your best win and longest win streak
 - **Special Events:** step into real chess history, starting with the 2026 World Championship (Gukesh vs Sindarov). Pick a side and a strength and play it.
 - **Story Log:** chapter summaries and progress, plus a Chapter 2 sneak peek: *The Rifting Age*, with Stockfish and Mittens, the 1-Elo cat.
 - **No account needed:** your progress lives in your browser. Use the Profile page's backup code to move it to another device.

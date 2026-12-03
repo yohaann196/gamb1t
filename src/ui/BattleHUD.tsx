@@ -176,6 +176,7 @@ export function BattleHUD() {
   const boss = info.kind === 'boss' || info.kind === 'final';
   const phases = info.phases.length;
   const accent = opp?.color ?? info.opponentColor ?? '#ff5d73';
+  const grades = useUI.getState().settings.moveGrades !== false;
 
   return (
     <>
@@ -227,7 +228,7 @@ export function BattleHUD() {
       {intro && !cutsceneOn && <BadgeIntro badges={badges} onDone={() => setIntro(false)} />}
 
       <Loadout session={session} adv={adv} info={info} targetMode={!!session.targetMode} />
-      {!cutsceneOn && <QualityPop pop={session.qualityPop} />}
+      {!cutsceneOn && grades && <QualityPop pop={session.qualityPop} />}
       {!cutsceneOn && !intro && <OracleBanner session={session} adv={adv} />}
 
       {/* side: moves */}
@@ -236,8 +237,8 @@ export function BattleHUD() {
           {moves.map((m, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: '26px 1fr 1fr', background: i % 2 ? 'rgba(255,255,255,0.03)' : undefined }}>
               <span className="muted">{i + 1}.</span>
-              <span>{m[0]}<QualityGlyph q={session.quality[i * 2]} /></span>
-              <span>{m[1] ?? ''}<QualityGlyph q={session.quality[i * 2 + 1]} /></span>
+              <span>{m[0]}{grades && <QualityGlyph q={session.quality[i * 2]} />}</span>
+              <span>{m[1] ?? ''}{grades && <QualityGlyph q={session.quality[i * 2 + 1]} />}</span>
             </div>
           ))}
         </div>

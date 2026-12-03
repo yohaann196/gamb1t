@@ -747,6 +747,7 @@ export function SettingsBody() {
       </div>
       <div className="stat-row"><span>Camera sensitivity</span><input type="range" min={0.3} max={2.5} step={0.1} value={settings.sensitivity} onChange={(e) => set({ sensitivity: +e.target.value })} /></div>
       <div className="stat-row"><span>Invert camera Y</span><input type="checkbox" checked={settings.invertY} onChange={(e) => set({ invertY: e.target.checked })} /></div>
+      <div className="stat-row"><span>Move grades <span className="muted" style={{ fontSize: 11 }}>(Brilliant to Blunder, during battles)</span></span><input type="checkbox" checked={settings.moveGrades !== false} onChange={(e) => set({ moveGrades: e.target.checked })} /></div>
       <div className="stat-row"><span>Reduce motion <span className="muted" style={{ fontSize: 11 }}>(no shake, flashes or slow-motion)</span></span><input type="checkbox" checked={settings.reduceMotion} onChange={(e) => set({ reduceMotion: e.target.checked })} /></div>
       <div className="stat-row"><span>Music</span><input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => set({ music: +e.target.value })} /></div>
       <div className="stat-row"><span>Sound effects</span><input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => set({ sfx: +e.target.value })} /></div>

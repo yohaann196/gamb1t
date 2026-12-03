@@ -75,6 +75,8 @@ export interface Settings {
   cutscenes: 'all' | 'short' | 'off';
   showCoords: boolean;
   reduceMotion: boolean;
+  /** grade the player's moves (!! to ??) during battles */
+  moveGrades?: boolean;
   /** Gotham's stream chat reacting to funny moments */
   chat: boolean;
 }

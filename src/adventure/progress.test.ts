@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrateAdventure, newAdventure, SAVE_VERSION, updateRating } from './state';
+import { bossRating, migrateAdventure, MUGNUS_CAP, newAdventure, SAVE_VERSION, updateRating } from './state';
 import { COSMETICS, isUnlocked, unlockedBetween, BOARD_SKINS, PIECE_SKINS, OUTFITS, FONT_SKINS } from '../data/cosmetics';
 import { GLADIATORS, GUARDS, GRUDGES, grudgeLine } from './story';
 import { LEGEND_BY_ID } from '../data/legends';
@@ -131,5 +131,16 @@ describe('endings', () => {
     s.wittyFate = 'redeemed';
     expect(endingFor(s).id).toBe('devourer-redeemed');
     expect(endingFor(s).n).toBe(5);
+  });
+});
+
+
+describe('King Mugnus rating cap', () => {
+  it('is never more than MUGNUS_CAP above you', () => {
+    const s = newAdventure({ rating: 1000, difficulty: 'knight', seed: 1 });
+    for (const id of ['nakamora', 'tahl', 'fyscher', 'kasparoth', 'karpoff', 'anandar']) s.bosses[id] = 'absorbed';
+    s.rating = 1248;
+    expect(bossRating(s, 'mugnus')).toBe(1248 + MUGNUS_CAP);
+    expect(bossRating(s, 'karpoff')).toBeGreaterThan(1248 + MUGNUS_CAP - 100);
   });
 });

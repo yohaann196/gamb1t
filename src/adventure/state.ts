@@ -92,6 +92,9 @@ export const PHASE_ONE: Record<string, { name: string; desc: string }> = {
 
 /** Base rating offsets for each boss relative to the player's starting rating. */
 /** No boss is 'the first one': every throne starts equal and grows with each throne you take. */
+/** How far above your current rating King Mugnus can ever be. */
+export const MUGNUS_CAP = 250;
+
 export const BOSS_OFFSET: Record<string, number> = { nakamora: 120, tahl: 120, fyscher: 120, kasparoth: 120, karpoff: 120, anandar: 120, mugnus: 320 };
 
 export interface AdventureState {
@@ -233,7 +236,9 @@ export function updateRating(s: AdventureState, opp: number, score: number, k = 
 /** Rating of a boss given progress so far (later bosses are tougher). */
 export function bossRating(s: AdventureState, legendId: string) {
   const beaten = Object.keys(s.bosses).length;
-  return Math.max(300, s.startRating + (BOSS_OFFSET[legendId] ?? 100) + beaten * 45 + Math.max(0, s.rating - s.startRating) * 0.5);
+  const r = Math.max(300, s.startRating + (BOSS_OFFSET[legendId] ?? 100) + beaten * 45 + Math.max(0, s.rating - s.startRating) * 0.5);
+  // the King is a clear step up, never a wall: at most MUGNUS_CAP above you
+  return legendId === 'mugnus' ? Math.min(r, s.rating + MUGNUS_CAP) : r;
 }
 
 export function techCost(s: AdventureState, id: string) {

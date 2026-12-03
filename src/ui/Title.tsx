@@ -14,8 +14,8 @@ import { playMusic, sfx, unlockAudio } from '../audio/audio';
 
 
 const REPO_URL = 'https://github.com/yohaann196/gamb1t';
-const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-1.mp4`;
-const TRAILER_FILE = 'media/v1-beta-trailer-1.mp4';
+const TRAILER_URL = `${REPO_URL}/blob/HEAD/media/v1-beta-trailer-2.mp4`;
+const TRAILER_FILE = 'media/v1-beta-trailer-2.mp4';
 const CHANGELOG = [
   'Items: a career wardrobe of skins (easier to earn, shared by every mode) and a relic catalogue',
   'Rated Match: quick pure-chess games near your rating, the fastest way to climb',

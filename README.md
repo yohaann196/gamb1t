@@ -4,7 +4,7 @@
 
 A 3D chess action-adventure in the style of Zelda and God of War. You play **Levy "GothamChess" Rozzman**, the last student of a burned academy. You walk a cel-shaded open world, and every fight is a real game of chess against a Stockfish-powered legend. Then something from the sky starts watching.
 
-▶ **[Watch the v1-beta trailer](https://yohaann196.github.io/gamb1t/media/v1-beta-trailer-1.mp4)** (plays in your browser; the MP4 is also in [`/media`](media/v1-beta-trailer-1.mp4))
+▶ **[Watch the v1-beta trailer](https://yohaann196.github.io/gamb1t/media/v1-beta-trailer-2.mp4)** (plays in your browser; the MP4 is also in [`/media`](media/v1-beta-trailer-2.mp4))
 🎮 **[Play in your browser](https://yohaann196.github.io/gamb1t/)**
 
 > Parody: all real chess personalities appear under changed names (Mugnus, Kasparoth, Nakamora, Tahl…). No affiliation or endorsement is implied.
@@ -13,8 +13,8 @@ A 3D chess action-adventure in the style of Zelda and God of War. You play **Lev
 
 ### Story
 - **Seven thrones.** Each realm has two guards and a legend boss who fights in phases. Bosses are the only thing that ever changes the board; every other battle is standard chess. Mate a boss early and it gets a Second Wind.
-- **The twist.** The Witty Alien drops by three times, plays the real Alien Gambit and turns out to be the true final boss. You also play a game of checkers on his home planet in the middle of that fight.
-- **Six endings.** Three paths (Peacemaker, Champion, Devourer) × the Witty Alien's fate. The ending screen tells you which one you got and how many of the six you have seen.
+- **The Witty Alien.** A mysterious visitor drops in three times, plays the real Alien Gambit, and somewhere along the way you end up playing checkers on his home planet. Where it all leads is for you to find out.
+- **Six endings.** Three paths (Peacemaker, Champion, Devourer), each with two outcomes. The ending screen tells you which one you got and how many of the six you have seen.
 
 ### Exploration (Zelda / God of War / Wukong style)
 - **Over-the-shoulder camera** with lock-on (F) and a recentre key (C).

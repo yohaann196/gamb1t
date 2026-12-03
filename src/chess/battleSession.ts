@@ -741,9 +741,10 @@ export class BattleSession {
     for (;;) {
       if ((this.status as SessionStatus) === 'over') return this.stopAiClock();
       const left = target * 1000 - (performance.now() - t0 - pausedMs);
-      if (left <= 0) break;
+      if (left <= 1) break;
       const p0 = performance.now();
-      await new Promise((r) => setTimeout(r, Math.min(left, 100)));
+      // whole milliseconds, at least 4: a sub-millisecond timer can fire without time passing and spin forever
+      await new Promise((r) => setTimeout(r, Math.max(4, Math.min(Math.ceil(left), 100))));
       if (this.isPaused()) pausedMs += performance.now() - p0;
     }
     this.stopAiClock();

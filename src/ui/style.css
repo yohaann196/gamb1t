@@ -2081,3 +2081,11 @@ body.cosmetic-font .phase-banner {
 /* eleven title items (with Continue) must clear the changelog footer */
 .tm-item { padding-top: 2px; padding-bottom: 2px; font-size: clamp(15px, 1.5vw, 20px); }
 .title-menu { gap: 1px; }
+.events .btn.big { white-space: nowrap; }
+@media (max-width: 640px) {
+  .rm-vs { gap: 4px; }
+  .rm-side { font-size: 12px; text-align: center; }
+  .rm-side b { font-size: 13px; }
+  .rm-v { font-size: 26px; }
+  .events .btn.big { padding-left: 16px; padding-right: 16px; }
+}

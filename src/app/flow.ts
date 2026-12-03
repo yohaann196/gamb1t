@@ -1353,6 +1353,7 @@ async function startGuard(e: WorldEntity) {
   const boss = LEGEND_BY_ID[g.boss];
   const thrones = Object.keys(s.bosses).length;
   const info = baseInfo('elite', reg.terrain, e.id, s.rating - 60 + thrones * 30 + (g.boss === 'mugnus' ? 120 : 0), g.name, null);
+  info.guard = true;
   info.opponentPortrait = g.spec;
   info.opponentColor = boss.color;
   setFormat(info, 'blitz');

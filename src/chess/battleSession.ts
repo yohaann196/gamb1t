@@ -867,7 +867,11 @@ export class BattleSession {
     const cooked = this.evalCp !== null && this.evalCp > 2000 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 12;
     this.hopeless = cooked ? this.hopeless + 1 : 0;
     const isBoss = this.info.kind === 'boss' || this.info.kind === 'final';
-    if (!isBoss && this.sanHistory.length > 40 && this.hopeless >= 5 && this.phaseIdx >= this.phases.length - 1) {
+    const isGuard = !!this.info.guard;
+    // ordinary opponents (rooks, knights, wanderers...) give up once clearly lost
+    const lost = this.evalCp !== null && this.evalCp > 1500 && materialOf(this.chess, this.player) - materialOf(this.chess, this.enemy) >= 9;
+    const yields = isGuard ? this.sanHistory.length > 40 && this.hopeless >= 5 : this.sanHistory.length > 24 && lost;
+    if (!isBoss && yields && this.phaseIdx >= this.phases.length - 1) {
       this.finish({ result: 'win', reason: `${this.info.opponentName.split(',')[0]} kneels.` });
       return;
     }

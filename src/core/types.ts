@@ -61,6 +61,8 @@ export interface BattleInfo {
   playerColor: Side;
   /** start from this position instead of the initial one (special-event moments) */
   startFen?: string;
+  /** a throne guard: slow to resign */
+  guard?: boolean;
   opponentRating: number;
   /** special events: who you play as (defaults to Levy) */
   playerName?: string;

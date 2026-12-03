@@ -8,13 +8,14 @@ export interface BattleModifier {
   desc: string;
 }
 
+/** Every battle is standard chess; only bosses change the board (mid-game, through their phases). */
 export const TERRAIN_RULES: Record<BattleTerrain, BattleModifier> = {
-  plains: { id: 'plains', name: 'Open Field', desc: 'Classical chess. No surprises, no excuses.' },
-  forest: { id: 'forest', name: 'Tangled Wood', desc: 'Chess960: the back ranks are shuffled by the trees. No castling.' },
-  mountain: { id: 'mountain', name: 'High Pass', desc: 'The defender holds the heights: an extra pawn on the third rank.' },
-  marsh: { id: 'marsh', name: 'Fog Marsh', desc: 'Fog of war: you only see squares your pieces can reach.' },
-  desert: { id: 'desert', name: 'Scorched Sands', desc: 'Heat haze: no hint tokens may be used. The enemy also thinks less clearly.' },
-  snow: { id: 'snow', name: 'Frozen Flank', desc: 'Frostbite: both sides lose their a- and h-pawns. Rooks awaken early.' },
+  plains: { id: 'plains', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
+  forest: { id: 'forest', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
+  mountain: { id: 'mountain', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
+  marsh: { id: 'marsh', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
+  desert: { id: 'desert', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
+  snow: { id: 'snow', name: 'Classical', desc: 'Standard chess. Only bosses bend the rules.' },
 };
 
 export interface SetupInput {
@@ -69,7 +70,7 @@ export function chess960Rank(rng: Rng): PieceType[] {
 export function buildBattle(input: SetupInput): BattleSetup {
   const rng = new Rng(input.seed);
   const notes: string[] = [];
-  const back = input.terrain === 'forest' ? chess960Rank(rng) : BACK.slice();
+  const back = BACK.slice();
   // slot mapping: standard slot names by type order, mapped onto actual file positions
   const slotFiles: Record<string, number> = {};
   const order: Record<PieceType, string[]> = { r: ['a1', 'h1'], n: ['b1', 'g1'], b: ['c1', 'f1'], q: ['d1'], k: ['e1'], p: [] };
@@ -103,24 +104,7 @@ export function buildBattle(input: SetupInput): BattleSetup {
   for (const s of input.whiteMissing) removeSlot('w', s);
   for (const s of input.blackMissing) removeSlot('b', s);
 
-  if (input.terrain === 'snow') {
-    for (const sq of ['a2', 'h2', 'a7', 'h7']) delete board[sq];
-    notes.push('Frostbite claims the rook pawns.');
-  }
-  if (input.terrain === 'mountain') {
-    const rankNo = input.defender === 'w' ? 3 : 6;
-    for (const f of ['d', 'e', 'c', 'f']) {
-      const sq = `${f}${rankNo}`;
-      if (!board[sq]) {
-        board[sq] = { type: 'p', color: input.defender, slot: 'heights' };
-        notes.push(`The defender holds the heights: pawn on ${sq}.`);
-        break;
-      }
-    }
-  }
-
   const castling = () => {
-    if (input.terrain === 'forest') return '-';
     let c = '';
     if (board.e1?.type === 'k' && board.e1.color === 'w') {
       if (board.h1?.type === 'r' && board.h1.color === 'w') c += 'K';

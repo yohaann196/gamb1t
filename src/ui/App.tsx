@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ENDINGS, endingFor, recordEnding, seenEndings } from '../adventure/endings';
 import { checkTrophies } from '../data/trophies';
+import { recordCampaign } from '../data/profile';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { LEGEND_BY_ID } from '../data/legends';
 import { useUI } from './store';
@@ -69,6 +70,7 @@ function Ending() {
   const e = endingFor(adv);
   const [seen] = useState(() => {
     recordEnding(e.id);
+    recordCampaign(adv.difficulty, e.id, adv.seed);
     checkTrophies(adv);
     return seenEndings();
   });

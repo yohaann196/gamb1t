@@ -111,7 +111,7 @@ export async function chooseMove(fen: string, history: string[], persona: Person
 
   let lines: EngineLine[] = [];
   try {
-    lines = await engine.analyse(fen, { depth: depthFor(rating), multipv: Math.min(5, c.moves().length) });
+    lines = await engine.analyse(fen, { depth: depthFor(rating), multipv: Math.min(5, c.moves().length), maxMs: rating >= 2000 ? 3000 : 1800 });
     lines = lines.filter((l) => legal.some((x) => x.from + x.to + (x.promotion ?? '') === l.move));
   } catch {
     lines = [];

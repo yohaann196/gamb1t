@@ -20,7 +20,7 @@ export function beacon(color: string, height = 14, radius = 0.5) {
   return m;
 }
 
-/** Caissa shrine: stone dais, crowned king statue, banners, sacred flame. */
+/** Shrine: stone dais, crowned king statue, banners, sacred flame. */
 export function buildShrine(active: boolean): THREE.Group {
   const g = new THREE.Group();
   const parts: [THREE.BufferGeometry, string][] = [

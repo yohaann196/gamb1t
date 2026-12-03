@@ -44,8 +44,10 @@ describe('buildBattle', () => {
     }
   });
 
-  it('mountain gives the defender a pawn', () => {
-    const s = buildBattle({ terrain: 'mountain', whiteMissing: [], blackMissing: [], defender: 'b', seed: 1 });
-    expect(new Chess(s.fen).get('d6')).toEqual({ type: 'p', color: 'b' });
+  it('every realm plays standard chess (only bosses change the board)', () => {
+    for (const terrain of ['plains', 'forest', 'mountain', 'marsh', 'desert', 'snow'] as const) {
+      const s = buildBattle({ terrain, whiteMissing: [], blackMissing: [], defender: 'b', seed: 1 });
+      expect(s.fen.split(' ').slice(0, 3).join(' ')).toBe('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq');
+    }
   });
 });

@@ -183,7 +183,7 @@ export function BattleHUD() {
       )}
       {/* fighting-game header */}
       <div className="fg-header">
-        <Fighter spec={HERO.portrait} name={HERO.short} sub={`${adv.rating}`} hp={session.hp(me)} color={HERO.color} captured={session.capturedPieces[them]} capColor={them} active={session.turn === me && session.status !== 'over'} expr={session.evalCp !== null && session.evalCp < -300 ? 'grit' : 'determined'} />
+        <Fighter spec={info.playerPortrait ?? HERO.portrait} name={info.playerName?.split(' ')[0] ?? HERO.short} sub={info.playerName ? 'You' : `${adv.rating}`} hp={session.hp(me)} color={info.playerColorHex ?? HERO.color} captured={session.capturedPieces[them]} capColor={them} active={session.turn === me && session.status !== 'over'} expr={session.evalCp !== null && session.evalCp < -300 ? 'grit' : 'determined'} />
         <div className="fg-center">
           {session.clock > 0 && session.status === 'player' ? (
             <div className={`fg-clock ${session.clockLeft < 5 ? 'danger' : ''}`}>{session.clockLeft.toFixed(1)}</div>

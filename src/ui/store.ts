@@ -22,6 +22,8 @@ export type Modal =
   | { kind: 'trophies' }
   | { kind: 'part1' }
   | { kind: 'storylog' }
+  | { kind: 'events' }
+  | { kind: 'profile' }
   | { kind: 'defeat' };
 
 export interface Toast {

@@ -25,12 +25,14 @@ import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
+import { loadProfile, recordEvent, recordGame, type GameCategory } from '../data/profile';
+import { EVENT_BY_ID, EVENT_LEVELS } from '../adventure/events';
 import { deleteSave, loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
 import {
   bossFallCutscene, bossIntroCutscene, choiceAftermath, endingCutscene, heroDefeatCutscene, momentCutscene, phaseCutscene, prologueCutscene,
   relicCutscene, skirmishCutscene, techniqueCutscene, battleStartCutscene, battleEndCutscene, realmEntryCutscene, barrierBreakCutscene,
-  lastStandCutscene, desperationCutscene,
+  lastStandCutscene, desperationCutscene, secondWindCutscene, eventIntroCutscene, eventOutroCutscene,
   rookRageCutscene, wandererIntroCutscene, wandererOutroCutscene, encounterCutscene, shrineCutscene, merchantCutscene,
   loreCutscene, dungeonCutscene, promotionCutscene, milestoneCutscene, RATING_MILESTONES, queenLostCutscene, queenTakenCutscene, 
   guardIntroCutscene, guardOutroCutscene, bossStagingCutscene, guardStagingCutscene, passantFirstDeathCutscene, passantReviveCutscene,
@@ -501,7 +503,47 @@ export async function playGrandFinale() {
   ui().openModal({ kind: 'part1' });
 }
 
+/** Play a special event (from the title screen) on a throwaway journey that is never saved. */
+export async function startSpecialEvent(eventId: string, sideId: string, levelId: string) {
+  const ev = EVENT_BY_ID[eventId];
+  const level = EVENT_LEVELS.find((l) => l.id === levelId) ?? EVENT_LEVELS[0];
+  const me = ev.sides.find((x) => x.id === sideId) ?? ev.sides[0];
+  const opp = ev.sides.find((x) => x !== me)!;
+  eventMode = true;
+  const temp = newAdventure({ rating: loadProfile().rating, difficulty: 'knight', seed: 2026 });
+  temp.relics = [];
+  temp.training = -1;
+  ui().set({ adv: temp, modal: null, modalStack: [] });
+  const info = baseInfo('duel', 'plains', `event-${ev.id}`, level.rating, opp.name, null);
+  info.playerColor = 'w';
+  info.playerName = me.name;
+  info.playerPortrait = me.spec;
+  info.playerColorHex = me.color;
+  info.opponentPortrait = opp.spec;
+  info.opponentColor = opp.color;
+  setFormat(info, 'championship');
+  const meA: Actor = { name: me.name, portrait: me.spec, color: me.color };
+  const oppA: Actor = { name: opp.name, portrait: opp.spec, color: opp.color };
+  const done = (result: 'win' | 'loss' | 'draw') => async () => {
+    recordEvent({ id: ev.id, side: me.id, level: level.id, result, rating: loadProfile().rating });
+    await playCutscene(eventOutroCutscene(heroActor(), meA, result));
+    ui().toast(`Special event recorded on your profile: ${result.toUpperCase()} as ${me.name}.`, result === 'win' ? 'good' : 'info');
+  };
+  fight(info, {
+    event: true,
+    noTechniques: true,
+    intro: eventIntroCutscene(heroActor(), ev, meA, oppA, opp.line, `${level.name} (${level.rating})`),
+    onWin: done('win'),
+    onLoss: done('loss'),
+    onDraw: done('draw'),
+  });
+}
+
+/** True while a special event is running on a throwaway journey: nothing is saved. */
+let eventMode = false;
+
 export function save() {
+  if (eventMode) return;
   const s = A();
   saveGame(s, 'auto', regionAt(s.hero.x, s.hero.z).name);
   checkTrophies(s);
@@ -665,7 +707,7 @@ function pickup(kind: 'pawn' | 'pot', id: string) {
       ui().toast(`${n} Lost Pawns returned. They brought you a relic: ${relic.name} · ${relic.effectText}`, 'relic');
     }
   }
-  if (n === LOST_PAWN_COUNT) ui().toast('Every Lost Pawn is home. Caissa smiles.', 'good');
+  if (n === LOST_PAWN_COUNT) ui().toast('Every Lost Pawn is home. The whole board smiles.', 'good');
   save();
   ui().set({ rev: ui().rev + 1 });
 }
@@ -691,7 +733,7 @@ async function openChest(e: WorldEntity) {
   }
   if (e.data === 'elixir') {
     s.elixirs += 1;
-    lines.push('+1 Elixir of Caissa');
+    lines.push('+1 Healing Gourd');
   }
   const g = addGold(25 + rng.int(0, 40));
   lines.push(`+${g} gold`);
@@ -820,7 +862,7 @@ function techList() {
   return s.equipped.filter((id) => s.techniques.includes(id)).map((id) => ({ id, cost: techCost(s, id) }));
 }
 
-async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void }) {
+async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; intro?: CutsceneScript; theme?: 'sky' | 'space'; noTechniques?: boolean; alien?: boolean; practice?: boolean; event?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void }) {
   const s = A();
   freezeWorld(true);
   ui().set({ modal: null, modalStack: [] });
@@ -844,7 +886,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     rating: Math.max(250, info.opponentRating - f.enemyHandicap),
     style: oppLegend?.style ?? 'universal',
     book: oppLegend ? (info.playerColor === 'w' ? oppLegend.bookBlack : oppLegend.bookWhite) : [],
-    handicap: info.terrain === 'desert' ? 60 : 0,
+    handicap: 0,
     script: opts.alien ? wittyScript : undefined,
   };
   // Witty claims to be rated 9999 until his gambit protocol runs out; then he matches you
@@ -988,6 +1030,13 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     await playCutscene(techniqueCutscene(heroActor(), t.name, t.kanji, id, seen));
     stage.setPosition(session.fen);
   };
+  session.onSecondWind = async () => {
+    const foe = oppLegend ? legendActor(oppLegend) : foeActor(info);
+    stage.shockwave(oppLegend?.color ?? '#ff3355');
+    impactFrame(1);
+    await playCutscene(secondWindCutscene(foe, heroActor()));
+    stage.setPosition(session.fen);
+  };
   session.onRookRage = async () => {
     stage.shockwave('#ff4d6d');
     chatReact('blunder', 6);
@@ -1029,9 +1078,15 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     const peakBefore = s.peakRating ?? s.rating;
     const delta = opts.practice ? 0 : updateRating(s, info.ratedAs ?? info.opponentRating, r.result === 'win' ? 1 : r.result === 'draw' ? 0.5 : 0, info.kind === 'boss' || info.kind === 'final' ? 32 : 20);
     lines.push(opts.practice ? 'Practice game: unrated' : `Rating ${delta >= 0 ? '+' : ''}${delta} → ${s.rating}`);
+    // the career profile: every rated game, every journey and event
+    if (!opts.practice) {
+      const cat: GameCategory = opts.event ? 'event' : opts.alien ? 'witty' : info.kind === 'boss' || info.kind === 'final' ? 'boss' : info.kind === 'duel' ? 'duel' : info.ref.startsWith('guard') || info.format === 'blitz' ? 'guard' : 'elite';
+      const cd = recordGame(info.ratedAs ?? info.opponentRating, r.result, cat, info.kind === 'boss' || info.kind === 'final' || opts.event ? 32 : 20);
+      lines.push(`Career rating ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
+    }
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];
-    for (const t of s.retinue.troops) if (addXp(t, Math.round((r.result === 'win' ? 35 : 15) * (1 + fx().xp)))) promoted.push(t);
+    if (!opts.event) for (const t of s.retinue.troops) if (addXp(t, Math.round((r.result === 'win' ? 35 : 15) * (1 + fx().xp)))) promoted.push(t);
     if (promoted.length) {
       lines.push(`Promoted: ${promoted.map((t) => t.name).join(', ')}`);
       sfx('promote');
@@ -1043,7 +1098,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     s.stats.sacrifices += session.moments.filter((m) => m.by === 'player' && m.id.endsWith('sac')).length;
     battle!.outcome = { result: r, lines };
     bump();
-    await checkMilestone(ratingBefore, peakBefore);
+    if (!opts.event) await checkMilestone(ratingBefore, peakBefore);
   };
   runtime.setStage(stage);
   ui().set({ screen: 'battle' });
@@ -1059,7 +1114,7 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
 /** The most recent finished battle (kept after the stage is torn down). */
 let lastOutcome: { result: SessionResult; lines: string[] } | null = null;
 
-let pendingFight: { boss?: Legend; final?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void } | null = null;
+let pendingFight: { boss?: Legend; final?: boolean; event?: boolean; onWin: () => Promise<void> | void; onLoss: () => Promise<void> | void; onDraw?: () => Promise<void> | void } | null = null;
 
 /** Called by the result panel: return to the world and run win/loss consequences. */
 export async function leaveBattle() {
@@ -1067,6 +1122,19 @@ export async function leaveBattle() {
   const opts = pendingFight;
   pendingFight = null;
   lastOutcome = b?.outcome ?? null;
+  if (opts?.event) {
+    // special events never touch your journey: back to the title screen
+    b?.session.dispose();
+    b?.stage.dispose();
+    battle = null;
+    eventMode = false;
+    const res = b?.outcome?.result.result;
+    quitToTitle();
+    if (res === 'win') await opts.onWin();
+    else if (res === 'draw') await opts.onDraw?.();
+    else await opts.onLoss();
+    return;
+  }
   enterWorld();
   battle = null;
   if (!b?.outcome || !opts) return;
@@ -1136,9 +1204,12 @@ function startElite(e: WorldEntity, ambush: boolean) {
   // elites field thin squads: the warriors attack with only part of a set
   const rng = new Rng(hashString(e.id));
   const pool = ['a2', 'b2', 'c2', 'f2', 'g2', 'h2', 'b1', 'g1', 'c1', 'f1', 'a1', 'h1'];
-  info.blackMissing = rng.shuffle(pool).slice(0, ambush ? 7 : 5);
-  if (e.data === 'q') info.blackMissing = info.blackMissing.filter((x) => x !== 'd1');
-  info.notes.push(ambush ? 'Ambush! The squad is scattered.' : 'An elite squad blocks your path.');
+  // full armies: the only board changes left in the game are the ones bosses make
+  info.blackMissing = [];
+  void rng;
+  void pool;
+  info.notes.push(ambush ? '!Ambush! You struck first: +20 Energy.' : 'An elite squad blocks your path.');
+  if (ambush) s.hero.ki = Math.min(100, s.hero.ki + 20);
   setFormat(info, 'bullet');
   const foe: Actor = { ...npcActor(enemy.name), color: '#ff5d73' };
   fight(info, {
@@ -1207,7 +1278,8 @@ async function startGuard(e: WorldEntity) {
   info.opponentColor = boss.color;
   setFormat(info, 'blitz');
   const rng = new Rng(hashString(g.id));
-  info.blackMissing = rng.shuffle(['a2', 'b2', 'g2', 'h2', 'b1', 'g1', 'a1', 'h1', 'c1']).slice(0, 4);
+  info.blackMissing = [];
+  void rng;
   info.notes.push(`${g.title}. Defeat both guards to unseal ${boss.name}'s throne.`);
   const first = firstTime(`guard-${g.id}`);
   if (first) await playCutscene(guardStagingCutscene(e.id, g));
@@ -1248,7 +1320,7 @@ async function startSighting(e: WorldEntity) {
   const info = baseInfo('duel', 'plains', `ufo-${i}`, Math.max(300, s.rating + (mothership ? 160 : 20 + i * 50)), ALIEN.name, null);
   // Witty always plays White, always 1.e4, and dreams of the Caro-Kann
   info.playerColor = 'b';
-  info.whiteMissing = i === 2 ? ['b1', 'g1'] : [];
+  info.whiteMissing = [];
   info.opponentPortrait = ALIEN.spec;
   info.opponentColor = ALIEN.color;
   setFormat(info, mothership ? 'boss' : 'blitz');

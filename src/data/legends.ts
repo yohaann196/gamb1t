@@ -16,7 +16,7 @@ export interface PortraitSpec {
   /** feminine features (lashes, softer jaw) */
   fem?: boolean;
   /** non-human portraits: Passant (the spirit of en passant) and Witty Alien */
-  kind?: 'spirit' | 'alien' | 'turk' | 'fish' | 'hippo' | 'cloud' | 'knook';
+  kind?: 'spirit' | 'alien' | 'turk' | 'fish' | 'hippo' | 'cloud' | 'knook' | 'cat';
 }
 
 export type PerkId =

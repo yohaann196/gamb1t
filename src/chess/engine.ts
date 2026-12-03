@@ -125,29 +125,47 @@ class StockfishEngine {
     this.pump();
   }
 
-  /** Analyse a position. Scores are from the side to move's perspective. */
-  analyse(fen: string, opts: { depth?: number; movetime?: number; multipv?: number; nodes?: number }): Promise<EngineLine[]> {
+  /**
+   * Analyse a position. Scores are from the side to move's perspective.
+   * Every search is time-capped (Stockfish stops at the depth or the cap, whichever
+   * comes first), and a stuck search is stopped and its best line so far kept:
+   * a slow machine gets a slightly shallower answer, never no answer.
+   */
+  analyse(fen: string, opts: { depth?: number; movetime?: number; multipv?: number; nodes?: number; maxMs?: number }): Promise<EngineLine[]> {
     return this.enqueue(async () => {
       await this.init();
       if (this.failed || !this.worker) return [];
       const multipv = opts.multipv ?? 1;
+      const cap = Math.max(200, opts.maxMs ?? 4000);
       this.send(`setoption name MultiPV value ${multipv}`);
       this.send(`position fen ${fen}`);
+      const seen: string[] = [];
+      const collect = (l: string) => {
+        seen.push(l);
+      };
+      this.listeners.push(collect);
       const p = this.waitFor((l) => l.startsWith('bestmove'));
       if (opts.nodes) this.send(`go nodes ${opts.nodes}`);
       else if (opts.movetime) this.send(`go movetime ${opts.movetime}`);
-      else this.send(`go depth ${opts.depth ?? 10}`);
-      // watchdog: never let a stuck engine freeze the game
-      let timer = 0;
+      else this.send(`go depth ${opts.depth ?? 10} movetime ${cap}`);
+      // watchdog: ask it to stop, keep what it found; only a truly dead worker is restarted
+      let t1 = 0;
+      let t2 = 0;
       const timeout = new Promise<string[]>((res) => {
-        timer = window.setTimeout(() => {
-          this.restart();
-          res([]);
-        }, 12000);
+        t1 = window.setTimeout(() => {
+          this.send('stop');
+          t2 = window.setTimeout(() => {
+            const got = [...seen];
+            this.restart();
+            res(got);
+          }, 2500);
+        }, (opts.movetime ?? cap) + 3000);
       });
       const lines = await Promise.race([p, timeout]);
-      clearTimeout(timer);
-      return parseInfo(lines);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      this.listeners = this.listeners.filter((x) => x !== collect);
+      return parseInfo(lines.length ? lines : seen);
     });
   }
 

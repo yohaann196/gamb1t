@@ -6,7 +6,7 @@ import type { BattleInfo, PhaseEffect } from '../core/types';
  * with badges before the first move so nothing is ever hidden.
  */
 
-export type FormatId = 'puzzle' | 'bullet' | 'blitz' | 'boss' | 'final' | 'duel' | 'race';
+export type FormatId = 'puzzle' | 'bullet' | 'blitz' | 'boss' | 'final' | 'duel' | 'race' | 'championship';
 
 export interface Format {
   id: FormatId;
@@ -27,6 +27,7 @@ export const FORMATS: Record<FormatId, Format> = {
   blitz: { id: 'blitz', name: 'Blitz', badge: 'BLITZ 3+0', icon: '⏱', color: '#ffd166', clock: { base: 180, inc: 0 }, rule: 'Three minutes each, no increment.' },
   boss: { id: 'boss', name: 'Boss Blitz', badge: 'BLITZ 3+2', icon: '👑', color: '#ff9aa8', clock: { base: 180, inc: 2 }, phases: 3, rule: 'Three minutes, +2 seconds per move. The boss changes the rules at each new phase.' },
   final: { id: 'final', name: 'Final Boss', badge: 'BLITZ 3+2', icon: '♚', color: '#9ad1ff', clock: { base: 180, inc: 2 }, phases: 5, rule: 'Three minutes, +2 seconds per move, and five phases. Everything they have.' },
+  championship: { id: 'championship', name: 'Championship Rapid', badge: 'RAPID 10+5', icon: '🏆', color: '#ffd166', clock: { base: 600, inc: 5 }, rule: 'Championship rules: ten minutes, +5 seconds a move, no techniques, no relics. Pure chess.' },
   duel: { id: 'duel', name: 'Rival Duel', badge: 'RAPID 5+0', icon: '⚔', color: '#c77dff', clock: { base: 300, inc: 0 }, rule: 'Full sets, no techniques, no tricks. Five minutes each.' },
   race: { id: 'race', name: 'Puzzle Battle', badge: 'PUZZLE RACE 3:00', icon: '🏁', color: '#06d6a0', clock: { base: 180, inc: 0 }, rule: 'Both of you get the same puzzle. First to solve it wins it. Three wrong moves and you are out.' },
 };
@@ -78,18 +79,7 @@ export function battleBadges(info: BattleInfo, extras: { relics: { name: string;
   const f = FORMATS[info.format ?? 'blitz'];
   const out: Badge[] = [{ icon: f.icon, title: f.badge, text: f.rule, color: f.color }];
   const phases = info.phases.length + 1;
-  if (info.phases.length) out.push({ icon: '👑', title: `${phases} PHASES`, text: 'At 70% and 40% of their army (and later, for the King) they unleash a new ability. Watch the panel under their name.', color: '#ff9aa8' });
-  if (info.terrain !== 'plains') {
-    const t: Record<string, [string, string, string]> = {
-      forest: ['🌲', 'CHESS960', 'The back ranks are shuffled. Your opening knowledge will not help.'],
-      mountain: ['⛰', 'HIGH GROUND', 'The defender gets an extra pawn.'],
-      marsh: ['🌫', 'FOG OF WAR', 'You only see squares your pieces can reach.'],
-      desert: ['☀', 'SCORCHING SUN', "Oracle's Eye is blinded. The enemy plays a little worse in the heat."],
-      snow: ['❄', 'FROZEN FIELD', 'Cold, slow and grinding.'],
-    };
-    const x = t[info.terrain];
-    if (x) out.push({ icon: x[0], title: x[1], text: x[2], color: '#9ad1ff' });
-  }
+  if (info.phases.length) out.push({ icon: '👑', title: `${phases} PHASES`, text: 'As their army falls, as the game drags on, or the moment you mate them too early, they unleash a new ability. Watch the panel under their name.', color: '#ff9aa8' });
   if (info.whiteMissing.length) out.push({ icon: '⚑', title: `${info.whiteMissing.length} PIECES MISSING`, text: 'You start this battle without some of your pieces.', color: '#ff5d73' });
   if (info.blackMissing.length) out.push({ icon: '⚑', title: 'THINNED SQUAD', text: `They start without ${info.blackMissing.length} pieces.`, color: '#06d6a0' });
   if (extras.techniquesJammed) out.push({ icon: '⊘', title: 'TECHNIQUES JAMMED', text: 'Pure chess this time: no techniques.', color: '#adb5bd' });

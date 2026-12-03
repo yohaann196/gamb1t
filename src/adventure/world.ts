@@ -35,7 +35,7 @@ export const HALF = WORLD_SIZE / 2;
 const ring = (deg: number, r = 310): [number, number] => [Math.round(Math.cos((deg * Math.PI) / 180) * r), Math.round(Math.sin((deg * Math.PI) / 180) * r)];
 
 export const REGIONS: RegionDef[] = [
-  { id: 'meadow', name: "Caissa's Meadow", chapter: 'First Steps', kanji: '始', center: ring(90), radius: 150, boss: null, terrain: 'plains', sky: 'day', fog: '#cfe7ff', color: '#8fd16a', music: 'world', blurb: 'Where every journey begins with a single pawn move.' },
+  { id: 'meadow', name: "The Opening Meadow", chapter: 'First Steps', kanji: '始', center: ring(90), radius: 150, boss: null, terrain: 'plains', sky: 'day', fog: '#cfe7ff', color: '#8fd16a', music: 'world', blurb: 'Where every journey begins with a single pawn move.' },
   { id: 'sakura', name: 'The Sakura Isles', chapter: 'Realm of the Shogun', kanji: '桜', center: ring(141.4), radius: 135, boss: 'nakamora', terrain: 'plains', sky: 'dawn', fog: '#ffd9e8', color: '#f7b2cc', music: 'world', blurb: 'Islands of falling petals, ruled by a Shogun who never stops moving.' },
   { id: 'forest', name: 'The Dark Forest of Riga', chapter: 'Realm of the Magician', kanji: '森', center: ring(192.8), radius: 140, boss: 'tahl', terrain: 'forest', sky: 'storm', fog: '#3b3552', color: '#3e5a3a', music: 'tense', blurb: 'Two plus two equals five beneath these trees.' },
   { id: 'snow', name: 'Frostfang Reach', chapter: 'Realm of the Prodigy', kanji: '氷', center: ring(244.2), radius: 140, boss: 'fyscher', terrain: 'snow', sky: 'snow', fog: '#e6eef8', color: '#eef4fb', music: 'tense', blurb: 'He walked into the snow and was never fully seen again.' },

@@ -35,7 +35,7 @@ describe('standard formats', () => {
     expect(b[0].title).toBe('BLITZ 3+2');
     const titles = b.map((x) => x.title).join('|');
     expect(titles).toMatch(/3 PHASES/);
-    expect(titles).toMatch(/CHESS960/);
+    expect(titles).not.toMatch(/CHESS960|HIGH GROUND|FOG OF WAR/);
     expect(titles).toMatch(/PIECES MISSING/);
     expect(titles).toMatch(/OPERA GLASS/);
   });
@@ -81,17 +81,24 @@ describe('boss phases are never skipped', () => {
     { name: 'Two', atMaterial: 0.4, effects: [{ kind: 'bonusInc', seconds: 1 } as PhaseEffect], line: 'b' },
   ];
   const mk = () => new BattleSession(info({ phases }), { rating: 1000, style: 'universal', book: [] }, aids, { ki: 0, techniques: [] });
-  it('an early checkmate plays every remaining phase before the boss falls', async () => {
+  it('an early checkmate gives the boss a Second Wind: the mating piece is blasted away and the next phase begins', async () => {
     const s = mk();
     const seen: string[] = [];
+    let wind = 0;
     s.onPhase = async (p) => {
       seen.push(p.name);
     };
-    // Black (the boss) is mated, full army still on the board
+    s.onSecondWind = async () => {
+      wind++;
+    };
+    // Black (the boss) is mated by the queen on h5, full army still on the board
     (s as any).chess.load('rnbqkbnr/ppppp2p/5p2/6pQ/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 3');
     await (s as any).checkPhase();
-    expect(seen).toEqual(['One', 'Two']);
-    expect(s.phaseIdx).toBe(1);
+    expect(seen).toEqual(['One']);
+    expect(wind).toBe(1);
+    expect((s as any).chess.get('h5')).toBeFalsy();
+    expect((s as any).chess.isCheckmate()).toBe(false);
+    expect((s as any).chess.turn()).toBe('b');
   });
   it('a long game reaches the next phase even without trades', async () => {
     const s = mk();

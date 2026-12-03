@@ -45,6 +45,7 @@ export function portraitSVG(spec: PortraitSpec, expr: Expression = 'neutral', op
   if (spec.kind === 'hippo') return hippoSVG(spec, expr, opts);
   if (spec.kind === 'cloud') return cloudSVG(spec, expr, opts);
   if (spec.kind === 'knook') return knookSVG(spec, expr, opts);
+  if (spec.kind === 'cat') return catSVG(spec, expr, opts);
   const id = `p${uid++}`;
   const skinShadow = shade(spec.skin, -0.16);
   const hairShadow = shade(spec.hair, -0.35);
@@ -604,6 +605,38 @@ function hippoSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
   if (lid) p.push(`<path d="M68 78 Q80 86 92 78 M108 78 Q120 86 132 78" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`);
   else p.push(eyesAt(expr, opts, 80, 120, 76, 9));
   p.push(expr === 'shock' || expr === 'shout' ? `<ellipse cx="100" cy="152" rx="26" ry="16" fill="#3a0f2a" stroke="${INK}" stroke-width="2.4"/><rect x="80" y="138" width="8" height="12" fill="#fff" stroke="${INK}" stroke-width="1.4"/><rect x="112" y="138" width="8" height="12" fill="#fff" stroke="${INK}" stroke-width="1.4"/>` : `<path d="M64 150 Q100 ${expr === 'sad' ? 140 : 164} 136 150" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`);
+  return wrapSVG(p.join(''), opts);
+}
+
+/** Mittens: a small grey cat with enormous eyes, a collar tag that reads 1, and a terrible plan. */
+function catSVG(spec: PortraitSpec, expr: Expression, opts: PortraitOpts) {
+  const id = `m${uid++}`;
+  const sk = spec.skin || '#b8b5c4';
+  const p: string[] = [];
+  p.push(`<defs><radialGradient id="${id}g" cx="0.45" cy="0.35" r="0.8"><stop offset="0" stop-color="${shade(sk, 0.35)}"/><stop offset="1" stop-color="${shade(sk, -0.25)}"/></radialGradient></defs>`);
+  if (opts.bg) p.push(`<rect width="200" height="240" fill="${opts.bg}"/>`);
+  // body and white chest
+  p.push(`<path d="M22 240 C26 196 58 172 100 172 C142 172 174 196 178 240 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  p.push(`<path d="M74 240 C76 206 88 190 100 190 C112 190 124 206 126 240 Z" fill="#f4f1fa" stroke="${INK}" stroke-width="2"/>`);
+  // collar with the tag
+  p.push(`<path d="M62 172 Q100 188 138 172" fill="none" stroke="#c42e4c" stroke-width="9" stroke-linecap="round"/><circle cx="100" cy="192" r="11" fill="#ffd166" stroke="${INK}" stroke-width="2"/><text x="100" y="197" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="13" fill="${INK}">1</text>`);
+  // ears
+  p.push(`<path d="M44 92 L52 28 L92 62 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/><path d="M156 92 L148 28 L108 62 Z" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>`);
+  p.push(`<path d="M56 74 L58 44 L80 62 Z" fill="#f2a7c3"/><path d="M144 74 L142 44 L120 62 Z" fill="#f2a7c3"/>`);
+  // head
+  p.push(`<ellipse cx="100" cy="112" rx="64" ry="58" fill="url(#${id}g)" stroke="${INK}" stroke-width="2.8"/>`);
+  // tabby stripes
+  p.push(`<path d="M86 60 Q90 70 86 80 M100 56 Q102 68 100 80 M114 60 Q110 70 114 80" fill="none" stroke="${shade(sk, -0.4)}" stroke-width="3" stroke-linecap="round"/>`);
+  // huge eyes: innocent, with slit pupils when it is angry or smug
+  const slit = expr === 'angry' || expr === 'smug' || expr === 'smirk';
+  for (const x of [76, 124]) {
+    p.push(`<ellipse cx="${x}" cy="110" rx="17" ry="${opts.blink ? 2 : 19}" fill="#ffe27a" stroke="${INK}" stroke-width="2.4"/>`);
+    if (!opts.blink) p.push(slit ? `<ellipse cx="${x}" cy="110" rx="3.5" ry="16" fill="${INK}"/>` : `<circle cx="${x}" cy="112" r="10" fill="${INK}"/><circle cx="${x + 4}" cy="105" r="3.5" fill="#fff"/>`);
+  }
+  // nose, mouth and whiskers
+  p.push(`<path d="M94 132 L106 132 L100 139 Z" fill="#f28fb1" stroke="${INK}" stroke-width="1.6"/>`);
+  p.push(expr === 'shout' || expr === 'shock' ? `<ellipse cx="100" cy="152" rx="12" ry="9" fill="#3a0f2a" stroke="${INK}" stroke-width="2"/><path d="M93 146 l3 6 M107 146 l-3 6" stroke="#fff" stroke-width="2"/>` : `<path d="M100 139 Q92 150 84 144 M100 139 Q108 150 116 144" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`);
+  p.push(`<path d="M60 134 L26 126 M60 142 L24 146 M140 134 L174 126 M140 142 L176 146" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>`);
   return wrapSVG(p.join(''), opts);
 }
 

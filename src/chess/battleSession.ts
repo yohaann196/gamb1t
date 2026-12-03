@@ -152,6 +152,8 @@ export class BattleSession {
   private rookRageUsed = false;
   /** Gotham's Rook Rage fired (for the cutscene) */
   onRookRage: (() => Promise<void>) | null = null;
+  /** a boss mated before its last phase shrugs it off (for the cutscene) */
+  onSecondWind: (() => Promise<void>) | null = null;
   onEnd: ((r: SessionResult) => void) | null = null;
   onKi: ((delta: number, why: string) => void) | null = null;
 
@@ -166,7 +168,7 @@ export class BattleSession {
     this.persona = persona;
     this.slots = { ...this.setup.squareToSlot };
     this.aids = aids;
-    this.fog = info.terrain === 'marsh';
+    this.fog = false; // only a boss phase (darkness) brings fog
     this.rng = new Rng(info.seed ^ 0x77);
     this.ki = opts.ki;
     if (info.clock) {
@@ -576,6 +578,8 @@ export class BattleSession {
     const prev = this.status;
     this.status = 'cutscene';
     this.emit();
+    // SECOND WIND: mated before its last phase, the boss blasts the mating pieces off the board
+    if (mated && this.secondWind()) await this.onSecondWind?.();
     this.broken.clear();
     this.resetClockEffects();
     if (this.onPhase) await this.onPhase(next, this.phaseIdx);
@@ -583,8 +587,35 @@ export class BattleSession {
     this.boardRev++;
     this.status = prev;
     this.emit();
-    // still mated with phases left: the boss throws everything it has before it falls
-    if (this.chess.isCheckmate() && this.chess.turn() === this.enemy && this.phases[this.phaseIdx + 1]) await this.checkPhase();
+  }
+
+  /** Remove the pieces giving check to a mated boss (never your king), if that frees it. */
+  private secondWind(): boolean {
+    const k = this.kingSquare(this.chess, this.enemy);
+    if (!k) return false;
+    const attackers = this.chess.attackers(k, this.player);
+    if (!attackers.length) return false;
+    const c = new Chess(this.chess.fen());
+    for (const sq of attackers) {
+      const p = c.get(sq as Square);
+      if (p && p.type !== 'k') c.remove(sq as Square);
+    }
+    if (c.inCheck() || c.isGameOver() || !c.moves().length) return false;
+    for (const sq of attackers) {
+      const p = this.chess.get(sq as Square);
+      if (!p || p.type === 'k') continue;
+      this.chess.remove(sq as Square);
+      if (this.slots[sq]) {
+        this.lost[this.player].push(this.slots[sq]);
+        delete this.slots[sq];
+      }
+    }
+    // keep the side to move (the boss) and drop any stale en-passant square
+    const parts = this.chess.fen().split(' ');
+    parts[3] = '-';
+    this.chess = new Chess(parts.join(' '));
+    this.boardRev++;
+    return true;
   }
 
   private legalAfterPlacement(fen: string, sideToMove: 'w' | 'b') {
@@ -813,7 +844,6 @@ export class BattleSession {
     if (id === 'oracle' && this.aids.freeHints > 0) return true;
     if (id === 'threat' && (this.aids.freeThreat ?? 0) > 0) return true;
     if (id === 'rally' && (this.aids.freeRally ?? 0) > 0 && this.rallySnapshot) return true;
-    if (id === 'oracle' && this.info.terrain === 'desert') return false;
     if (id === 'rally' && !this.rallySnapshot) return false;
     return this.ki >= this.cost(id);
   }
@@ -955,7 +985,7 @@ export class BattleSession {
   private async hint() {
     this.status = 'thinking';
     this.emit();
-    const lines = await engine.analyse(this.chess.fen(), { depth: 14, multipv: 4 });
+    const lines = await engine.analyse(this.chess.fen(), { depth: 18, multipv: 4, maxMs: 2500 });
     const ok = lines.find((l) => !this.frozen.has(l.move.slice(0, 2))) ?? lines[0];
     this.status = 'player';
     if (ok) {
@@ -974,7 +1004,7 @@ export class BattleSession {
     if (!nf) return;
     this.status = 'thinking';
     this.emit();
-    const lines = await engine.analyse(nf, { depth: 12, multipv: 1 });
+    const lines = await engine.analyse(nf, { depth: 14, multipv: 1, maxMs: 1500 });
     this.status = 'player';
     if (lines[0]) this.threatArrow = { from: lines[0].move.slice(0, 2), to: lines[0].move.slice(2, 4) };
     this.emit();

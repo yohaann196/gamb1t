@@ -3,6 +3,7 @@ import { earnedTrophies, unlockTrophy } from '../data/trophies';
 import { useUI } from './store';
 import { TitleArt } from './TitleArt';
 import { storyProgress } from './Modals';
+import { loadProfile } from '../data/profile';
 import { runtime } from '../app/runtime';
 import { continueGame, getTitleWorld } from '../app/flow';
 import { listSaves, loadGame } from '../core/save';
@@ -30,6 +31,7 @@ export function Title() {
   const [saves] = useState(listSaves());
   const auto = saves.find((s) => s.slot === 'auto');
   const [story] = useState(() => storyProgress(loadGame('auto')));
+  const [profile] = useState(() => loadProfile());
 
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -125,6 +127,8 @@ export function Title() {
     { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
     { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },
+    { id: 'events', label: 'Special Events', sub: 'World Championship 2026: Gukesh vs Sindarov', act: () => openModal({ kind: 'events' }) },
+    { id: 'profile', label: 'Profile', sub: `Career rating ${profile.rating}`, act: () => openModal({ kind: 'profile' }) },
     { id: 'trophies', label: 'Trophies', sub: `${trophies}/100 earned`, act: () => openModal({ kind: 'trophies' }) },
     { id: 'codex', label: 'Codex', act: () => openModal({ kind: 'codex' }) },
     { id: 'settings', label: 'Settings', act: () => openModal({ kind: 'settings' }) },

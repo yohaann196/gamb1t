@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUI, type Modal } from './store';
 import { seenEndings } from '../adventure/endings';
+import { CHAPTERS } from '../adventure/chapters';
+import { chapter2TeaserCutscene } from '../cutscene/scripts';
+import { playCutscene, startSpecialEvent } from '../app/flow';
+import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
+import { hardestCampaign, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
@@ -17,7 +22,7 @@ import { deleteSave, listSaves, loadGame, saveGame } from '../core/save';
 import type { BattleInfo, PieceType } from '../core/types';
 import { PIECE_NAMES, RANK_LABEL, RANK_XP, typeRanks } from '../army/troops';
 import { hashString } from '../core/rng';
-import { setVolumes, sfx } from '../audio/audio';
+import { setVolumes, sfx, unlockAudio } from '../audio/audio';
 import { runtime } from '../app/runtime';
 import { MOMENT_TEXT } from '../cutscene/scripts';
 import { COSMETICS, isUnlocked, type CosmeticSlot } from '../data/cosmetics';
@@ -98,6 +103,10 @@ function ModalBody({ modal, adv, close }: { modal: Modal; adv: AdventureState | 
       return <PartOneComplete close={close} />;
     case 'storylog':
       return <StoryLog close={close} />;
+    case 'events':
+      return <SpecialEvents close={close} />;
+    case 'profile':
+      return <ProfilePage close={close} />;
     case 'codex':
       return (
         <div className="modal panel" style={{ width: 900 }}>
@@ -268,7 +277,7 @@ const RUY_LINES = [
 
 function Merchant({ adv, close }: { adv: AdventureState; close: () => void }) {
   const items: { id: 'elixir' | 'tonic' | 'revive'; name: string; desc: string; price: number; icon: string; disabled?: boolean }[] = [
-    { id: 'elixir', name: 'Elixir of Caissa', desc: 'Restores 50 HP (press R).', price: 40, icon: '⚗' },
+    { id: 'elixir', name: 'Healing Gourd', desc: 'Restores 50 HP (press R).', price: 40, icon: '⚗' },
   ];
   return (
     <div className="modal parchment" style={{ width: 560 }}>
@@ -466,6 +475,7 @@ const GUIDE: [string, string, string][] = [
   ['霧', 'Fog gates', 'Red: the throne is sealed, beat both guards. White: the legend awaits.'],
   ['☀', 'Day and night', 'A day lasts sixteen minutes; rest at a shrine to skip to morning or night. Fireflies come out after dark.'],
   ['詰', 'Finishers', 'Deliver checkmate for a slow-motion finishing blow.'],
+  ['再', 'Second Wind', 'Mate a boss before its last phase and it refuses to fall: your mating pieces are blasted away and the next phase begins.'],
 ];
 
 function FieldGuide() {
@@ -955,6 +965,140 @@ function TrophyRoom({ close }: { close: () => void }) {
   );
 }
 
+function SpecialEvents({ close }: { close: () => void }) {
+  const [evId] = useState(SPECIAL_EVENTS[0].id);
+  const ev = EVENT_BY_ID[evId];
+  const [side, setSide] = useState(ev.sides[0].id);
+  const [level, setLevel] = useState('club');
+  const past = loadProfile().events.filter((e) => e.id === ev.id);
+  return (
+    <div className="modal panel events" style={{ width: 760 }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <h2 style={{ marginTop: 0 }}>Special Events</h2>
+      <div className="muted" style={{ marginBottom: 12 }}>Go back in time and play the moments the chess world talked about. Results count toward your career rating.</div>
+      <div className="ev-card">
+        <div className="ev-head">
+          <div>
+            <div className="ev-tag">SPECIAL EVENT · 1</div>
+            <div className="ev-title">{ev.title}</div>
+            <div className="ev-sub">{ev.subtitle}</div>
+          </div>
+          <div className="ev-when">
+            <div>{ev.when}</div>
+            <div className="muted">{ev.where}</div>
+          </div>
+        </div>
+        <p style={{ fontSize: 13, lineHeight: 1.5 }}>{ev.blurb}</p>
+        <div className="ev-facts">{ev.facts.map((f) => <span key={f}>{f}</span>)}</div>
+        <div className="ev-label">Choose your side</div>
+        <div className="ev-sides">
+          {ev.sides.map((x) => (
+            <button key={x.id} className={`ev-side ${side === x.id ? 'on' : ''}`} style={{ borderColor: side === x.id ? x.color : undefined }} onClick={() => setSide(x.id)}>
+              <Portrait spec={x.spec} size={64} expr="determined" />
+              <div style={{ textAlign: 'left' }}>
+                <b>{x.name}</b>
+                <div className="muted" style={{ fontSize: 12 }}>{x.role}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+        <div className="ev-label">Opponent strength</div>
+        <div className="ev-levels">
+          {EVENT_LEVELS.map((l) => (
+            <button key={l.id} className={`btn small ${level === l.id ? 'gold' : ''}`} onClick={() => setLevel(l.id)}>
+              {l.name} · {l.rating}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
+          <button className="btn gold big" onClick={() => { unlockAudio(); startSpecialEvent(ev.id, side, level); }}>
+            ▶ Play the game
+          </button>
+          <span className="muted" style={{ fontSize: 12 }}>Rapid 10+5 · you play White · no techniques or relics</span>
+        </div>
+        {past.length > 0 && (
+          <div className="ev-past">
+            Your results:{' '}
+            {past.slice(-8).map((p, i) => (
+              <span key={i} className={`ev-res ${p.result}`}>{p.result === 'win' ? 'W' : p.result === 'draw' ? '½' : 'L'}</span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="sl-chapter locked" style={{ marginTop: 10 }}>
+        <div className="muted" style={{ fontSize: 12.5 }}>More special events are on the way.</div>
+      </div>
+    </div>
+  );
+}
+
+function ProfilePage({ close }: { close: () => void }) {
+  const p = loadProfile();
+  const adv = loadGame('auto');
+  const story = storyProgress(adv);
+  const hardest = hardestCampaign(p);
+  const games = p.record.w + p.record.l + p.record.d;
+  const pct = games ? Math.round(((p.record.w + p.record.d / 2) / games) * 100) : 0;
+  const hist = p.history.slice(-60);
+  const lo = Math.min(...hist.map((h) => h.r)) - 20;
+  const hi = Math.max(...hist.map((h) => h.r)) + 20;
+  const pts = hist.map((h, i) => `${(i / Math.max(1, hist.length - 1)) * 300},${70 - ((h.r - lo) / Math.max(1, hi - lo)) * 64}`).join(' ');
+  const cats: [GameCategory, string][] = [['guard', 'Throne guards'], ['boss', 'Bosses'], ['witty', 'Witty Alien'], ['elite', 'Warriors'], ['duel', 'Rival duels'], ['event', 'Special events']];
+  return (
+    <div className="modal panel profile" style={{ width: 760 }}>
+      <button className="btn small close" onClick={close}>✕</button>
+      <div className="pf-head">
+        <Portrait spec={HERO.portrait} size={84} expr="smirk" />
+        <div style={{ flex: 1 }}>
+          <div className="pf-name">GothamChess</div>
+          <div className="pf-title">{ratingTitle(p.rating)}</div>
+          <div className="muted" style={{ fontSize: 12 }}>The goal of GAMB1T: climb your career rating. Every rated game, journey and event counts.</div>
+        </div>
+        <div className="pf-rating">
+          <b>{p.rating}</b>
+          <span>career rating · peak {p.peak}</span>
+        </div>
+      </div>
+      {hist.length > 1 && (
+        <svg className="pf-graph" viewBox="0 0 300 74" preserveAspectRatio="none">
+          <polyline points={pts} fill="none" stroke="#ffd166" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
+      <div className="pf-grid">
+        <div className="pf-box">
+          <div className="pf-k">Record</div>
+          <div className="pf-v">{p.record.w}W · {p.record.l}L · {p.record.d}D</div>
+          <div className="muted">{games} rated games · {pct}% score</div>
+          <div className="pf-cats">
+            {cats.map(([id, name]) => {
+              const c = p.byCategory[id];
+              return c ? <div key={id}><span>{name}</span><b>{c.w}-{c.l}-{c.d}</b></div> : null;
+            })}
+          </div>
+        </div>
+        <div className="pf-box">
+          <div className="pf-k">Story</div>
+          <div className="pf-v">Chapter 1 · {story.pct}%</div>
+          <div className="muted">Chapters completed: {story.chaptersDone} / 1 · Chapter 2 coming soon</div>
+          <div className="muted">Endings seen: {seenEndings().length} / 6</div>
+        </div>
+        <div className="pf-box">
+          <div className="pf-k">Campaigns</div>
+          <div className="pf-v">{p.campaigns.length} finished</div>
+          <div className="muted">Hardest difficulty beaten: <b className="gold-text">{hardest ? hardest.name : 'none yet'}</b></div>
+          {p.campaigns.slice(-3).map((c, i) => <div key={i} className="muted" style={{ fontSize: 11.5 }}>{c.difficulty} · {c.ending}</div>)}
+        </div>
+        <div className="pf-box">
+          <div className="pf-k">Achievements</div>
+          <div className="pf-v">{earnedTrophies().length} / 100 trophies</div>
+          <div className="muted">Special events played: {p.events.length} ({p.events.filter((e) => e.result === 'win').length} won)</div>
+          {adv && <div className="muted">This journey: rated {adv.rating} · {adv.secrets?.length ?? 0} secrets · {adv.lostPawns?.length ?? 0}/40 Lost Pawns · {adv.relics.length} relics</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Chapter 1 milestones, read from the autosave (or nothing yet). */
 export function storyProgress(adv: AdventureState | null) {
   const thrones: [string, string][] = [
@@ -987,7 +1131,7 @@ function StoryLog({ close }: { close: () => void }) {
         <div className="sl-head">
           <span className="sl-num">1</span>
           <div style={{ flex: 1 }}>
-            <div className="sl-title">Chapter 1 · Dethrone the Seven</div>
+            <div className="sl-title">Chapter 1 · {CHAPTERS[0].title}</div>
             <div className="sl-bar"><div style={{ width: `${p.pct}%` }} /></div>
           </div>
           <b className="sl-pct">{p.pct}%</b>
@@ -1000,17 +1144,29 @@ function StoryLog({ close }: { close: () => void }) {
             </div>
           ))}
         </div>
+        <p className="sl-summary">{CHAPTERS[0].summary}</p>
         {!adv && <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Start a New Journey to begin Chapter 1.</div>}
       </div>
       <div className="sl-chapter locked">
         <div className="sl-head">
           <span className="sl-num">2</span>
           <div style={{ flex: 1 }}>
-            <div className="sl-title">Chapter 2 · ???</div>
-            <div className="muted" style={{ fontSize: 12 }}>Coming soon. Something larger is turning toward the Sixty-Four.</div>
+            <div className="sl-title">Chapter 2 · {CHAPTERS[1].title}</div>
+            <div className="muted" style={{ fontSize: 12 }}>Coming soon.</div>
           </div>
           <span className="sl-lock">🔒</span>
         </div>
+        <p className="sl-summary">{CHAPTERS[1].summary}</p>
+        <button
+          className="btn gold"
+          onClick={() => {
+            close();
+            unlockAudio();
+            playCutscene(chapter2TeaserCutscene({ name: HERO.short, portrait: HERO.portrait, color: HERO.color }));
+          }}
+        >
+          ▶ Watch the Chapter 2 sneak peek
+        </button>
       </div>
     </div>
   );

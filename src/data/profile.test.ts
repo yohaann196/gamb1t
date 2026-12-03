@@ -1,0 +1,35 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import { applyGame, emptyProfile, hardestCampaign, loadProfile, recordCampaign, recordGame, ratingTitle } from './profile';
+
+const mem: Record<string, string> = {};
+beforeEach(() => {
+  for (const k of Object.keys(mem)) delete mem[k];
+  (globalThis as any).localStorage = { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => (mem[k] = v), removeItem: (k: string) => delete mem[k] };
+});
+
+describe('career profile', () => {
+  it('climbs with wins against stronger players and records every game', () => {
+    const p = emptyProfile();
+    const up = applyGame(p, 1400, 'win', 'boss', 32);
+    expect(up).toBeGreaterThan(25);
+    applyGame(p, 900, 'loss', 'guard');
+    applyGame(p, 1000, 'draw', 'event');
+    expect(p.record).toEqual({ w: 1, l: 1, d: 1 });
+    expect(p.byCategory.boss).toEqual({ w: 1, l: 0, d: 0 });
+    expect(p.peak).toBeGreaterThanOrEqual(p.rating);
+  });
+  it('persists across journeys and counts a campaign only once', () => {
+    recordGame(1200, 'win', 'guard');
+    recordCampaign('knight', 'peacemaker-redeemed', 7);
+    recordCampaign('knight', 'peacemaker-redeemed', 7);
+    recordCampaign('legend', 'devourer-caged', 9);
+    const p = loadProfile();
+    expect(p.record.w).toBe(1);
+    expect(p.campaigns.length).toBe(2);
+    expect(hardestCampaign(p)?.id).toBe('legend');
+  });
+  it('gives a title for every rating band', () => {
+    expect(ratingTitle(800)).toBe('Beginner');
+    expect(ratingTitle(2750)).toBe('Super Grandmaster');
+  });
+});

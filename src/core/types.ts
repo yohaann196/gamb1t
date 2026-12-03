@@ -60,6 +60,10 @@ export interface BattleInfo {
   /** which colour the player controls */
   playerColor: Side;
   opponentRating: number;
+  /** special events: who you play as (defaults to Levy) */
+  playerName?: string;
+  playerPortrait?: import('../data/legends').PortraitSpec;
+  playerColorHex?: string;
   /** the rating used for Elo and strength when the displayed one is a bluff (Witty's 9999) */
   ratedAs?: number;
   opponentName: string;

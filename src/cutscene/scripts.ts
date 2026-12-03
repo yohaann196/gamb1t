@@ -1,3 +1,5 @@
+import { PEDDLER_BY_ID } from '../adventure/peddlers';
+import { MITTENS } from '../adventure/chapters';
 import type { Actor2, CutsceneScript, PanelBg, Particles, Shot } from './types';
 import type { Expression } from './portrait/portrait';
 import { LEGEND_BY_ID, type Legend, type PortraitSpec } from '../data/legends';
@@ -551,7 +553,7 @@ export function fallenTroopCutscene(hero: Actor, troop: string, piece: PieceType
     id: 'fallen',
     accent: '#8d99ae',
     shots: [
-      { type: 'flashback', text: `${troop} followed you from Caissa's Meadow. They will not follow you any further.`, piece, duration: 3.4, transition: 'ink', particles: 'ash' },
+      { type: 'flashback', text: `${troop} followed you from the Opening Meadow. They will not follow you any further.`, piece, duration: 3.4, transition: 'ink', particles: 'ash' },
       say(hero, 'sad', `Rest, ${troop.split(' ').slice(-1)[0]}. I'll finish this. For you.`, { bg: 'storm', move: 'drift', duration: 2.6, particles: 'rain', transition: 'ink' }),
     ],
   };
@@ -571,6 +573,21 @@ export function lastStandCutscene(boss: Actor, bossId?: string): CutsceneScript 
 }
 
 /** The hero is far behind... and refuses to fall. */
+/** A boss mated before its last phase refuses to fall: the mating pieces are blasted off the board. */
+export function secondWindCutscene(boss: Actor, hero: Actor): CutsceneScript {
+  return {
+    id: 'second-wind',
+    accent: boss.color,
+    shots: [
+      { type: 'board', mode: 'low', duration: 1.2, slowmo: 0.4, caption: 'Checkmate...?' },
+      { type: 'flash', color: '#ffffff', duration: 0.2 },
+      say(boss, 'angry', 'No. NOT YET. A king does not fall before the last act!', { aura: boss.color, glow: '#ffffff', bg: 'aura', move: 'push', shake: 14, duration: 2.8, particles: 'shards', tint: boss.color, transition: 'flash' }),
+      { type: 'shout', text: '再起', sub: 'SECOND WIND · YOUR MATING PIECES ARE BLASTED OFF THE BOARD', actor: a2(boss, 'shout'), duration: 2, particles: 'shards', tint: boss.color },
+      say(hero, 'shock', 'He just... wiped my attackers off the board. Is that even LEGAL?', { bg: 'tone', duration: 2.2 }),
+    ],
+  };
+}
+
 /** Gotham's signature: he loses a rook and gets STRONGER. */
 export function rookRageCutscene(hero: Actor): CutsceneScript {
   return {
@@ -882,7 +899,7 @@ export function shrineCutscene(hero: Actor, first: boolean, realm: string): Cuts
     id: 'shrine-first',
     accent: '#ffd166',
     shots: [
-      { type: 'scene', bg: 'sunset', title: 'A SHRINE OF PASSANT', caption: 'Once lit for Caïssa, goddess of chess. Now haunted by a very smug ghost pawn.', piece: 'p', pieceColor: 'w', duration: 3.4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
+      { type: 'scene', bg: 'sunset', title: 'A SHRINE OF PASSANT', caption: 'Once lit for the old champions. Now haunted by a very smug ghost pawn.', piece: 'p', pieceColor: 'w', duration: 3.4, particles: 'motes', tint: '#ffd166', transition: 'iris' },
       { type: 'flashback', text: 'Rest here, and your wounds will mend. Pray here, and your troops will train. Return here, if you fall.', duration: 3.6, transition: 'ink' },
       say(hero, 'smile', 'A save point. Chat, we love a save point.', { bg: 'gold', move: 'drift', duration: 2.4, particles: 'sparkles', transition: 'wipe' }),
     ],
@@ -1827,4 +1844,65 @@ export function grandFinaleCutscene(hero: Actor): CutsceneScript {
   const k = 600 / total;
   for (const x of timed) (x as { duration: number }).duration = +((x as { duration: number }).duration * k).toFixed(2);
   return { id: 'grand-finale', accent: '#ffd166', shots };
+}
+
+// ================================================================== Chapter 2 sneak peek
+
+/** A teaser for Chapter 2: the industrial age, the rifts, Stockfish steps forward, Mittens. */
+export function chapter2TeaserCutscene(hero: Actor): CutsceneScript {
+  const fish = PEDDLER_BY_ID.stockfish;
+  const F: Actor = { name: fish.name, portrait: fish.spec, color: fish.color };
+  const M: Actor = { name: MITTENS.name, portrait: MITTENS.spec, color: MITTENS.color };
+  return {
+    id: 'chapter2-teaser',
+    accent: '#9b5de5',
+    shots: [
+      { type: 'title', text: 'CHAPTER 2', sub: 'THE RIFTING AGE · SNEAK PEEK', color: '#9b5de5', bg: 'void', duration: 3, transition: 'iris' },
+      { type: 'scene', bg: 'dark', title: 'A NEW AGE', caption: 'With the Seven gone, the realm builds. Rails across the meadow. Smokestacks over the Citadel. The map is not the map you know.', piece: 'r', pieceColor: 'w', duration: 4.2, particles: 'ash', transition: 'iris' },
+      { type: 'scene', bg: 'storm', title: 'THE RIFTS', caption: 'Then the board starts to tear. Squares vanish. Whole files fall into the dark, at random, without a sound.', piece: 'p', pieceColor: 'b', duration: 4, particles: 'shards', tint: '#9b5de5', transition: 'flash' },
+      say(hero, 'shock', 'Chat... the e-file is gone. Like, GONE. Who deletes a file?', { bg: 'tone', duration: 2.6 }),
+      { type: 'silhouette', actor: a2(F, 'neutral'), text: 'STOCKFISH', sub: 'No longer just a merchant', duration: 2.6, transition: 'iris' },
+      say(F, 'neutral', 'I have calculated every rift, Gotham. Forty moves deep. They are not random. Something with a 1-Elo rating is making them, and it has never once been wrong about losing.', { bg: 'aura', aura: F.color, duration: 4.4, particles: 'motes', tint: F.color }),
+      say(hero, 'shock', 'One Elo? That is not a threat, that is a free win.', { bg: 'tone', duration: 2.2 }),
+      say(F, 'neutral', 'That is what the Seven said about you.', { bg: 'aura', aura: F.color, duration: 2.6 }),
+      { type: 'silhouette', actor: a2(M, 'smug'), text: 'MITTENS', sub: '1 Elo · Chapter 2 villain', duration: 3, transition: 'flash' },
+      say(M, 'smug', 'Meow.', { bg: 'void', aura: '#9b5de5', move: 'pull', duration: 2.4, particles: 'shards', tint: '#9b5de5' }),
+      { type: 'title', text: 'CHAPTER 2', sub: 'COMING SOON', color: '#9b5de5', bg: 'void', duration: 3, transition: 'flash' },
+    ],
+  };
+}
+
+// ================================================================== special events
+
+/** World Championship 2026: Gotham sets the scene from the commentary booth. */
+export function eventIntroCutscene(hero: Actor, ev: { title: string; subtitle: string; when: string; where: string; facts: string[] }, me: Actor, opp: Actor, oppLine: string, level: string): CutsceneScript {
+  return {
+    id: 'event-intro',
+    accent: '#ffd166',
+    shots: [
+      { type: 'title', text: 'SPECIAL EVENT', sub: ev.title.toUpperCase(), color: '#ffd166', bg: 'void', duration: 2.6, transition: 'iris' },
+      { type: 'scene', bg: 'throne', title: ev.where.toUpperCase(), caption: `${ev.when} · ${ev.facts.join(' · ')}`, piece: 'k', pieceColor: 'w', duration: 4.4, particles: 'sparkles', tint: '#ffd166', transition: 'iris' },
+      say(hero, 'smile', `Ladies and gentlemen, welcome to ${ev.where.split(',').slice(-2).join(',').trim()}. ${ev.subtitle}. The World Championship. I have my coffee, I have my chat, and I have absolutely no idea what is about to happen.`, { bg: 'gold', duration: 4.6, particles: 'sparkles', chat: chatBurst('win', 6) }),
+      { type: 'lineup', actors: [a2(me, 'determined'), a2(opp, 'smirk')], title: ev.subtitle.toUpperCase(), caption: `You are ${me.name}. Your opponent plays at ${level} strength.`, duration: 3.6, transition: 'flash' },
+      say(opp, 'smirk', oppLine, { bg: 'aura', aura: opp.color, duration: 3.4, particles: 'motes', tint: opp.color }),
+      say(hero, 'shout', 'The clocks are running. No techniques, no relics, no aliens. Just chess. LET\'S GO!', { bg: 'speed', move: 'push', shake: 8, duration: 2.6, chat: chatBurst('alien_gambit', 6) }),
+    ],
+  };
+}
+
+export function eventOutroCutscene(hero: Actor, me: Actor, result: 'win' | 'loss' | 'draw'): CutsceneScript {
+  const line =
+    result === 'win'
+      ? `${me.name.split(' ')[0]} WINS! Ladies and gentlemen, that is how you play a World Championship game. Chat, clip it. Clip ALL of it.`
+      : result === 'draw'
+        ? 'A draw. Half a point each, and my heart rate is somewhere around 190. That was a FIGHT.'
+        : `And that is resignation. ${me.name.split(' ')[0]} will have to regroup. It happens to the best of them. It happens to me every single day.`;
+  return {
+    id: 'event-outro',
+    accent: '#ffd166',
+    shots: [
+      { type: 'title', text: result === 'win' ? 'VICTORY' : result === 'draw' ? 'DRAW' : 'DEFEAT', sub: 'WORLD CHAMPIONSHIP 2026', color: result === 'win' ? '#ffd166' : result === 'draw' ? '#9ad1ff' : '#ff5d73', bg: result === 'win' ? 'gold' : 'void', duration: 2.4, particles: result === 'win' ? 'sparkles' : 'ash', transition: 'flash' },
+      say(hero, result === 'loss' ? 'sad' : 'smile', line, { bg: result === 'win' ? 'gold' : 'tone', duration: 4.2, chat: chatBurst(result === 'win' ? 'win' : 'death', 6) }),
+    ],
+  };
 }

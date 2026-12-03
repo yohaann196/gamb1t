@@ -273,9 +273,10 @@ export function BattleHUD() {
         <div className="modal-backdrop" style={{ background: 'rgba(8,5,14,0.35)' }}>
           <div className="modal panel result" style={{ width: 520, textAlign: 'center' }}>
             <div className="result-title" style={{ color: outcome.result.result === 'win' ? '#ffd166' : outcome.result.result === 'loss' ? '#ff5d73' : '#adb5bd' }}>
-              {outcome.result.result === 'win' ? 'VICTORY' : outcome.result.result === 'loss' ? 'DEFEAT' : 'STALEMATE'}
+              {outcome.result.result === 'win' ? 'VICTORY' : outcome.result.result === 'loss' ? 'DEFEAT' : /stalemate/i.test(outcome.result.reason) ? 'STALEMATE' : 'DRAW'}
             </div>
             <div className="title-font muted">{outcome.result.reason}</div>
+            <EvalGraph trail={session.evalTrail} quality={session.quality} won={outcome.result.result} />
             <div style={{ margin: '14px 0', fontSize: 14 }}>
               {outcome.lines.map((l, i) => <div key={i} style={{ margin: '4px 0' }}>{l}</div>)}
               {session.moments.filter((m) => m.by === 'player').length > 0 && (
@@ -364,6 +365,44 @@ function QualityPop({ pop }: { pop: { ply: number; q: MoveQuality; san: string }
       <span className="mq-pop-glyph">{QUALITY[pop.q].glyph}</span>
       <span className="mq-pop-label">{QUALITY[pop.q].label}</span>
       <span className="mq-pop-san">{pop.san}</span>
+    </div>
+  );
+}
+
+/** The game at a glance: the engine's evaluation after every move, with your notable moves marked. */
+function EvalGraph({ trail, quality, won }: { trail: number[]; quality: Record<number, MoveQuality>; won: string }) {
+  const pts: [number, number][] = [];
+  trail.forEach((v, i) => v !== undefined && pts.push([i, v]));
+  if (pts.length < 4) return null;
+  const n = Math.max(...pts.map((p) => p[0]));
+  const W = 440;
+  const H = 70;
+  const x = (i: number) => (i / Math.max(1, n)) * W;
+  // squash the evaluation so the ±3 pawn range uses most of the height
+  const y = (v: number) => H / 2 - (Math.tanh(v / 400) * H) / 2.1;
+  const line = pts.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area = `0,${H / 2} ${line} ${x(n).toFixed(1)},${H / 2}`;
+  return (
+    <div className="eval-graph">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <defs>
+          <clipPath id="eg-top"><rect x="0" y="0" width={W} height={H / 2} /></clipPath>
+          <clipPath id="eg-bot"><rect x="0" y={H / 2} width={W} height={H / 2} /></clipPath>
+        </defs>
+        <polygon points={area} fill="rgba(255,255,255,0.78)" clipPath="url(#eg-top)" />
+        <polygon points={area} fill="rgba(255,93,115,0.35)" clipPath="url(#eg-bot)" />
+        <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="rgba(255,255,255,0.25)" strokeDasharray="3 3" />
+        {Object.entries(quality).map(([ply, q]) => {
+          const i = Number(ply) + 1;
+          const v = trail[i];
+          if (v === undefined || (q !== 'brilliant' && q !== 'blunder' && q !== 'mistake')) return null;
+          return <circle key={ply} cx={x(i)} cy={y(v)} r={4} className={`eg-dot mq-${q}`} />;
+        })}
+      </svg>
+      <div className="eg-legend muted">
+        <span>your advantage ↑</span>
+        <span>{won === 'win' ? 'you converted it' : won === 'loss' ? 'where it slipped away' : 'evenly fought'}</span>
+      </div>
     </div>
   );
 }

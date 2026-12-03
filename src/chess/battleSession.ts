@@ -113,6 +113,8 @@ export class BattleSession {
   oracleUses = 0;
   threatArrow: { from: string; to: string } | null = null;
   lastMove: Move | null = null;
+  /** the evaluation after each ply (player's point of view, capped at ±10), for the result card's graph */
+  evalTrail: number[] = [];
   /** grades of the player's moves, by ply index */
   quality: Record<number, MoveQuality> = {};
   /** the latest notable grade, for the HUD's pop-up */
@@ -504,6 +506,7 @@ export class BattleSession {
       const sc = scoreOf(lines[0]);
       const pov = this.chess.turn() === this.player ? 1 : -1;
       this.evalCp = Math.max(-3000, Math.min(3000, sc * pov));
+      this.evalTrail[this.sanHistory.length] = Math.max(-1000, Math.min(1000, this.evalCp));
       this.evalMate = lines[0].mate !== null ? lines[0].mate * pov : null;
     } catch {
       /* engine unavailable */

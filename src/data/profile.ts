@@ -34,6 +34,10 @@ export interface Profile {
   events: EventRecord[];
   /** the most recent rated games, newest last */
   recent?: { at: number; category: GameCategory; opponent: number; result: 'win' | 'loss' | 'draw'; delta: number }[];
+  /** the strongest opponent ever beaten */
+  bestWin?: { opponent: number; category: GameCategory; at: number };
+  /** the longest run of wins, and the current one */
+  streak?: { best: number; now: number };
   /** how the player's moves were graded across all rated games */
   moves?: { total: number; best: number; brilliant: number; inaccuracy: number; mistake: number; blunder: number };
   created: number;
@@ -76,6 +80,10 @@ export function applyGame(p: Profile, opponent: number, result: 'win' | 'loss' |
   p.record[key]++;
   const c = (p.byCategory[category] ??= { w: 0, l: 0, d: 0 });
   c[key]++;
+  if (result === 'win' && opponent > (p.bestWin?.opponent ?? 0)) p.bestWin = { opponent: Math.round(opponent), category, at: Date.now() };
+  const st = (p.streak ??= { best: 0, now: 0 });
+  st.now = result === 'win' ? st.now + 1 : result === 'draw' ? st.now : 0;
+  st.best = Math.max(st.best, st.now);
   (p.recent ??= []).push({ at: Date.now(), category, opponent: Math.round(opponent), result, delta });
   if (p.recent.length > 30) p.recent.splice(0, p.recent.length - 30);
   return delta;

@@ -1078,6 +1078,7 @@ function ProfilePage({ close }: { close: () => void }) {
           <div className="pf-k">Record</div>
           <div className="pf-v">{p.record.w}W · {p.record.l}L · {p.record.d}D</div>
           <div className="muted">{games} rated games · {pct}% score</div>
+          {p.bestWin && <div className="muted" style={{ fontSize: 12 }}>Best win: <b className="gold-text">{p.bestWin.opponent}</b> · Longest win streak: <b>{p.streak?.best ?? 0}</b></div>}
           {p.moves && p.moves.total > 0 && (
             <div className="muted" style={{ fontSize: 12 }}>
               Accuracy <b className="gold-text">{accuracy(p) ?? '–'}{accuracy(p) !== null ? '%' : ''}</b> · <span className="mq-brilliant">!! {p.moves.brilliant}</span> · <span className="mq-blunder">?? {p.moves.blunder}</span>

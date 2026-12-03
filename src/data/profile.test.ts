@@ -61,3 +61,16 @@ describe('move grades in the profile', () => {
     expect(accuracy(p)).toBe(80);
   });
 });
+
+describe('best win and streaks', () => {
+  it('remembers the strongest opponent beaten and the longest streak', () => {
+    const p = emptyProfile();
+    applyGame(p, 1200, 'win', 'guard');
+    applyGame(p, 1500, 'win', 'boss');
+    applyGame(p, 1400, 'draw', 'elite');
+    applyGame(p, 1100, 'win', 'guard');
+    applyGame(p, 1800, 'loss', 'boss');
+    expect(p.bestWin?.opponent).toBe(1500);
+    expect(p.streak).toEqual({ best: 3, now: 0 });
+  });
+});

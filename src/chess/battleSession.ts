@@ -767,10 +767,12 @@ export class BattleSession {
       case 'restore': {
         const lostTypes = [...this.capturedPieces[this.enemy]].sort((a, b) => VAL[b] - VAL[a]);
         for (let i = 0; i < e.count && lostTypes.length; i++) {
-          const t = lostTypes.shift() as PieceType;
+          const lost = lostTypes.shift() as PieceType;
+          // a fallen queen comes back as a rook: phases bend the game, they should not decide it
+          const t: PieceType = lost === 'q' ? 'r' : lost;
           const home = this.enemy === 'b' ? (t === 'p' ? ['a7', 'b7', 'c7', 'd7', 'e7', 'f7', 'g7', 'h7'] : ['a8', 'b8', 'c8', 'd8', 'f8', 'g8', 'h8']) : t === 'p' ? ['a2', 'b2', 'c2', 'd2', 'e2', 'f2', 'g2', 'h2'] : ['a1', 'b1', 'c1', 'd1', 'f1', 'g1', 'h1'];
           if (this.place(t, this.enemy, [...home, ...this.enemyHalf()], 'summon')) {
-            const idx = this.capturedPieces[this.enemy].indexOf(t);
+            const idx = this.capturedPieces[this.enemy].indexOf(lost);
             if (idx >= 0) this.capturedPieces[this.enemy].splice(idx, 1);
           }
         }

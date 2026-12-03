@@ -443,6 +443,10 @@ export function enterWorld(fresh = false) {
     },
     onPickup: (kind: 'pawn' | 'pot', id: string) => pickup(kind, id),
     onPerfectDodge: () => ui().pickup('✦', 'Perfect dodge! Strike now for an ambush', '#7df9ff'),
+    onHint: (id: string) => {
+      const text = HINTS[id];
+      if (text && firstTime(`hint-${id}`)) ui().toast(text, 'info');
+    },
   };
   if (!world || fresh) {
     if (titleWorld) {
@@ -677,6 +681,14 @@ export function travelTo(shrineId: string) {
   impactFrame(0.6);
   save();
 }
+
+/** One-time contextual hints, Zelda style: shown the first time each situation comes up. */
+const HINTS: Record<string, string> = {
+  glide: 'Falling? Press Space in mid-air to open your paraglider.',
+  lockon: 'A warrior spotted you! F locks on. Dodge (Q) during its red flash for a perfect dodge, or strike first for an ambush.',
+  pot: 'Clay pots hide a little gold. Strike them!',
+  pawn: 'A Lost Pawn is nearby: follow the shimmering ♙ on your compass. Every eight make a new heart.',
+};
 
 /** Lost Pawns (every 8 found is a new heart) and gold from broken pots. */
 function pickup(kind: 'pawn' | 'pot', id: string) {

@@ -30,6 +30,8 @@ export interface OpenWorldCallbacks {
   onPickup?(kind: 'pawn' | 'pot', id: string): void;
   /** a perfect dodge (for the HUD flourish) */
   onPerfectDodge?(): void;
+  /** a one-time contextual hint (the flow decides if it was already shown) */
+  onHint?(id: string): void;
 }
 
 
@@ -180,6 +182,19 @@ export class OpenWorldStage implements Stage {
   gradeTint = new THREE.Color(1, 1, 1);
   gradeSat = 1.18;
   private ambT = 0;
+  private hinted = new Set<string>();
+  private padMove = new THREE.Vector2();
+  private padSprint = false;
+  /** on-screen joystick (touch devices) */
+  touchMove = new THREE.Vector2();
+  private padPrev: boolean[] = [];
+  /** gamepad buttons the HUD handles (gourd, menu, map) */
+  padAction: ((a: 'gourd' | 'menu' | 'map') => void) | null = null;
+  private hint(id: string) {
+    if (this.hinted.has(id) || this.attract) return;
+    this.hinted.add(id);
+    this.cb.onHint?.(id);
+  }
   /** time of day, 0..1 (0.5 = noon); a full day takes 16 minutes */
   dayT = 0.36;
   private baseSun = new THREE.Color('#fff1d6');
@@ -187,6 +202,8 @@ export class OpenWorldStage implements Stage {
   private baseHemiI = 0.9;
   /** accessibility: no shake, no hit-stop */
   reduceMotion = false;
+  /** graphics quality: low trims the grass field, wildlife and draw distance */
+  quality: 'low' | 'medium' | 'high' = 'high';
   /** photo mode: world paused, free orbit camera */
   photo = false;
   lookSensitivity = 1;
@@ -892,6 +909,11 @@ export class OpenWorldStage implements Stage {
   }
 
   private updateWildlife(dt: number, time: number, regId: string) {
+    if (this.quality === 'low') {
+      this.birds.visible = false;
+      this.fireflies.visible = false;
+      return;
+    }
     const day = 1 - this.nightK;
     const birdsOn = day > 0.5 && regId !== 'volcano' && regId !== 'citadel' && regId !== 'forest';
     this.birds.visible = birdsOn;
@@ -970,7 +992,7 @@ export class OpenWorldStage implements Stage {
 
   private updateCulling() {
     const f = this.scene.fog as THREE.Fog;
-    const far = (f?.far ?? 400) + 40;
+    const far = ((f?.far ?? 400) + 40) * (this.quality === 'low' ? 0.6 : this.quality === 'medium' ? 0.8 : 1);
     const cx = this.camera.position.x;
     const cz = this.camera.position.z;
     for (const c of this.culled) {
@@ -1057,16 +1079,16 @@ export class OpenWorldStage implements Stage {
 
   /** Witty Alien's little saucer, following GothamChess around. */
   // ------------------------------------------------------------ lush ground near the hero
-  private patch: { grass: THREE.InstancedMesh; flowers: THREE.InstancedMesh[]; cx: number; cz: number } | null = null;
+  private patch: { grass: THREE.InstancedMesh; flowers: THREE.InstancedMesh[]; cx: number; cz: number; r: number } | null = null;
 
   /** A dense field of grass and wildflowers that follows the hero (cheap, and the near ground never looks bare). */
   private updateGrassPatch() {
     const CELL = 1.5;
-    const R = 30;
+    const R = this.quality === 'low' ? 14 : this.quality === 'medium' ? 22 : 30;
     const cx = Math.round(this.pos.x / 8) * 8;
     const cz = Math.round(this.pos.z / 8) * 8;
-    if (this.patch && this.patch.cx === cx && this.patch.cz === cz) return;
-    const max = Math.ceil(((2 * R) / CELL) ** 2);
+    if (this.patch && this.patch.cx === cx && this.patch.cz === cz && this.patch.r === R) return;
+    const max = Math.ceil(((2 * 30) / CELL) ** 2);
     if (!this.patch) {
       const mat = windMaterial(0.35);
       this.windMats.push(mat);
@@ -1080,10 +1102,11 @@ export class OpenWorldStage implements Stage {
         im.frustumCulled = false;
         this.scene.add(im);
       }
-      this.patch = { grass, flowers, cx, cz };
+      this.patch = { grass, flowers, cx, cz, r: R };
     }
     this.patch.cx = cx;
     this.patch.cz = cz;
+    this.patch.r = R;
     const w = getWorld();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -1389,16 +1412,70 @@ export class OpenWorldStage implements Stage {
     }
   }
 
+  /** Controller support (standard mapping): sticks, face buttons, bumpers. */
+  private pollGamepad(dt: number) {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = [...pads].find((g) => g && g.connected);
+    if (!gp) {
+      this.padMove.set(0, 0);
+      this.padSprint = false;
+      return;
+    }
+    const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    this.padMove.set(dz(gp.axes[0] ?? 0), dz(gp.axes[1] ?? 0));
+    const rx = dz(gp.axes[2] ?? 0);
+    const ry = dz(gp.axes[3] ?? 0);
+    const pressed = gp.buttons.map((b) => b.pressed);
+    const edge = (i: number) => pressed[i] && !this.padPrev[i];
+    this.padSprint = (gp.buttons[7]?.value ?? 0) > 0.4 || !!pressed[10];
+    if (!this.frozen) {
+      this.yaw -= rx * dt * 2.6 * this.lookSensitivity;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + ry * dt * 1.8 * this.lookSensitivity * (this.invertY ? -1 : 1), -0.3, 0.95);
+      if (rx || ry) this.lookIdle = 0;
+      if (edge(0)) this.onKey(new KeyboardEvent('keydown', { key: ' ' }), true);
+      if (edge(1)) this.dodge();
+      if (edge(2)) this.strike();
+      if (edge(3) && this.prompt) this.cb.onInteract(this.prompt);
+      if (edge(4)) this.toggleLockOn();
+      if (edge(11)) {
+        this.yaw = this.facing + Math.PI;
+        this.pitch = 0.2;
+      }
+      if (edge(12)) this.padAction?.('gourd');
+      if (edge(8)) this.padAction?.('map');
+    }
+    if (edge(9)) this.padAction?.('menu');
+    this.padPrev = pressed;
+  }
+
+  /** On-screen buttons (touch devices). */
+  touchAction(a: 'jump' | 'dodge' | 'strike' | 'interact' | 'lock') {
+    if (this.frozen) return;
+    if (a === 'jump') this.onKey(new KeyboardEvent('keydown', { key: ' ' }), true);
+    else if (a === 'dodge') this.dodge();
+    else if (a === 'strike') this.strike();
+    else if (a === 'lock') this.toggleLockOn();
+    else if (this.prompt) this.cb.onInteract(this.prompt);
+  }
+
+  /** Touch-drag look. */
+  touchLook(dx: number, dy: number) {
+    if (this.frozen && !this.photo) return;
+    this.yaw -= dx * 0.006 * this.lookSensitivity;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004 * this.lookSensitivity, -0.3, 0.95);
+    this.lookIdle = 0;
+  }
+
   private inputDir() {
-    let x = 0;
-    let z = 0;
+    let x = this.padMove.x + this.touchMove.x;
+    let z = this.padMove.y + this.touchMove.y;
     if (this.keys.has('w') || this.keys.has('arrowup')) z -= 1;
     if (this.keys.has('s') || this.keys.has('arrowdown')) z += 1;
     if (this.keys.has('a') || this.keys.has('arrowleft')) x -= 1;
     if (this.keys.has('d') || this.keys.has('arrowright')) x += 1;
     const v = new THREE.Vector3(x, 0, z);
     if (v.lengthSq() === 0) return v;
-    v.normalize();
+    if (v.lengthSq() > 1) v.normalize();
     // camera-relative: camera looks along -(sin yaw, cos yaw)
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -1645,6 +1722,7 @@ export class OpenWorldStage implements Stage {
     dt = Math.min(dt, 0.05);
     const s = this.state;
     if (this.attract) return this.updateAttract(dt, time);
+    this.pollGamepad(dt);
     // hit-stop: a few frames of near-freeze when a blow lands
     if (this.reduceMotion) {
       this.hitStop = 0;
@@ -1660,7 +1738,7 @@ export class OpenWorldStage implements Stage {
     }
     // --- movement
     const dir = this.frozen ? new THREE.Vector3() : this.inputDir();
-    const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft')) && dir.lengthSq() > 0 && this.stamina > 2;
+    const wantSprint = (this.keys.has('shift') || this.keys.has('shiftleft') || this.padSprint || this.touchMove.length() > 0.95) && dir.lengthSq() > 0 && this.stamina > 2;
     this.sprinting = wantSprint && this.grounded;
     let target = 0;
     if (this.rollT > 0) {
@@ -1697,6 +1775,7 @@ export class OpenWorldStage implements Stage {
       this.staminaDelay = 0.6;
     } else this.vel.y -= 26 * dt;
     this.glider.visible = this.gliding;
+    if (!this.grounded && !this.gliding && this.vel.y < -9 && !this.frozen) this.hint('glide');
     // uphill slows you down, water makes you wade
     const hHere = heightAt(this.pos.x, this.pos.z);
     const inWater = hHere < WATER_LEVEL - 0.2;
@@ -1906,6 +1985,10 @@ export class OpenWorldStage implements Stage {
     bp.value += (1 - bp.value) * Math.min(1, dt * 2);
 
     // --- Lost Pawns: spin, bob, and pick up on touch
+    if (this.time % 1 < dt) {
+      if (this.sensePawn(40)) this.hint('pawn');
+      if (this.pots.some((pt) => !pt.broken && Math.abs(pt.x - this.pos.x) + Math.abs(pt.z - this.pos.z) < 9)) this.hint('pot');
+    }
     for (const pw of this.pawns) {
       if (pw.taken) continue;
       if (Math.abs(pw.x - this.pos.x) + Math.abs(pw.z - this.pos.z) > 160) continue;
@@ -1995,6 +2078,7 @@ export class OpenWorldStage implements Stage {
       const alert = en.g.getObjectByName('alert')!;
       if (!en.aggro && d < 15 && !this.frozen) {
         en.aggro = true;
+        this.hint('lockon');
         en.alertT = 1.1;
         sfx('check');
       }

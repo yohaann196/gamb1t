@@ -2024,3 +2024,14 @@ body.cosmetic-font .phase-banner {
 .trailer-modal .tm-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; color: #f4ead5; font-size: 13px; }
 .trailer-modal .tm-row b { flex: 1; font-family: Cinzel, serif; }
 .trailer-modal .tm-row a { color: #ffd166; }
+.pf-recent { display: grid; gap: 3px; margin-top: 4px; }
+.pf-recent > div { display: grid; grid-template-columns: 24px 1fr 1fr 40px; align-items: center; gap: 6px; font-size: 12px; }
+.pf-recent .ev-res { margin: 0; }
+/* touch controls (pass 55) */
+.tc-stick { position: fixed; left: 0; top: 0; width: 104px; height: 104px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.35); z-index: 30; pointer-events: none; }
+.tc-knob { position: absolute; left: 32px; top: 32px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 209, 102, 0.75); box-shadow: 0 0 12px rgba(255,209,102,0.6); }
+.tc-buttons { position: fixed; right: 18px; bottom: 120px; z-index: 30; display: grid; grid-template-columns: repeat(3, 58px); gap: 10px; align-items: center; justify-items: center; }
+.tc-btn { width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); background: rgba(12, 8, 22, 0.6); color: #fff; font: 800 22px Inter, sans-serif; touch-action: none; }
+.tc-btn.big { width: 70px; height: 70px; grid-column: 3; grid-row: 2; border-color: #ffd166; color: #ffd166; }
+.tc-btn.small { width: 44px; height: 44px; font-size: 16px; }
+@media (pointer: coarse) { .lockhint { display: none; } }

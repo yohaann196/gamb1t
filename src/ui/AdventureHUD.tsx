@@ -10,6 +10,7 @@ import { getWorld, REGION_BY_ID } from '../adventure/world';
 import { LEGEND_BY_ID } from '../data/legends';
 import { HERO } from '../adventure/state';
 import { Portrait } from './Portrait';
+import { TouchControls } from './TouchControls';
 
 /** Live HUD for exploration: bars, compass, prompts, title cards, speed lines. */
 export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
@@ -46,6 +47,13 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       setLocked((v) => (v === lk ? v : lk));
       if (w && !dungeon) {
         drawStaminaWheel(wheelRef.current, w);
+        w.padAction ??= (a) => {
+          const st = useUI.getState();
+          if (st.modal || st.cutscene) return;
+          if (a === 'gourd') useElixir();
+          else if (a === 'map') st.openModal({ kind: 'menu', tab: 'map' });
+          else st.openModal({ kind: 'menu', tab: 'quests' });
+        };
         const gr = runtime.pipeline?.grade;
         if (gr) {
           gr.uniforms.tint.value.copy(w.gradeTint);
@@ -63,6 +71,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
         w.reduceMotion = rm;
         w.lookSensitivity = st.sensitivity || 1;
         w.invertY = !!st.invertY;
+        w.quality = st.quality;
         drawSpeedLines(linesRef.current, w.sprinting && !rm ? Math.min(1, (w.speed - 8) / 5) : 0);
       } else if (d) drawSpeedLines(linesRef.current, 0);
       raf = requestAnimationFrame(loop);
@@ -204,6 +213,7 @@ export function AdventureHUD({ dungeon = false }: { dungeon?: boolean }) {
       )}
       {card && <TitleCardView />}
       <PickupFeed />
+      {!dungeon && <TouchControls />}
       {dungeon && (
         <div className="controls-hint">
           <span className="hint-key">WASD</span> move <span className="hint-key">Space</span> knight leap <span className="hint-key">E</span> interact

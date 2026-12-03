@@ -33,3 +33,19 @@ describe('career profile', () => {
     expect(ratingTitle(2750)).toBe('Super Grandmaster');
   });
 });
+
+describe('backup codes', () => {
+  it('round-trips the profile, trophies and endings', async () => {
+    const { exportBackup, importBackup } = await import('./profile');
+    recordGame(1300, 'win', 'boss', 32);
+    localStorage.setItem('gamb1t-trophies', JSON.stringify(['graduate']));
+    const code = exportBackup();
+    expect(code.startsWith('G1B-')).toBe(true);
+    for (const k of Object.keys(mem)) delete mem[k];
+    expect(importBackup('nonsense')).toBe(false);
+    expect(importBackup(code)).toBe(true);
+    expect(loadProfile().record.w).toBe(1);
+    expect(JSON.parse(localStorage.getItem('gamb1t-trophies')!)).toEqual(['graduate']);
+    expect(loadProfile().recent?.[0].delta).toBeGreaterThan(0);
+  });
+});

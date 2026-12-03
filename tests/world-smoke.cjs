@@ -51,6 +51,44 @@ const { chromium } = require('playwright');
     if (Math.abs(t - 0.9) > 0.02) throw new Error('dayT ' + t);
   });
   
+  await step('profile, story log, special event', async () => {
+    await p.evaluate(() => window.__gamb1t.flow.quitToTitle());
+    await p.waitForTimeout(1500);
+    for (const kind of ['storylog', 'profile', 'events']) { await p.evaluate((kind) => window.__gamb1t.store.getState().openModal({ kind }), kind); await p.waitForTimeout(400); }
+    const before = await p.evaluate(() => JSON.parse(localStorage.getItem('gamb1t-profile') || '{"events":[]}').events.length);
+    await p.click('text=▶ Play the game');
+    await p.waitForFunction(() => window.__gamb1t.flow.battle?.session.status === 'player', null, { timeout: 60000 });
+    await p.evaluate(() => window.__gamb1t.flow.battle.session.finish({ result: 'draw', reason: 'Draw agreed' }));
+    await p.waitForTimeout(2500);
+    await p.click('text=Continue').catch(() => {});
+    await p.waitForFunction(() => window.__gamb1t.store.getState().screen === 'title', null, { timeout: 30000 });
+    const after = await p.evaluate(() => JSON.parse(localStorage.getItem('gamb1t-profile')).events.length);
+    if (after !== before + 1) throw new Error(`event not recorded ${before} -> ${after}`);
+  });
+  // touch devices: the joystick moves Levy
+  const tctx = await b.newContext({ viewport: { width: 900, height: 600 }, hasTouch: true, isMobile: true });
+  const t = await tctx.newPage();
+  t.on('pageerror', (e) => errors.push('TOUCH ' + e.message));
+  await step('touch controls', async () => {
+    await p.close();
+    await t.bringToFront();
+    await t.goto(process.env.GAMB1T_URL || 'http://localhost:5173/');
+    await t.waitForFunction(() => window.__gamb1t, null, { timeout: 90000 });
+    await t.waitForTimeout(2500);
+    await t.evaluate(() => window.__gamb1t.store.getState().updateSettings({ cutscenes: 'off' }));
+    await t.tap('body'); await t.waitForTimeout(400);
+    await t.tap('text=New Journey'); await t.waitForTimeout(400);
+    await t.tap('text=Skip the training').catch(() => {});
+    await t.tap('text=Begin the Journey');
+    await t.waitForFunction(() => window.__gamb1t.store.getState().screen === 'world' && !window.__gamb1t.store.getState().busy, null, { timeout: 120000 });
+    await t.waitForSelector('.tc-buttons', { timeout: 5000 });
+    const p0 = await t.evaluate(() => window.__gamb1t.flow.getWorldStage().pos.toArray());
+    await t.evaluate(() => window.__gamb1t.flow.getWorldStage().touchMove.set(0, -1));
+    await t.waitForTimeout(1500);
+    await t.evaluate(() => window.__gamb1t.flow.getWorldStage().touchMove.set(0, 0));
+    const p1 = await t.evaluate(() => window.__gamb1t.flow.getWorldStage().pos.toArray());
+    if (Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) < 1) throw new Error('joystick did not move Levy');
+  });
   console.log("ERRORS", errors.length, JSON.stringify(errors.slice(0, 8)));
   process.exitCode = errors.length ? 1 : 0;
   await b.close();

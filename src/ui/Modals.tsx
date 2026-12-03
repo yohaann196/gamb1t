@@ -5,7 +5,7 @@ import { CHAPTERS } from '../adventure/chapters';
 import { chapter2TeaserCutscene } from '../cutscene/scripts';
 import { playCutscene, startSpecialEvent } from '../app/flow';
 import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
-import { hardestCampaign, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
+import { exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
@@ -463,6 +463,8 @@ const GUIDE: [string, string, string][] = [
   ['F', 'Lock on', 'Targets the nearest enemy; the camera keeps you both in frame.'],
   ['E', 'Interact', 'Shrines, merchants, chests, lore stones, thrones.'],
   ['C', 'Camera', 'Snaps the camera back behind Levy.'],
+  ['🎮', 'Controller', 'Left stick move (RT to sprint), right stick camera, A jump/glide, B dodge, X strike, Y interact, LB lock on, R3 camera, D-pad up gourd.'],
+  ['📱', 'Touch', 'On phones and tablets: drag the left side to move, drag anywhere else to look, and use the round buttons.'],
   ['P', 'Photo mode', 'Pause, orbit freely and pick a filter (1-5).'],
   ['R', 'Healing gourd', 'Drink to heal. Refilled at shrines and sold by merchants.'],
   ['♥', 'Hearts', 'Your HP. Return 8 Lost Pawns for another heart.'],
@@ -470,6 +472,8 @@ const GUIDE: [string, string, string][] = [
   ['⚡', 'Energy', 'Earned by capturing, checking and sacrificing. Spend it on techniques in battle.'],
   ['♜', 'Rook Rage', "Gotham's own relic: the first time you lose a rook in a battle, +50 Energy and you move twice."],
   ['◆', 'Relics', '32 in all: Gotham\'s own, a Crown relic from each fallen legend, and the rest from relic chests, trials, wandering legends, the Colosseum and Lost Pawns.'],
+  ['★', 'Profile', 'Your career rating: every rated game, journey and special event moves it. Back it up with a code from the Profile page.'],
+  ['🏆', 'Special Events', 'Step into real chess history from the title screen, starting with the 2026 World Championship.'],
   ['●', 'Gold', 'From victories, chests, clay pots, Lost Pawns and the Colosseum. Spend it with merchants.'],
   ['⛩', 'Shrines', 'Light them to heal, save and fast travel from the map.'],
   ['霧', 'Fog gates', 'Red: the throne is sealed, beat both guards. White: the legend awaits.'],
@@ -1087,6 +1091,29 @@ function ProfilePage({ close }: { close: () => void }) {
           <div className="pf-v">{p.campaigns.length} finished</div>
           <div className="muted">Hardest difficulty beaten: <b className="gold-text">{hardest ? hardest.name : 'none yet'}</b></div>
           {p.campaigns.slice(-3).map((c, i) => <div key={i} className="muted" style={{ fontSize: 11.5 }}>{c.difficulty} · {c.ending}</div>)}
+        </div>
+        <div className="pf-box">
+          <div className="pf-k">Recent games</div>
+          {(p.recent ?? []).length === 0 && <div className="muted">No rated games yet.</div>}
+          <div className="pf-recent">
+            {(p.recent ?? []).slice(-8).reverse().map((g, i) => (
+              <div key={i}>
+                <span className={`ev-res ${g.result}`}>{g.result === 'win' ? 'W' : g.result === 'draw' ? '½' : 'L'}</span>
+                <span>{g.category}</span>
+                <span className="muted">vs {g.opponent}</span>
+                <b style={{ color: g.delta >= 0 ? '#52d18a' : '#ff5d73' }}>{g.delta >= 0 ? '+' : ''}{g.delta}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="pf-box">
+          <div className="pf-k">Backup</div>
+          <div className="muted" style={{ fontSize: 12 }}>There is no server yet: your profile, trophies and endings live in this browser. Copy a backup code to move them to another device or browser.</div>
+          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+            <button className="btn small" onClick={() => { const c = exportBackup(); navigator.clipboard?.writeText(c).then(() => useUI.getState().toast('Backup code copied.', 'good'), () => prompt('Your backup code:', c)); }}>Copy backup code</button>
+            <button className="btn small" onClick={() => { const blob = new Blob([exportBackup()], { type: 'text/plain' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gamb1t-backup.txt'; a.click(); }}>Download</button>
+            <button className="btn small" onClick={() => { const c = prompt('Paste a GAMB1T backup code:'); if (!c) return; if (importBackup(c)) { useUI.getState().toast('Backup restored.', 'good'); close(); } else useUI.getState().toast('That is not a valid backup code.', 'bad'); }}>Restore…</button>
+          </div>
         </div>
         <div className="pf-box">
           <div className="pf-k">Achievements</div>

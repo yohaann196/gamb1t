@@ -125,7 +125,7 @@ export function Title() {
   }, [awake]);
 
   const items: { id: string; label: string; sub?: string; act: () => void }[] = [
-    ...(auto ? [{ id: 'continue', label: 'Continue', sub: `${auto.region || 'The Realm'} · ${auto.shards}/6 shards · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
+    ...(auto ? [{ id: 'continue', label: 'Continue', sub: `Chapter 1 · ${story.pct}% · ${auto.region || 'The Realm'} · rated ${auto.rating}`, act: () => continueGame('auto') }] : []),
     { id: 'new', label: 'New Journey', act: () => set({ screen: 'newgame' }) },
     { id: 'load', label: 'Load Game', act: () => openModal({ kind: 'saves' }) },
     { id: 'story', label: 'Story Log', sub: `Chapter 1 · ${story.pct}% · Chapter 2 coming soon`, act: () => openModal({ kind: 'storylog' }) },

@@ -5,7 +5,7 @@ import { CHAPTERS } from '../adventure/chapters';
 import { chapter2TeaserCutscene } from '../cutscene/scripts';
 import { playCutscene, startSpecialEvent } from '../app/flow';
 import { EVENT_BY_ID, EVENT_LEVELS, SPECIAL_EVENTS } from '../adventure/events';
-import { exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
+import { accuracy, exportBackup, hardestCampaign, importBackup, loadProfile, ratingTitle, type GameCategory } from '../data/profile';
 import { PEDDLER_BY_ID } from '../adventure/peddlers';
 import { MUSIC_ARTIST, MUSIC_LICENSE, TRACKS } from '../audio/music';
 import { earnedTrophies, TROPHIES, unlockTrophy } from '../data/trophies';
@@ -1078,6 +1078,11 @@ function ProfilePage({ close }: { close: () => void }) {
           <div className="pf-k">Record</div>
           <div className="pf-v">{p.record.w}W · {p.record.l}L · {p.record.d}D</div>
           <div className="muted">{games} rated games · {pct}% score</div>
+          {p.moves && p.moves.total > 0 && (
+            <div className="muted" style={{ fontSize: 12 }}>
+              Accuracy <b className="gold-text">{accuracy(p) ?? '–'}{accuracy(p) !== null ? '%' : ''}</b> · <span className="mq-brilliant">!! {p.moves.brilliant}</span> · <span className="mq-blunder">?? {p.moves.blunder}</span>
+            </div>
+          )}
           <div className="pf-cats">
             {cats.map(([id, name]) => {
               const c = p.byCategory[id];

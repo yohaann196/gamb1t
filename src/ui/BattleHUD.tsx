@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Move } from 'chess.js';
+import type { MoveQuality } from '../chess/battleSession';
 import { battle, leaveBattle } from '../app/flow';
 import { useUI } from './store';
 import { LEGEND_BY_ID } from '../data/legends';
@@ -226,6 +227,7 @@ export function BattleHUD() {
       {intro && !cutsceneOn && <BadgeIntro badges={badges} onDone={() => setIntro(false)} />}
 
       <Loadout session={session} adv={adv} info={info} targetMode={!!session.targetMode} />
+      {!cutsceneOn && <QualityPop pop={session.qualityPop} />}
       {!cutsceneOn && !intro && <OracleBanner session={session} adv={adv} />}
 
       {/* side: moves */}
@@ -234,8 +236,8 @@ export function BattleHUD() {
           {moves.map((m, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: '26px 1fr 1fr', background: i % 2 ? 'rgba(255,255,255,0.03)' : undefined }}>
               <span className="muted">{i + 1}.</span>
-              <span>{m[0]}</span>
-              <span>{m[1] ?? ''}</span>
+              <span>{m[0]}<QualityGlyph q={session.quality[i * 2]} /></span>
+              <span>{m[1] ?? ''}<QualityGlyph q={session.quality[i * 2 + 1]} /></span>
             </div>
           ))}
         </div>
@@ -328,4 +330,40 @@ function fmtClock(t: number) {
   const m = Math.floor(t / 60);
   const sec = Math.floor(t % 60);
   return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------- move grades
+
+const QUALITY: Record<MoveQuality, { glyph: string; label: string }> = {
+  brilliant: { glyph: '!!', label: 'Brilliant' },
+  best: { glyph: '★', label: 'Best move' },
+  good: { glyph: '', label: 'Good' },
+  inaccuracy: { glyph: '?!', label: 'Inaccuracy' },
+  mistake: { glyph: '?', label: 'Mistake' },
+  blunder: { glyph: '??', label: 'Blunder' },
+};
+
+function QualityGlyph({ q }: { q?: MoveQuality }) {
+  if (!q || !QUALITY[q].glyph) return null;
+  return <span className={`mq mq-${q}`} title={QUALITY[q].label}>{QUALITY[q].glyph}</span>;
+}
+
+/** A short pop-up when the player plays something brilliant, or something they will regret. */
+function QualityPop({ pop }: { pop: { ply: number; q: MoveQuality; san: string } | null }) {
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (!pop) return;
+    setShown(pop.ply);
+    sfx(pop.q === 'brilliant' ? 'relic' : pop.q === 'blunder' ? 'bad' : 'error');
+    const t = setTimeout(() => setShown(null), 2200);
+    return () => clearTimeout(t);
+  }, [pop?.ply]);
+  if (!pop || shown !== pop.ply) return null;
+  return (
+    <div className={`mq-pop mq-${pop.q}`} key={pop.ply}>
+      <span className="mq-pop-glyph">{QUALITY[pop.q].glyph}</span>
+      <span className="mq-pop-label">{QUALITY[pop.q].label}</span>
+      <span className="mq-pop-san">{pop.san}</span>
+    </div>
+  );
 }

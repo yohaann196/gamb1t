@@ -54,6 +54,24 @@ export interface SessionResult {
 export type TargetMode = { tech: 'phantom'; first: string | null } | { tech: 'freeze' } | { tech: 'summon' } | null;
 
 const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+export type MoveQuality = 'brilliant' | 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+
+/**
+ * Grade a move from the mover's evaluation before and after it (centipawns, mover's point of view).
+ * Evaluations are capped at ±10 pawns so tidying up a won position is never a "blunder".
+ */
+export function classifyMove(before: number | null, after: number | null, sacrifice = false): MoveQuality | null {
+  if (before === null || after === null) return null;
+  const cap = (x: number) => Math.max(-1000, Math.min(1000, x));
+  const loss = cap(before) - cap(after);
+  if (loss >= 300) return 'blunder';
+  if (loss >= 120) return 'mistake';
+  if (loss >= 60) return 'inaccuracy';
+  if (sacrifice && loss <= 20 && after >= -50) return 'brilliant';
+  if (loss <= 10) return 'best';
+  return 'good';
+}
 const FILES = 'abcdefgh';
 
 /**
@@ -83,6 +101,12 @@ export class BattleSession {
   oracleUses = 0;
   threatArrow: { from: string; to: string } | null = null;
   lastMove: Move | null = null;
+  /** grades of the player's moves, by ply index */
+  quality: Record<number, MoveQuality> = {};
+  /** the latest notable grade, for the HUD's pop-up */
+  qualityPop: { ply: number; q: MoveQuality; san: string } | null = null;
+  /** fires when the player plays a brilliant move or a blunder */
+  onQuality?: (q: MoveQuality, san: string) => void;
   fog: boolean;
   rng: Rng;
   sanHistory: string[] = [];
@@ -363,6 +387,21 @@ export class BattleSession {
     if (m.captured) this.gainKi(VAL[m.captured] * 4 + 2, 'Capture');
     if (this.chess.inCheck()) this.gainKi(4, 'Check');
     await this.refreshEval();
+    {
+      const mover = this.chess.get(m.to as Square);
+      const sac = !!mover && mover.type !== 'p' && mover.type !== 'k' && this.chess.attackers(m.to as Square, this.enemy).length > 0 && VAL[mover.type] - (m.captured ? VAL[m.captured] : 0) >= 2;
+      const after = this.chess.isCheckmate() ? 3000 : this.evalCp;
+      const q = classifyMove(evalBefore, after, sac);
+      if (q) {
+        const ply = this.sanHistory.length - 1;
+        this.quality[ply] = q;
+        if (q !== 'good' && q !== 'best') {
+          this.qualityPop = { ply, q, san: m.san };
+          this.onQuality?.(q, m.san);
+        }
+        this.emit();
+      }
+    }
     if (!this.chess.isGameOver()) {
       if (evalBefore !== null && this.evalCp !== null && evalBefore - this.evalCp > 250 && evalBefore > -400) await this.beat('blunder');
       else if (m.promotion) await this.beat('promotion');

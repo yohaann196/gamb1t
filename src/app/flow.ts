@@ -25,7 +25,7 @@ import { BattleStage } from '../render/battleStage';
 import { BattleSession, type MomentEvent, type SessionResult } from '../chess/battleSession';
 import { LEGEND_BY_ID, RANK_NAMES, type Legend } from '../data/legends';
 import { RELICS, RELIC_BY_ID, relicEffects } from '../data/relics';
-import { loadProfile, recordEvent, recordGame, type GameCategory } from '../data/profile';
+import { loadProfile, recordEvent, recordGame, recordGrades, type GameCategory } from '../data/profile';
 import { EVENT_BY_ID, EVENT_LEVELS } from '../adventure/events';
 import { deleteSave, loadGame, saveGame } from '../core/save';
 import type { CutsceneScript } from '../cutscene/types';
@@ -1094,7 +1094,12 @@ async function fight(info: BattleInfo, opts: { boss?: Legend; final?: boolean; i
     if (!opts.practice) {
       const cat: GameCategory = opts.event ? 'event' : opts.alien ? 'witty' : info.kind === 'boss' || info.kind === 'final' ? 'boss' : info.kind === 'duel' ? 'duel' : info.ref.startsWith('guard') || info.format === 'blitz' ? 'guard' : 'elite';
       const cd = recordGame(info.ratedAs ?? info.opponentRating, r.result, cat, info.kind === 'boss' || info.kind === 'final' || opts.event ? 32 : 20);
+      recordGrades(Object.values(session.quality));
       lines.push(`Career rating ${cd >= 0 ? '+' : ''}${cd} → ${loadProfile().rating}`);
+      const gr = Object.values(session.quality);
+      const br = gr.filter((g) => g === 'brilliant').length;
+      const bl = gr.filter((g) => g === 'blunder').length;
+      if (gr.length >= 6) lines.push(`Your moves: ${gr.filter((g) => g === 'best' || g === 'brilliant').length} best${br ? ` · ${br} brilliant!!` : ''}${bl ? ` · ${bl} blunder${bl > 1 ? 's' : ''}` : ''}`);
     }
     // survivors gain experience
     const promoted: typeof s.retinue.troops = [];

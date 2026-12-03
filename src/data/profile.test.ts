@@ -49,3 +49,15 @@ describe('backup codes', () => {
     expect(loadProfile().recent?.[0].delta).toBeGreaterThan(0);
   });
 });
+
+describe('move grades in the profile', () => {
+  it('counts grades and reports accuracy once there are enough moves', async () => {
+    const { applyGrades, accuracy, emptyProfile } = await import('./profile');
+    const p = emptyProfile();
+    applyGrades(p, ['best', 'good', 'blunder']);
+    expect(accuracy(p)).toBeNull();
+    applyGrades(p, ['best', 'best', 'brilliant', 'good', 'good', 'inaccuracy', 'best']);
+    expect(p.moves).toMatchObject({ total: 10, best: 4, brilliant: 1, blunder: 1, inaccuracy: 1 });
+    expect(accuracy(p)).toBe(80);
+  });
+});

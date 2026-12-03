@@ -30,6 +30,11 @@ export function temperatureFor(rating: number) {
   return Math.max(4, (2800 - rating) / 14);
 }
 
+/** The most (cp) a pick may lose against the engine's best line: strong engines stay near-perfect. */
+export function maxLossFor(rating: number) {
+  return Math.max(30, (2900 - rating) * 0.6);
+}
+
 /** Probability of a "human" blunder: a random legal move. */
 export function blunderChance(rating: number) {
   return Math.max(0, Math.min(0.25, (1300 - rating) / 3200));
@@ -121,6 +126,8 @@ export async function chooseMove(fen: string, history: string[], persona: Person
     return toChoice(m, null);
   }
   const T = temperatureFor(rating);
+  // style flavours weaker players; a super-GM does not trade 25 cp for a flashy check
+  const styleK = Math.min(1, T / 40);
   const bestScore = scoreOf(lines[0]);
   // Never miss a mate in 1-2 above 1100
   if (lines[0].mate !== null && lines[0].mate > 0 && lines[0].mate <= 2 && rating > 1100) {
@@ -132,9 +139,11 @@ export async function chooseMove(fen: string, history: string[], persona: Person
       const m = legal.find((x) => x.from + x.to + (x.promotion ?? '') === l.move);
       if (!m) return null;
       const s = Math.max(-3000, Math.min(3000, scoreOf(l)));
-      return { m, s: s + styleBonus(persona.style, m, c), raw: scoreOf(l) };
+      return { m, s: s + styleK * styleBonus(persona.style, m, c), raw: scoreOf(l) };
     })
-    .filter(Boolean) as { m: Move; s: number; raw: number }[];
+    .filter(Boolean)
+    .filter((x) => x!.raw >= bestScore - maxLossFor(rating)) as { m: Move; s: number; raw: number }[];
+  if (!scored.length) return toChoice(legal.find((x) => x.from + x.to + (x.promotion ?? '') === lines[0].move)!, bestScore);
   const maxS = Math.max(...scored.map((x) => x.s));
   const pick = rng.weighted(scored, (x) => Math.exp((x.s - maxS) / T)) ?? scored[0];
   return toChoice(pick.m, Math.max(-3000, Math.min(3000, pick.raw)));

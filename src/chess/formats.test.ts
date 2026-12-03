@@ -111,3 +111,20 @@ describe('boss phases are never skipped', () => {
     expect(seen).toEqual(['One']);
   });
 });
+
+describe('move grades', () => {
+  it('grades by how much the move loses', async () => {
+    const { classifyMove } = await import('./battleSession');
+    expect(classifyMove(50, 45)).toBe('best');
+    expect(classifyMove(50, 20)).toBe('good');
+    expect(classifyMove(50, -20)).toBe('inaccuracy');
+    expect(classifyMove(50, -100)).toBe('mistake');
+    expect(classifyMove(50, -400)).toBe('blunder');
+    expect(classifyMove(30, 35, true)).toBe('brilliant');
+    expect(classifyMove(null, 10)).toBeNull();
+  });
+  it('never calls tidying up a won position a blunder', async () => {
+    const { classifyMove } = await import('./battleSession');
+    expect(classifyMove(2900, 1400)).toBe('best');
+  });
+});

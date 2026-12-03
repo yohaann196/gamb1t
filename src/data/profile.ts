@@ -34,6 +34,8 @@ export interface Profile {
   events: EventRecord[];
   /** the most recent rated games, newest last */
   recent?: { at: number; category: GameCategory; opponent: number; result: 'win' | 'loss' | 'draw'; delta: number }[];
+  /** how the player's moves were graded across all rated games */
+  moves?: { total: number; best: number; brilliant: number; inaccuracy: number; mistake: number; blunder: number };
   created: number;
 }
 
@@ -85,6 +87,31 @@ export function recordGame(opponent: number, result: 'win' | 'loss' | 'draw', ca
   const d = applyGame(p, opponent, result, category, k);
   store(p);
   return d;
+}
+
+type Grade = 'brilliant' | 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+
+/** Fold one game's move grades into the profile's move stats. */
+export function applyGrades(p: Profile, grades: Grade[]) {
+  const m = (p.moves ??= { total: 0, best: 0, brilliant: 0, inaccuracy: 0, mistake: 0, blunder: 0 });
+  for (const g of grades) {
+    m.total++;
+    if (g !== 'good') m[g]++;
+  }
+}
+
+/** Accuracy: the share of graded moves that were not inaccuracies, mistakes or blunders. */
+export function accuracy(p: Profile): number | null {
+  const m = p.moves;
+  if (!m || m.total < 10) return null;
+  return Math.round(((m.total - m.inaccuracy - m.mistake - m.blunder) / m.total) * 100);
+}
+
+export function recordGrades(grades: Grade[]) {
+  if (!grades.length) return;
+  const p = loadProfile();
+  applyGrades(p, grades);
+  store(p);
 }
 
 export function recordCampaign(difficulty: string, ending: string, seed?: number) {

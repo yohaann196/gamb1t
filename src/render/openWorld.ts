@@ -152,6 +152,8 @@ export class OpenWorldStage implements Stage {
   private rollT = 0;
   private rollDir = new THREE.Vector3();
   private strikeT = 0;
+  /** Seconds until the current swing connects (0 when none is pending). */
+  private strikeHit = 0;
   private keys = new Set<string>();
   speed = 0;
   sprinting = false;
@@ -164,7 +166,6 @@ export class OpenWorldStage implements Stage {
   attract = false;
   private pawns: { id: string; g: THREE.Group; x: number; z: number; taken: boolean }[] = [];
   private pots: { id: string; g: THREE.Group; x: number; z: number; broken: boolean }[] = [];
-  private slashes: { m: THREE.Mesh; life: number }[] = [];
   private pillars: { m: THREE.Mesh; life: number; max: number }[] = [];
   /** small props are hidden beyond the fog: far fewer draw calls */
   private culled: { holder: THREE.Group; g: THREE.Object3D; x: number; z: number; moving: boolean }[] = [];
@@ -208,7 +209,6 @@ export class OpenWorldStage implements Stage {
   photo = false;
   lookSensitivity = 1;
   invertY = false;
-  private strikeFlip = false;
   gliding = false;
   private glider!: THREE.Group;
   private scarf!: THREE.Mesh;
@@ -1014,19 +1014,6 @@ export class OpenWorldStage implements Stage {
     this.puff(x, this.groundAt(x, z), z, big ? 18 : 10, 3, color);
   }
 
-  /** A crescent of light in front of Levy for every strike. */
-  private spawnSlash() {
-    const geo = new THREE.RingGeometry(1.0, 1.65, 28, 1, Math.PI * 0.08, Math.PI * 0.84);
-    const mat = new THREE.MeshBasicMaterial({ color: '#fff3cf', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const m = new THREE.Mesh(geo, mat);
-    m.layers.set(NO_INK_LAYER);
-    m.position.copy(this.pos).add(new THREE.Vector3(0, 0.55, 0));
-    m.rotation.order = 'YXZ';
-    m.rotation.set(Math.PI / 2 - 0.45, this.facing, (this.strikeFlip = !this.strikeFlip) ? 0.35 : -0.35);
-    this.scene.add(m);
-    this.slashes.push({ m, life: 0.22 });
-  }
-
   private puff(x: number, y: number, z: number, n = 6, spread = 1.5, color = '#e8dcc4') {
     for (let i = 0; i < n; i++) {
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -1349,6 +1336,7 @@ export class OpenWorldStage implements Stage {
     this.staminaDelay = 0.7;
     this.rollT = 0.45;
     this.strikeT = 0;
+    this.strikeHit = 0;
     this.invuln = 0.5;
     const dir = this.inputDir();
     this.rollDir.copy(dir.lengthSq() > 0 ? dir : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
@@ -1371,12 +1359,17 @@ export class OpenWorldStage implements Stage {
   private strike() {
     if (this.strikeT > 0 || this.rollT > 0) return;
     // Lock out the next strike until this swing has played through, so every
-    // click gets a full swing instead of a sound and a crescent with no blade.
-    this.strikeT = Math.max(0.45, this.hero.onceDuration('strike'));
+    // click gets a full swing instead of a sound with no blade.
+    this.strikeT = this.hero.onceDuration('strike') || 0.45;
     if (this.lockOn?.alive) this.facing = Math.atan2(this.lockOn.x - this.pos.x, this.lockOn.z - this.pos.z);
     this.hero.play('strike', 0.08, true);
     sfx('whoosh');
-    this.spawnSlash();
+    // the blow lands when the blade crosses the front, not on the click
+    this.strikeHit = this.hero.strikeContact();
+  }
+
+  /** The moment of contact: broken pots and ambushes. */
+  private landStrike() {
     // clay pots break and spill gold
     {
       const fx = Math.sin(this.facing);
@@ -1751,7 +1744,7 @@ export class OpenWorldStage implements Stage {
     } else if (dir.lengthSq() > 0) target = this.sprinting ? 13 : 7.2;
     // a grounded swing plants the feet: drift, don't skate
     const swinging = this.strikeT > 0 && this.hero.anim === 'strike';
-    if (swinging && this.grounded) target *= 0.25;
+    if (swinging && this.grounded) target *= 0.35;
     if (this.sprinting) {
       this.stamina = Math.max(0, this.stamina - dt * 24);
       this.staminaDelay = 0.6;
@@ -1832,6 +1825,13 @@ export class OpenWorldStage implements Stage {
       }
     }
     if (this.strikeT > 0) this.strikeT -= dt;
+    if (this.strikeHit > 0) {
+      this.strikeHit -= dt;
+      if (this.strikeHit <= 0) {
+        this.strikeHit = 0;
+        this.landStrike();
+      }
+    }
     if (this.invuln > 0) this.invuln -= dt;
 
     // --- hero animation
@@ -2027,19 +2027,7 @@ export class OpenWorldStage implements Stage {
         this.pillars.splice(i, 1);
       }
     }
-    // --- strike crescents and dust
-    for (let i = this.slashes.length - 1; i >= 0; i--) {
-      const sl = this.slashes[i];
-      sl.life -= dt;
-      (sl.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, sl.life / 0.22) * 0.85;
-      sl.m.scale.setScalar(1 + (0.22 - sl.life) * 1.5);
-      sl.m.position.set(this.pos.x, this.pos.y + 0.55, this.pos.z); // stays with Levy as he moves
-      if (sl.life <= 0) {
-        this.scene.remove(sl.m);
-        sl.m.geometry.dispose();
-        this.slashes.splice(i, 1);
-      }
-    }
+    // --- dust
     for (let i = this.dust.length - 1; i >= 0; i--) {
       const d = this.dust[i];
       d.life -= dt;

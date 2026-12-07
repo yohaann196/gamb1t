@@ -118,6 +118,17 @@ const CLIP: Record<Anim, string> = {
 };
 const ONCE = new Set<Anim>(['roll', 'strike', 'hit', 'wave', 'death', 'punch', 'interact']);
 
+/**
+ * Sword_Slash, as fractions of the clip: a slow lead-in, the wind-up over the
+ * shoulder, the cut across the front, then a long recovery. We start after the
+ * lead-in, show the trail during the cut, and hand back to idle or running
+ * before the recovery drags.
+ */
+const SLASH = { start: 0.12, cutFrom: 0.26, contact: 0.36, cutTo: 0.55, end: 0.68, speed: 1.8 };
+const TRAIL_LIFE = 0.16;
+const TRAIL_MAX = 48;
+const TRAIL_COLOR = new THREE.Color('#d6ecff');
+
 function findBone(root: THREE.Object3D, name: string) {
   let b: THREE.Bone | undefined;
   root.traverse((o) => {
@@ -142,7 +153,10 @@ export class Character {
   private scarf: THREE.Mesh | null = null;
   private scarfPts: { p: THREE.Vector3; o: THREE.Vector3 }[] = [];
   private scarfScene: THREE.Scene | null = null;
+  /** A ribbon traced by the blade during the cut, in world space. */
   private trail: THREE.Mesh;
+  private trailPts: { a: THREE.Vector3; b: THREE.Vector3; age: number }[] = [];
+  private blade: { obj: THREE.Object3D; hilt: THREE.Vector3; tip: THREE.Vector3 } | null = null;
   private ghosts: { g: THREE.Object3D; life: number }[] = [];
   private t = 0;
   private hasSword = false;
@@ -150,12 +164,16 @@ export class Character {
 
   constructor(public look: Look) {
     this.root.add(this.tilt);
-    const trailGeo = new THREE.RingGeometry(0.55, 1.55, 28, 1, -0.2, Math.PI * 1.15);
-    this.trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: '#d6ecff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.trail.rotation.x = -Math.PI / 2;
-    this.trail.position.y = 1.1;
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 2 * 3), 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 2 * 3), 3));
+    const idx: number[] = [];
+    for (let i = 0; i < TRAIL_MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    trailGeo.setIndex(idx);
+    trailGeo.setDrawRange(0, 0);
+    this.trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.trail.frustumCulled = false;
     this.trail.layers.set(NO_INK_LAYER);
-    this.root.add(this.trail);
     if (look.scarf) this.makeScarf(look.scarf);
     if (charactersReady()) this.build();
     else preloadCharacters().then((ok) => ok && this.build());
@@ -249,6 +267,25 @@ export class Character {
         });
         hand.add(s);
         this.hasSword = true;
+        // The grip is where the hand holds it; the tip is the vertex farthest from the grip.
+        // The trail runs from partway up the blade to a little past the tip, so it reads as a sweep.
+        s.updateMatrixWorld(true);
+        const toSword = s.matrixWorld.clone().invert();
+        const grip = new THREE.Vector3().applyMatrix4(s.matrix.clone().invert());
+        const tip = grip.clone();
+        const v = new THREE.Vector3();
+        s.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          const pos = m.geometry.getAttribute('position');
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(toSword);
+            if (v.distanceToSquared(grip) > tip.distanceToSquared(grip)) tip.copy(v);
+          }
+        });
+        if (tip.distanceToSquared(grip) > 0) {
+          this.blade = { obj: s, hilt: grip.clone().lerp(tip, 0.35), tip: grip.clone().lerp(tip, 1.6) };
+        }
       }
     }
     if (L.noBeard)
@@ -295,7 +332,13 @@ export class Character {
     const clip = this.mixer ? this.clipFor(a) : null;
     if (!clip) return 0;
     const d = clip.getClip().duration;
-    return a === 'roll' ? 0.5 : a === 'strike' ? d / 1.7 : a === 'hit' ? d / 1.3 : d;
+    return a === 'roll' ? 0.5 : a === 'strike' && this.hasSword ? (d * (SLASH.end - SLASH.start)) / SLASH.speed : a === 'strike' ? d / 1.7 : a === 'hit' ? d / 1.3 : d;
+  }
+
+  /** Seconds from the start of a strike to the moment the blade crosses the front. */
+  strikeContact() {
+    const clip = this.mixer && this.hasSword ? this.clipFor('strike') : null;
+    return clip ? (clip.getClip().duration * (SLASH.contact - SLASH.start)) / SLASH.speed : 0.1;
   }
 
   /** Play an animation. A one-shot asked for again while it runs is ignored unless `restart` is set. */
@@ -319,9 +362,14 @@ export class Character {
       next.clampWhenFinished = true;
       this.onceDur = next.getClip().duration;
       if (a === 'roll') next.timeScale = this.onceDur / 0.5;
-      if (a === 'strike') next.timeScale = 1.7;
+      if (a === 'strike') next.timeScale = this.hasSword ? SLASH.speed : 1.7;
       if (a === 'hit') next.timeScale = 1.3;
       this.onceDur /= next.timeScale;
+      if (a === 'strike' && this.hasSword) {
+        next.time = this.onceDur * next.timeScale * SLASH.start;
+        this.onceDur *= SLASH.end - SLASH.start;
+        this.trailPts.length = 0;
+      }
     } else next.setLoop(THREE.LoopRepeat, Infinity);
     if (a === 'jump' || a === 'fall') {
       // a frozen stride reads as a leap
@@ -373,6 +421,7 @@ export class Character {
 
   detach() {
     this.root.parent?.remove(this.root);
+    this.trail.parent?.remove(this.trail);
     if (this.scarf) this.scarfScene?.remove(this.scarf);
   }
 
@@ -421,17 +470,11 @@ export class Character {
     }
     this.mixer?.update(dt);
     // one-shots return to idle
-    if (ONCE.has(a) && a !== 'death' && this.animT >= this.onceDur) this.play('idle', 0.22);
+    if (ONCE.has(a) && a !== 'death' && this.animT >= this.onceDur) this.play('idle', a === 'strike' ? 0.16 : 0.22);
     // body lean
     const lean = a === 'sprint' ? 0.2 : a === 'run' ? 0.07 : a === 'jump' ? -0.08 : a === 'fall' ? 0.1 : 0;
     this.tilt.rotation.x += (lean - this.tilt.rotation.x) * Math.min(1, dt * 8);
-    // slash arc
-    const tm = this.trail.material as THREE.MeshBasicMaterial;
-    if (a === 'strike' && this.onceDur > 0) {
-      const k = this.animT / this.onceDur;
-      tm.opacity = k > 0.25 && k < 0.75 ? 0.85 * (1 - Math.abs(k - 0.5) * 4) : 0;
-      this.trail.rotation.z = 1.1 - k * 2.8;
-    } else tm.opacity = 0;
+    this.updateTrail(dt, scene);
     this.updateScarf(dt);
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       const gh = this.ghosts[i];
@@ -445,6 +488,47 @@ export class Character {
         this.ghosts.splice(i, 1);
       }
     }
+  }
+
+  /** Sample the blade while it cuts and draw the swept ribbon, fading from the newest sample back. */
+  private updateTrail(dt: number, scene: THREE.Scene) {
+    if (this.trail.parent !== scene) scene.add(this.trail);
+    for (const p of this.trailPts) p.age += dt;
+    while (this.trailPts.length && this.trailPts[0].age > TRAIL_LIFE) this.trailPts.shift();
+    if (this.blade && this.anim === 'strike' && this.current) {
+      const k = this.current.time / this.current.getClip().duration;
+      if (k >= SLASH.cutFrom && k <= SLASH.cutTo) {
+        this.blade.obj.updateWorldMatrix(true, false);
+        const m = this.blade.obj.matrixWorld;
+        const a = this.blade.hilt.clone().applyMatrix4(m);
+        const b = this.blade.tip.clone().applyMatrix4(m);
+        // fill the gap since the last sample so a fast cut stays a smooth arc at any frame rate
+        const last = this.trailPts[this.trailPts.length - 1];
+        if (last && last.age < TRAIL_LIFE * 0.5) {
+          for (const t of [1 / 3, 2 / 3]) {
+            this.trailPts.push({ a: last.a.clone().lerp(a, t), b: last.b.clone().lerp(b, t), age: last.age * (1 - t) });
+          }
+        }
+        this.trailPts.push({ a, b, age: 0 });
+        while (this.trailPts.length > TRAIL_MAX) this.trailPts.shift();
+      }
+    }
+    const geo = this.trail.geometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const col = geo.getAttribute('color') as THREE.BufferAttribute;
+    const n = this.trailPts.length;
+    for (let i = 0; i < n; i++) {
+      const p = this.trailPts[i];
+      const f = Math.max(0, 1 - p.age / TRAIL_LIFE) * 0.9;
+      pos.setXYZ(i * 2, p.a.x, p.a.y, p.a.z);
+      pos.setXYZ(i * 2 + 1, p.b.x, p.b.y, p.b.z);
+      // brighter at the tip, dim at the hilt
+      col.setXYZ(i * 2, TRAIL_COLOR.r * f * 0.25, TRAIL_COLOR.g * f * 0.25, TRAIL_COLOR.b * f * 0.25);
+      col.setXYZ(i * 2 + 1, TRAIL_COLOR.r * f, TRAIL_COLOR.g * f, TRAIL_COLOR.b * f);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    geo.setDrawRange(0, n > 1 ? (n - 1) * 6 : 0);
   }
 
   private updateScarf(dt: number) {

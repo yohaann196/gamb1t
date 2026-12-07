@@ -290,15 +290,24 @@ export class Character {
     return this.actions.get(name) ?? this.actions.get('Idle') ?? null;
   }
 
-  play(a: Anim, fade = 0.18) {
-    if (this.anim === a && this.current) return;
+  /** How long a one-shot animation runs at the speed play() gives it, in seconds (0 before the model loads). */
+  onceDuration(a: Anim) {
+    const clip = this.mixer ? this.clipFor(a) : null;
+    if (!clip) return 0;
+    const d = clip.getClip().duration;
+    return a === 'roll' ? 0.5 : a === 'strike' ? d / 1.7 : a === 'hit' ? d / 1.3 : d;
+  }
+
+  /** Play an animation. A one-shot asked for again while it runs is ignored unless `restart` is set. */
+  play(a: Anim, fade = 0.18, restart = false) {
+    if (this.anim === a && this.current && !(restart && ONCE.has(a))) return;
     this.anim = a;
     this.animT = 0;
     if (!this.mixer) return;
     const next = this.clipFor(a);
     if (!next) return;
     const prev = this.current;
-    if (next !== prev) {
+    if (next !== prev || restart) {
       next.reset();
       next.enabled = true;
       next.setEffectiveWeight(1);

@@ -1348,6 +1348,7 @@ export class OpenWorldStage implements Stage {
     this.stamina -= 18;
     this.staminaDelay = 0.7;
     this.rollT = 0.45;
+    this.strikeT = 0;
     this.invuln = 0.5;
     const dir = this.inputDir();
     this.rollDir.copy(dir.lengthSq() > 0 ? dir : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
@@ -1369,9 +1370,11 @@ export class OpenWorldStage implements Stage {
 
   private strike() {
     if (this.strikeT > 0 || this.rollT > 0) return;
-    this.strikeT = 0.45;
+    // Lock out the next strike until this swing has played through, so every
+    // click gets a full swing instead of a sound and a crescent with no blade.
+    this.strikeT = Math.max(0.45, this.hero.onceDuration('strike'));
     if (this.lockOn?.alive) this.facing = Math.atan2(this.lockOn.x - this.pos.x, this.lockOn.z - this.pos.z);
-    this.hero.play('strike');
+    this.hero.play('strike', 0.08, true);
     sfx('whoosh');
     this.spawnSlash();
     // clay pots break and spill gold
@@ -1746,6 +1749,9 @@ export class OpenWorldStage implements Stage {
       target = 15;
       dir.copy(this.rollDir);
     } else if (dir.lengthSq() > 0) target = this.sprinting ? 13 : 7.2;
+    // a grounded swing plants the feet: drift, don't skate
+    const swinging = this.strikeT > 0 && this.hero.anim === 'strike';
+    if (swinging && this.grounded) target *= 0.25;
     if (this.sprinting) {
       this.stamina = Math.max(0, this.stamina - dt * 24);
       this.staminaDelay = 0.6;
@@ -1757,7 +1763,7 @@ export class OpenWorldStage implements Stage {
     const desired = dir.clone().multiplyScalar(target);
     this.vel.x += (desired.x - this.vel.x) * Math.min(1, dt * accel);
     this.vel.z += (desired.z - this.vel.z) * Math.min(1, dt * accel);
-    if (dir.lengthSq() > 0 && this.rollT <= 0) {
+    if (dir.lengthSq() > 0 && this.rollT <= 0 && !swinging) {
       const ty = Math.atan2(dir.x, dir.z);
       let d = ty - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -2027,6 +2033,7 @@ export class OpenWorldStage implements Stage {
       sl.life -= dt;
       (sl.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, sl.life / 0.22) * 0.85;
       sl.m.scale.setScalar(1 + (0.22 - sl.life) * 1.5);
+      sl.m.position.set(this.pos.x, this.pos.y + 0.55, this.pos.z); // stays with Levy as he moves
       if (sl.life <= 0) {
         this.scene.remove(sl.m);
         sl.m.geometry.dispose();
